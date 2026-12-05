@@ -77,18 +77,23 @@
 
   // ==================== CURRENCY METADATA & REFERENCE RATES (TO MOP) ====================
   const CURRENCIES = {
-    MOP: { symbol: 'MOP$', name: '澳門元', rateToMop: 1 },
+    MOP: { symbol: 'MOP $', name: '澳門元', rateToMop: 1 },
     HKD: { symbol: 'HK$', name: '港幣', rateToMop: 1.03 },
     TWD: { symbol: 'NT$', name: '新台幣', rateToMop: 0.25 },
     CNY: { symbol: '¥', name: '人民幣', rateToMop: 1.11 },
-    JPY: { symbol: '¥', name: '日圓', rateToMop: 0.053 },
+    JPY: { symbol: '¥', name: '日圓', rateToMop: 0.052 },
     KRW: { symbol: '₩', name: '韓元', rateToMop: 0.0058 },
     THB: { symbol: '฿', name: '泰銖', rateToMop: 0.23 },
-    USD: { symbol: 'US$', name: '美元', rateToMop: 8.03 },
+    USD: { symbol: 'US$', name: '美元', rateToMop: 8.05 },
     EUR: { symbol: '€', name: '歐元', rateToMop: 8.70 },
-    GBP: { symbol: '£', name: '英鎊', rateToMop: 10.15 },
+    GBP: { symbol: '£', name: '英鎊', rateToMop: 10.20 },
     SGD: { symbol: 'S$', name: '新幣', rateToMop: 5.98 },
+    MYR: { symbol: 'RM', name: '馬幣', rateToMop: 1.82 },
+    VND: { symbol: '₫', name: '越南盾', rateToMop: 0.00032 },
+    CHF: { symbol: 'CHF', name: '瑞士法郎', rateToMop: 9.12 },
     AUD: { symbol: 'A$', name: '澳幣', rateToMop: 5.25 },
+    NZD: { symbol: 'NZ$', name: '紐幣', rateToMop: 4.82 },
+    CAD: { symbol: 'CA$', name: '加幣', rateToMop: 5.85 },
   };
 
   function formatPrecisionRate(rate) {
@@ -253,31 +258,40 @@
     }
   }
 
-  // ==================== DEFAULT SAMPLE DATA & BLANK TRIP ====================
+  // ==================== DEFAULT BLANK TRIP TEMPLATE ====================
   function createBlankTrip(overrides = {}) {
     const today = new Date();
     const start = overrides.startDate || formatDateInput(today);
     const endDateObj = new Date(today);
-    endDateObj.setDate(endDateObj.getDate() + 3);
+    endDateObj.setDate(endDateObj.getDate() + 2);
     const end = overrides.endDate || formatDateInput(endDateObj);
+
+    const homeCur = CURRENCIES[overrides.homeCurrency] ? overrides.homeCurrency : 'MOP';
+    const localCur = CURRENCIES[overrides.defaultCurrency]
+      ? overrides.defaultCurrency
+      : CURRENCIES[overrides.localCurrency]
+      ? overrides.localCurrency
+      : 'MOP';
 
     return {
       id: overrides.id || uid('trip'),
       title: typeof overrides.title === 'string' && overrides.title.trim() ? overrides.title.trim() : '我的新旅程',
+      destinationCity: typeof overrides.destinationCity === 'string' ? overrides.destinationCity.trim() : '',
+      country: typeof overrides.country === 'string' ? overrides.country.trim() : '',
       startDate: start,
       endDate: end >= start ? end : start,
       coverColor: TRIP_COVER_COLORS[overrides.coverColor] ? overrides.coverColor : 'sage',
-      tag: typeof overrides.tag === 'string' ? overrides.tag.trim() : '',
+      tag: typeof overrides.tag === 'string' ? overrides.tag.trim() : '自由行',
       budget: Number(overrides.budget) >= 0 ? Number(overrides.budget) : 0,
-      homeCurrency: CURRENCIES[overrides.homeCurrency] ? overrides.homeCurrency : 'MOP',
-      localCurrency: CURRENCIES[overrides.localCurrency] ? overrides.localCurrency : 'JPY',
+      homeCurrency: homeCur,
+      localCurrency: localCur,
+      defaultCurrency: localCur,
       exchangeRate:
         Number(overrides.exchangeRate) > 0
           ? Number(overrides.exchangeRate)
-          : getReferenceRate(
-              CURRENCIES[overrides.localCurrency] ? overrides.localCurrency : 'JPY',
-              CURRENCIES[overrides.homeCurrency] ? overrides.homeCurrency : 'MOP'
-            ),
+          : getReferenceRate(localCur, homeCur),
+      rateUpdatedAt: typeof overrides.rateUpdatedAt === 'string' ? overrides.rateUpdatedAt : '',
+      rateSource: ['live', 'manual', 'cache'].includes(overrides.rateSource) ? overrides.rateSource : '',
       itinerary: [],
       packing: [],
       expenses: [],
@@ -289,192 +303,12 @@
     };
   }
 
-  function createDefaultSampleTrip() {
-    const today = new Date();
-    const start = formatDateInput(today);
-    const endDateObj = new Date(today);
-    endDateObj.setDate(endDateObj.getDate() + 3);
-    const end = formatDateInput(endDateObj);
-
-    const day2Obj = new Date(today);
-    day2Obj.setDate(day2Obj.getDate() + 1);
-    const day2Str = formatDateInput(day2Obj);
-
-    return {
-      id: uid('trip'),
-      title: '京都・慢旅四日散步',
-      startDate: start,
-      endDate: end,
-      coverColor: 'sage',
-      tag: '慢旅散步',
-      budget: 8000,
-      homeCurrency: 'MOP',
-      localCurrency: 'JPY',
-      exchangeRate: 0.053,
-      itinerary: [
-        {
-          id: uid('spot'),
-          day: 1,
-          time: '10:00',
-          name: '抵達京都車站・寄放行李',
-          category: '交通',
-          location: 'JR 京都駅中央口',
-          lat: 34.9858,
-          lon: 135.7588,
-          notes: '先到地下街買 ICOCA 與咖啡，輕裝出發去老街散步。',
-        },
-        {
-          id: uid('spot'),
-          day: 1,
-          time: '12:30',
-          name: '錦市場午餐與京漬物巡禮',
-          category: '美食',
-          location: '京都市中京區錦小路通',
-          lat: 35.005,
-          lon: 135.7649,
-          notes: '必吃玉子燒、豆乳甜甜圈，順路買一小包抹茶粉帶回飯店泡。',
-        },
-        {
-          id: uid('spot'),
-          day: 1,
-          time: '15:30',
-          name: '鴨川河畔散步・跳烏龜石',
-          category: '景點',
-          location: '鴨川三角洲（出町柳）',
-          lat: 35.0298,
-          lon: 135.7717,
-          notes: '傍晚的陽光灑在水面上非常溫柔，適合坐在河岸邊寫幾句手帳小記。',
-        },
-        {
-          id: uid('spot'),
-          day: 2,
-          time: '08:30',
-          name: '清水寺晨間參拜與二年坂',
-          category: '景點',
-          location: '京都市東山區清水一丁目',
-          lat: 34.9949,
-          lon: 135.785,
-          notes: '趁人潮還沒湧入前先拍下石板路的靜謐氛圍，早晨空氣特別清冽。',
-        },
-        {
-          id: uid('spot'),
-          day: 2,
-          time: '11:00',
-          name: '町家手沖咖啡小憩',
-          category: '咖啡',
-          location: '東山區八坂通附近',
-          lat: 34.9983,
-          lon: 135.7793,
-          notes: '點一杯中淺焙單品與肉桂捲，在木造老屋裡慢慢整理上午拍的照片。',
-        },
-      ],
-      packing: [
-        { id: uid('pack'), name: '護照與紙本機票備份', category: '證件與錢包', qty: 1, checked: true },
-        { id: uid('pack'), name: '日幣現金與海外回饋信用卡', category: '證件與錢包', qty: 1, checked: true },
-        { id: uid('pack'), name: '好走的平底步行鞋', category: '衣物穿搭', qty: 1, checked: true },
-        { id: uid('pack'), name: '大地色系針織外套', category: '衣物穿搭', qty: 2, checked: false },
-        { id: uid('pack'), name: '行動電源與快充線', category: '電子產品', qty: 1, checked: false },
-        { id: uid('pack'), name: '底片相機與備用電池', category: '電子產品', qty: 1, checked: true },
-        { id: uid('pack'), name: '旅行分裝保養品與護手霜', category: '日用盥洗', qty: 1, checked: false },
-        { id: uid('pack'), name: '隨身折疊傘與環保袋', category: '其他', qty: 1, checked: false },
-      ],
-      expenses: [
-        {
-          id: uid('exp'),
-          date: start,
-          category: '交通移動',
-          title: '關西機場 Haruka 特急車票',
-          amount: 3400,
-          currency: 'JPY',
-          rateToHome: 0.053,
-          method: '信用卡',
-        },
-        {
-          id: uid('exp'),
-          date: start,
-          category: '住宿飯店',
-          title: '京都町家旅宿（三晚）',
-          amount: 2480,
-          currency: 'MOP',
-          rateToHome: 1,
-          method: '信用卡',
-        },
-        {
-          id: uid('exp'),
-          date: start,
-          category: '餐飲美食',
-          title: '錦市場午餐與豆乳甜點',
-          amount: 2800,
-          currency: 'JPY',
-          rateToHome: 0.053,
-          method: '現金',
-        },
-        {
-          id: uid('exp'),
-          date: day2Str,
-          category: '門票體驗',
-          title: '清水寺參拜門票',
-          amount: 500,
-          currency: 'JPY',
-          rateToHome: 0.053,
-          method: '現金',
-        },
-        {
-          id: uid('exp'),
-          date: day2Str,
-          category: '餐飲美食',
-          title: '東山町家手沖咖啡與點心',
-          amount: 1650,
-          currency: 'JPY',
-          rateToHome: 0.053,
-          method: 'MPay / 行動支付',
-        },
-      ],
-      vouchers: [
-        {
-          id: uid('vch'),
-          type: 'flight',
-          origin: 'MFM 澳門',
-          destination: 'KIX 大阪關西',
-          codeNumber: 'NX856',
-          date: start,
-          endDate: '',
-          startTime: '08:30',
-          endTime: '13:10',
-          seat: '12A',
-          terminal: '澳門國際機場 → 關西 T1',
-          bookingRef: 'KIX88M',
-          notes: '含 23kg 託運行李，起飛前 2 小時辦理登機',
-          images: [],
-        },
-        {
-          id: uid('vch'),
-          type: 'hotel',
-          hotelName: '京都町家風情旅宿',
-          roomType: '和式庭園雙床房（含早餐）',
-          address: '京都市中京區烏丸通六角下ル',
-          date: start,
-          endDate: end,
-          startTime: '15:00',
-          endTime: '11:00',
-          bookingRef: 'BK-2026-90412',
-          notes: '15:00 後可辦理 Check-in，11:00 前退房；可提前免費寄放行李',
-          images: [],
-        },
-      ],
-      journal: {
-        theme: 'japanese',
-        days: {},
-      },
-    };
-  }
-
   function createDefaultStore() {
-    const sample = createDefaultSampleTrip();
+    const initialTrip = createBlankTrip({ title: '我的新旅程', tag: '自由行' });
     return {
       version: 2,
-      activeTripId: sample.id,
-      trips: [sample],
+      activeTripId: initialTrip.id,
+      trips: [initialTrip],
     };
   }
 
@@ -486,6 +320,9 @@
     activeDay: 1,
     packingFilter: '全部',
     expenseFilter: '全部',
+    expenseBreakdownMode: 'local', // 'local' | 'mop'
+    lastExpenseCurrencyTripId: '',
+    lastExpenseDefaultCurrency: '',
   };
 
   function getActiveTrip() {
@@ -585,41 +422,84 @@
   }
 
   function getLocalCurrency() {
-    const code = getActiveTrip()?.localCurrency;
-    return CURRENCIES[code] ? code : 'JPY';
+    const trip = getActiveTrip();
+    const code = trip?.defaultCurrency || trip?.localCurrency;
+    return CURRENCIES[code] ? code : 'MOP';
   }
 
   function getExchangeRate() {
     const rate = Number(getActiveTrip()?.exchangeRate);
-    return rate > 0 ? rate : getReferenceRate(getLocalCurrency(), getHomeCurrency());
+    if (Number.isFinite(rate) && rate > 0) return rate;
+    return getReferenceRate(getLocalCurrency(), getHomeCurrency());
   }
 
   function formatMoney(num, currencyCode) {
-    const code = CURRENCIES[currencyCode] ? currencyCode : getHomeCurrency();
+    const code = CURRENCIES[currencyCode] ? currencyCode : 'MOP';
     const sym = CURRENCIES[code].symbol;
-    const value = Number(num) || 0;
+    const raw = Number(num);
+    const value = Number.isFinite(raw) ? raw : 0;
     const rounded = Math.round(value * 100) / 100;
     const hasFraction = Math.abs(rounded - Math.round(rounded)) > 0.001;
     const formatted = rounded.toLocaleString('zh-TW', {
-      minimumFractionDigits: hasFraction ? 1 : 0,
+      minimumFractionDigits: hasFraction ? 2 : 0,
       maximumFractionDigits: hasFraction ? 2 : 0,
     });
-    return `${sym} ${formatted}`;
+    return `${sym}${sym.endsWith('$') ? '' : ' '}${formatted}`;
+  }
+
+  function formatMop(num) {
+    const raw = Number(num);
+    const value = Number.isFinite(raw) ? raw : 0;
+    const formatted = (Math.round(value * 100) / 100).toLocaleString('zh-TW', {
+      minimumFractionDigits: 2,
+      maximumFractionDigits: 2,
+    });
+    return `MOP $${formatted}`;
   }
 
   function formatCurrency(num) {
-    return formatMoney(Math.round(Number(num) || 0), getHomeCurrency());
+    if (getHomeCurrency() === 'MOP') return formatMop(num);
+    return formatMoney(Math.round((Number(num) || 0) * 100) / 100, getHomeCurrency());
+  }
+
+  function getRateToMop(currencyCode) {
+    const code = CURRENCIES[currencyCode] ? currencyCode : 'MOP';
+    if (code === 'MOP') return 1;
+    const local = getLocalCurrency();
+    const home = getHomeCurrency();
+    if (code === local) {
+      if (home === 'MOP') return getExchangeRate();
+      return getExchangeRate() * (CURRENCIES[home]?.rateToMop || 1);
+    }
+    const cached = getCachedPairRate('MOP', code);
+    if (cached && Number.isFinite(cached.rate) && cached.rate > 0) return cached.rate;
+    return CURRENCIES[code]?.rateToMop || 1;
+  }
+
+  function getExpenseInMop(item) {
+    const amt = Number(item?.amount);
+    if (!Number.isFinite(amt) || amt <= 0) return 0;
+    const itemCur = CURRENCIES[item?.currency] ? item.currency : getHomeCurrency();
+    if (itemCur === 'MOP') return amt;
+    const local = getLocalCurrency();
+    if (itemCur === local) return amt * getRateToMop(local);
+    const storedRate = Number(item?.rateToHome);
+    if (getHomeCurrency() === 'MOP' && Number.isFinite(storedRate) && storedRate > 0) {
+      return amt * storedRate;
+    }
+    return amt * getRateToMop(itemCur);
   }
 
   function getExpenseInHomeCurrency(item) {
-    const amt = Number(item.amount) || 0;
+    const amt = Number(item?.amount);
+    if (!Number.isFinite(amt) || amt <= 0) return 0;
     const home = getHomeCurrency();
     const local = getLocalCurrency();
-    const itemCur = item.currency || home;
+    const itemCur = CURRENCIES[item?.currency] ? item.currency : home;
     if (itemCur === home) return amt;
     if (itemCur === local) return amt * getExchangeRate();
-    const storedRate = Number(item.rateToHome);
-    if (storedRate > 0) return amt * storedRate;
+    const storedRate = Number(item?.rateToHome);
+    if (Number.isFinite(storedRate) && storedRate > 0) return amt * storedRate;
     return amt * getReferenceRate(itemCur, home);
   }
 
@@ -813,7 +693,11 @@
     if (!raw || typeof raw !== 'object') return createBlankTrip();
 
     const homeCurrency = CURRENCIES[raw.homeCurrency] ? raw.homeCurrency : 'MOP';
-    const localCurrency = CURRENCIES[raw.localCurrency] ? raw.localCurrency : 'JPY';
+    const localCurrency = CURRENCIES[raw.defaultCurrency]
+      ? raw.defaultCurrency
+      : CURRENCIES[raw.localCurrency]
+      ? raw.localCurrency
+      : 'MOP';
     const exchangeRate =
       Number(raw.exchangeRate) > 0
         ? Number(raw.exchangeRate)
@@ -825,6 +709,8 @@
     return {
       id: typeof raw.id === 'string' && raw.id ? raw.id : uid('trip'),
       title: typeof raw.title === 'string' ? raw.title : '未命名旅程',
+      destinationCity: typeof raw.destinationCity === 'string' ? raw.destinationCity.trim() : '',
+      country: typeof raw.country === 'string' ? raw.country.trim() : '',
       startDate,
       endDate,
       coverColor: TRIP_COVER_COLORS[raw.coverColor] ? raw.coverColor : 'sage',
@@ -832,6 +718,7 @@
       budget: Number(raw.budget) >= 0 ? Number(raw.budget) : 0,
       homeCurrency,
       localCurrency,
+      defaultCurrency: localCurrency,
       exchangeRate,
       rateUpdatedAt: typeof raw.rateUpdatedAt === 'string' ? raw.rateUpdatedAt : '',
       rateSource: ['live', 'manual', 'cache'].includes(raw.rateSource) ? raw.rateSource : '',
@@ -881,7 +768,7 @@
     if (Array.isArray(data.trips)) {
       const normalizedTrips = data.trips.map((t) => normalizeTrip(t));
       if (normalizedTrips.length === 0) {
-        normalizedTrips.push(createDefaultSampleTrip());
+        normalizedTrips.push(createBlankTrip({ title: '我的新旅程', tag: '自由行' }));
       }
       const hasActive = normalizedTrips.some((t) => t.id === data.activeTripId);
       return {
@@ -1068,6 +955,7 @@
     const ambientGlow = document.getElementById('trip-ambient-glow');
     const eyebrowLine = document.getElementById('trip-eyebrow-line');
     const tagBadge = document.getElementById('trip-tag-badge');
+    const destPill = document.getElementById('trip-destination-pill');
     const countPill = document.getElementById('trip-count-pill');
 
     if (coverStrip) {
@@ -1086,6 +974,18 @@
         tagBadge.classList.remove('hidden');
       } else {
         tagBadge.classList.add('hidden');
+      }
+    }
+    if (destPill) {
+      const parts = [trip.destinationCity, trip.country].filter(Boolean);
+      if (parts.length > 0) {
+        const curCode = trip.defaultCurrency || trip.localCurrency || 'JPY';
+        destPill.textContent = `📍 ${parts.join(' · ')}（${curCode}）`;
+        destPill.classList.remove('hidden');
+        destPill.classList.add('inline-flex');
+      } else {
+        destPill.classList.add('hidden');
+        destPill.classList.remove('inline-flex');
       }
     }
     if (countPill) {
@@ -1116,10 +1016,10 @@
     document.getElementById('stat-packing-percent').textContent = `${packPct}%`;
     document.getElementById('stat-packing-detail').textContent = `${packDone} / ${packTotal} 項`;
 
-    const expenseTotal = trip.expenses.reduce((sum, item) => sum + getExpenseInHomeCurrency(item), 0);
-    document.getElementById('stat-expense-total').textContent = formatCurrency(expenseTotal);
+    const expenseTotalMop = trip.expenses.reduce((sum, item) => sum + getExpenseInMop(item), 0);
+    document.getElementById('stat-expense-total').textContent = formatMop(expenseTotalMop);
     const statUnitEl = document.getElementById('stat-expense-unit');
-    if (statUnitEl) statUnitEl.textContent = `${getHomeCurrency()} 總計`;
+    if (statUnitEl) statUnitEl.textContent = '折合澳門元 (MOP)';
   }
 
   // -------------------- A. ITINERARY --------------------
@@ -1549,16 +1449,20 @@
     const previewEl = document.getElementById('expense-conversion-preview');
     const amtInput = document.getElementById('expense-amount');
     const curSelect = document.getElementById('expense-currency');
-    if (!previewEl || !amtInput || !curSelect) return;
+    const curBadge = document.getElementById('expense-amount-currency-badge');
+    if (!amtInput || !curSelect) return;
 
+    const cur = CURRENCIES[curSelect.value] ? curSelect.value : getLocalCurrency();
+    if (curBadge && CURRENCIES[cur]) {
+      curBadge.textContent = `${cur} ${CURRENCIES[cur].symbol.trim()}`;
+    }
+
+    if (!previewEl) return;
     const amt = Number(amtInput.value) || 0;
-    const cur = curSelect.value || getHomeCurrency();
-    const home = getHomeCurrency();
 
-    if (amt > 0 && cur !== home) {
-      const rate = cur === getLocalCurrency() ? getExchangeRate() : getReferenceRate(cur, home);
-      const converted = amt * rate;
-      previewEl.textContent = `換算 ≈ ${formatMoney(converted, home)}`;
+    if (amt > 0 && cur !== 'MOP') {
+      const convertedMop = amt * getRateToMop(cur);
+      previewEl.textContent = `約 ${formatMop(convertedMop)}`;
       previewEl.classList.remove('hidden');
     } else {
       previewEl.classList.add('hidden');
@@ -1605,24 +1509,42 @@
       }
     }
 
-    // Sync expense form currency selector (keep user's current choice if still valid)
+    // Sync expense form currency selector: auto-default to active trip's defaultCurrency on trip/currency change,
+    // while keeping all currencies available for single-expense manual override without touching historical records
     const expCurSel = document.getElementById('expense-currency');
     if (expCurSel) {
       const prevVal = expCurSel.value;
+      const tripChanged = uiState.lastExpenseCurrencyTripId !== trip.id;
+      const defaultCurChanged = uiState.lastExpenseDefaultCurrency !== local;
+
       const options = [];
+      const addedCodes = new Set();
+      const pushOpt = (code, suffix = '') => {
+        if (!CURRENCIES[code] || addedCodes.has(code)) return;
+        addedCodes.add(code);
+        options.push({
+          code,
+          label: `${code} ${CURRENCIES[code].name} (${CURRENCIES[code].symbol})${suffix}`,
+        });
+      };
+
       if (local !== home) {
-        options.push({ code: local, label: `${local} ${CURRENCIES[local].name} (當地)` });
+        pushOpt(local, ' · 當地預設');
       }
-      options.push({ code: home, label: `${home} ${CURRENCIES[home].name} (基準)` });
+      pushOpt(home, ' · 基準');
+      Object.keys(CURRENCIES).forEach((code) => pushOpt(code, ''));
 
       expCurSel.innerHTML = options
         .map((opt) => `<option value="${opt.code}">${opt.label}</option>`)
         .join('');
 
-      if (prevVal && options.some((o) => o.code === prevVal)) {
-        expCurSel.value = prevVal;
+      const preferredDefault = local !== home ? local : home;
+      if (tripChanged || defaultCurChanged || !prevVal || !addedCodes.has(prevVal)) {
+        expCurSel.value = preferredDefault;
+        uiState.lastExpenseCurrencyTripId = trip.id;
+        uiState.lastExpenseDefaultCurrency = local;
       } else {
-        expCurSel.value = local !== home ? local : home;
+        expCurSel.value = prevVal;
       }
     }
 
@@ -1634,21 +1556,95 @@
     renderCurrencyControls();
 
     const trip = getActiveTrip();
-    const home = getHomeCurrency();
     const local = getLocalCurrency();
-    const rate = getExchangeRate();
-    const total = trip.expenses.reduce((sum, e) => sum + getExpenseInHomeCurrency(e), 0);
+    const totalMop = trip.expenses.reduce((sum, e) => sum + getExpenseInMop(e), 0);
     const budget = Number(trip.budget) || 0;
 
-    document.getElementById('expense-total-display').textContent = formatCurrency(total);
+    // Group expenses strictly by their recorded currency (never mix MOP/HKD raw numbers into local currency!)
+    const byCurrency = new Map();
+    for (const item of trip.expenses) {
+      const code = CURRENCIES[item.currency] ? item.currency : local;
+      const amt = Number(item.amount) || 0;
+      const prev = byCurrency.get(code) || { raw: 0, mop: 0 };
+      prev.raw += amt;
+      prev.mop += getExpenseInMop(item);
+      byCurrency.set(code, prev);
+    }
+
+    const localEntry = byCurrency.get(local) || { raw: 0, mop: 0 };
+    const primaryLabelEl = document.getElementById('expense-local-primary-label');
+    const primaryTotalEl = document.getElementById('expense-local-primary-total');
+    const localMopSubEl = document.getElementById('expense-local-mop-sub');
+    const otherBoxEl = document.getElementById('expense-other-currencies-box');
+    const subtotalsEl = document.getElementById('expense-currency-subtotals');
+
+    if (primaryLabelEl) {
+      primaryLabelEl.textContent = `當地貨幣支出小計（${CURRENCIES[local]?.name || local}）`;
+    }
+    if (primaryTotalEl) {
+      primaryTotalEl.textContent = `${formatMoney(localEntry.raw, local)} ${local}`;
+    }
+    if (localMopSubEl) {
+      if (local === 'MOP') {
+        localMopSubEl.textContent = '以澳門元原幣直接結算';
+      } else {
+        localMopSubEl.textContent = `折合 約 ${formatMop(localEntry.mop)}`;
+      }
+    }
+
+    // Section 2: Other currencies / pre-trip bookings (MOP, HKD, etc., kept separate from local currency sum)
+    const otherCodes = Array.from(byCurrency.keys())
+      .filter((c) => c !== local)
+      .sort((a, b) => {
+        if (a === 'MOP') return -1;
+        if (b === 'MOP') return 1;
+        if (a === 'HKD') return -1;
+        if (b === 'HKD') return 1;
+        return a.localeCompare(b);
+      });
+
+    if (otherBoxEl && subtotalsEl) {
+      if (otherCodes.length > 0) {
+        subtotalsEl.innerHTML = otherCodes
+          .map((code) => {
+            const entry = byCurrency.get(code);
+            const curName = CURRENCIES[code]?.name || code;
+            if (code === 'MOP') {
+              return `
+                <div class="flex items-center justify-between gap-2">
+                  <span class="text-ink-muted">${escapeHtml(code)} ${escapeHtml(curName)}（原幣）</span>
+                  <span class="font-mono font-semibold text-ink">${escapeHtml(formatMop(entry.raw))}</span>
+                </div>
+              `;
+            }
+            return `
+              <div class="flex items-center justify-between gap-2">
+                <span class="text-ink-muted">${escapeHtml(code)} ${escapeHtml(curName)}</span>
+                <span class="font-mono text-ink text-right">
+                  <span class="font-semibold">${escapeHtml(formatMoney(entry.raw, code))}</span>
+                  <span class="text-[11px] text-ink-muted ml-1">（約 ${escapeHtml(formatMop(entry.mop))}）</span>
+                </span>
+              </div>
+            `;
+          })
+          .join('');
+        otherBoxEl.classList.remove('hidden');
+      } else {
+        otherBoxEl.classList.add('hidden');
+        subtotalsEl.innerHTML = '';
+      }
+    }
+
+    // Section 3: Final Trip Total in MOP (All currencies unified)
+    document.getElementById('expense-total-display').textContent = formatMop(totalMop);
     document.getElementById('expense-count-badge').textContent = `共 ${trip.expenses.length} 筆紀錄`;
 
     const localEqEl = document.getElementById('expense-local-equivalent');
     if (localEqEl) {
-      if (local !== home && rate > 0) {
-        localEqEl.textContent = `約等於當地貨幣 ${formatMoney(Math.round(total / rate), local)}`;
+      if (local !== 'MOP') {
+        localEqEl.textContent = `目前當地匯率 1 ${local} = ${getRateToMop(local)} MOP`;
       } else {
-        localEqEl.textContent = '';
+        localEqEl.textContent = '以澳門元 (MOP) 統一結算';
       }
     }
 
@@ -1662,37 +1658,83 @@
     const statusLabel = document.getElementById('budget-status-label');
 
     if (budget > 0) {
-      const ratio = Math.min(Math.round((total / budget) * 100), 100);
-      const diff = budget - total;
+      const ratio = Math.min(Math.round((totalMop / budget) * 100), 100);
+      const diff = budget - totalMop;
       bar.style.width = `${ratio}%`;
       if (diff >= 0) {
         bar.className = 'h-full rounded-full bg-forest-sage transition-all duration-500';
-        statusLabel.textContent = `已使用預算 ${Math.round((total / budget) * 100)}%`;
-        remainingText.textContent = `尚餘 ${formatCurrency(diff)}`;
+        statusLabel.textContent = `已使用預算 ${Math.round((totalMop / budget) * 100)}%`;
+        remainingText.textContent = `尚餘 ${formatMop(diff)}`;
         remainingText.className = 'font-medium text-forest-sage-dark';
       } else {
         bar.className = 'h-full rounded-full bg-forest-rose transition-all duration-500';
         statusLabel.textContent = '已超出預算';
-        remainingText.textContent = `超支 ${formatCurrency(Math.abs(diff))}`;
+        remainingText.textContent = `超支 ${formatMop(Math.abs(diff))}`;
         remainingText.className = 'font-medium text-forest-rose-dark';
       }
     } else {
       bar.style.width = '0%';
       statusLabel.textContent = '尚未設定預算';
-      remainingText.textContent = '可於右上方輸入預算上限';
+      remainingText.textContent = '可於右上方輸入預算上限 (MOP)';
       remainingText.className = 'text-ink-light';
     }
 
-    // Category Breakdown
+    // Category Breakdown: Default to Local Currency (never mixing other currencies' raw numbers),
+    // with 1-click toggle to All-in-MOP view
+    const modeToggle = document.getElementById('expense-breakdown-mode-toggle');
+    const btnLocal = document.getElementById('btn-breakdown-local');
+    const btnMop = document.getElementById('btn-breakdown-mop');
+    const hintEl = document.getElementById('expense-breakdown-hint');
+    const effectiveMode = local === 'MOP' ? 'mop' : uiState.expenseBreakdownMode;
+
+    if (modeToggle) {
+      modeToggle.classList.toggle('hidden', local === 'MOP');
+    }
+    if (btnLocal && btnMop) {
+      btnLocal.textContent = `當地貨幣 (${local})`;
+      const isLocalMode = effectiveMode === 'local';
+      btnLocal.className = isLocalMode
+        ? 'px-2.5 py-1 rounded-lg font-medium transition-colors bg-cream-50 text-ink shadow-xs'
+        : 'px-2.5 py-1 rounded-lg font-medium transition-colors text-ink-muted hover:text-ink';
+      btnMop.className = !isLocalMode
+        ? 'px-2.5 py-1 rounded-lg font-medium transition-colors bg-cream-50 text-ink shadow-xs'
+        : 'px-2.5 py-1 rounded-lg font-medium transition-colors text-ink-muted hover:text-ink';
+    }
+    if (hintEl) {
+      if (local === 'MOP') {
+        hintEl.textContent = '以澳門元 (MOP) 統計各分類支出';
+      } else if (effectiveMode === 'local') {
+        hintEl.textContent =
+          otherCodes.length > 0
+            ? `以 ${local} 當地貨幣統計（不含 ${otherCodes.join(' / ')} 原幣，可切換「全幣別折合 MOP」檢視全額）`
+            : `以 ${local} 當地貨幣統計各分類支出`;
+      } else {
+        hintEl.textContent = '已將行程內所有幣別依各自匯率折合為澳門元 (MOP) 統計';
+      }
+    }
+
     const breakdownEl = document.getElementById('expense-category-breakdown');
     const categories = Object.keys(EXPENSE_CATEGORIES);
     breakdownEl.innerHTML = categories
       .map((cat) => {
         const meta = EXPENSE_CATEGORIES[cat];
-        const sum = trip.expenses
-          .filter((e) => e.category === cat)
-          .reduce((acc, e) => acc + getExpenseInHomeCurrency(e), 0);
-        const pct = total > 0 ? Math.round((sum / total) * 100) : 0;
+        let amountDisplay = '';
+        let pct = 0;
+
+        if (effectiveMode === 'local') {
+          const sumLocal = trip.expenses
+            .filter((e) => e.category === cat && (CURRENCIES[e.currency] ? e.currency : local) === local)
+            .reduce((acc, e) => acc + (Number(e.amount) || 0), 0);
+          pct = localEntry.raw > 0 ? Math.round((sumLocal / localEntry.raw) * 100) : 0;
+          amountDisplay = formatMoney(sumLocal, local);
+        } else {
+          const sumMop = trip.expenses
+            .filter((e) => e.category === cat)
+            .reduce((acc, e) => acc + getExpenseInMop(e), 0);
+          pct = totalMop > 0 ? Math.round((sumMop / totalMop) * 100) : 0;
+          amountDisplay = formatMop(sumMop);
+        }
+
         return `
           <div class="rounded-2xl p-3 bg-cream-100/80 border border-cream-200 flex flex-col justify-between">
             <div class="flex items-center justify-between gap-1">
@@ -1703,7 +1745,7 @@
               <span class="text-[11px] text-ink-light">${pct}%</span>
             </div>
             <div class="font-serif text-sm sm:text-base font-semibold text-ink mt-1.5">
-              ${formatCurrency(sum)}
+              ${escapeHtml(amountDisplay)}
             </div>
           </div>
         `;
@@ -1753,9 +1795,9 @@
     listEl.innerHTML = filtered
       .map((item) => {
         const meta = EXPENSE_CATEGORIES[item.category] || EXPENSE_CATEGORIES['其他'];
-        const itemCur = item.currency || home;
-        const convertedHome = getExpenseInHomeCurrency(item);
-        const isForeign = itemCur !== home;
+        const itemCur = CURRENCIES[item.currency] ? item.currency : local;
+        const convertedMop = getExpenseInMop(item);
+        const isNotMop = itemCur !== 'MOP';
 
         return `
           <div class="py-3.5 flex items-center justify-between gap-3 group">
@@ -1778,13 +1820,14 @@
 
             <div class="flex items-center gap-2 shrink-0">
               <div class="text-right">
-                <div class="font-serif text-sm sm:text-base font-semibold text-ink">
-                  ${formatCurrency(convertedHome)}
+                <div class="font-serif text-base sm:text-lg font-bold text-ink leading-tight">
+                  ${escapeHtml(formatMoney(item.amount, itemCur))}
+                  <span class="text-[10px] font-mono font-normal text-ink-light ml-0.5">${escapeHtml(itemCur)}</span>
                 </div>
                 ${
-                  isForeign
-                    ? `<div class="text-[11px] text-ink-muted font-mono">${formatMoney(item.amount, itemCur)}</div>`
-                    : ''
+                  isNotMop
+                    ? `<div class="text-[11px] text-ink-muted font-mono mt-0.5">約 ${escapeHtml(formatMop(convertedMop))}</div>`
+                    : `<div class="text-[10px] text-ink-light mt-0.5">澳門元結算</div>`
                 }
               </div>
               <div class="flex items-center gap-0.5 sm:opacity-60 sm:group-hover:opacity-100 transition-opacity">
@@ -1874,7 +1917,98 @@
     modal.classList.remove('flex');
   }
 
-  // ==================== MODAL: TRIP CREATE / EDIT & DELETE ====================
+  // ==================== MODAL: TRIP CREATE / EDIT, CITY AUTOCOMPLETE & DELETE ====================
+  function populateTripModalSelects() {
+    const countrySel = document.getElementById('trip-modal-country');
+    const currencySel = document.getElementById('trip-modal-currency');
+
+    if (countrySel && countrySel.options.length === 0) {
+      const countries = window.TravelCities?.COUNTRY_OPTIONS || ['日本', '韓國', '中國內地', '澳門', '香港', '台灣', '其他地區'];
+      countrySel.innerHTML =
+        `<option value="">未指定國家／地區</option>` +
+        countries.map((c) => `<option value="${escapeHtml(c)}">${escapeHtml(c)}</option>`).join('');
+    }
+
+    if (currencySel && currencySel.options.length === 0) {
+      currencySel.innerHTML = Object.entries(CURRENCIES)
+        .map(([code, meta]) => `<option value="${code}">${code} ${meta.name} (${meta.symbol})</option>`)
+        .join('');
+    }
+  }
+
+  function hideCitySuggestions() {
+    const box = document.getElementById('trip-city-suggestions');
+    if (box) box.classList.add('hidden');
+  }
+
+  function applyCitySelection(cityObj) {
+    if (!cityObj) return;
+    const cityInput = document.getElementById('trip-modal-city');
+    const countrySel = document.getElementById('trip-modal-country');
+    const currencySel = document.getElementById('trip-modal-currency');
+
+    if (cityInput) cityInput.value = cityObj.city;
+    if (countrySel && cityObj.country) {
+      if (!Array.from(countrySel.options).some((o) => o.value === cityObj.country)) {
+        const opt = document.createElement('option');
+        opt.value = cityObj.country;
+        opt.textContent = cityObj.country;
+        countrySel.appendChild(opt);
+      }
+      countrySel.value = cityObj.country;
+    }
+    if (currencySel && cityObj.currency && CURRENCIES[cityObj.currency]) {
+      currencySel.value = cityObj.currency;
+    }
+    hideCitySuggestions();
+  }
+
+  function renderCitySuggestions(query) {
+    const box = document.getElementById('trip-city-suggestions');
+    if (!box || !window.TravelCities) return;
+
+    const matches = window.TravelCities.searchCities(query, 8);
+    if (matches.length === 0) {
+      const cleanQ = String(query || '').trim();
+      if (!cleanQ) {
+        hideCitySuggestions();
+        return;
+      }
+      box.innerHTML = `
+        <div class="px-3.5 py-2.5 text-xs text-ink-muted">
+          找不到「${escapeHtml(cleanQ)}」，您可直接手動選擇下方國家與幣別，儲存後將自動記憶此城市 ✨
+        </div>
+      `;
+      box.classList.remove('hidden');
+      return;
+    }
+
+    box.innerHTML = matches
+      .map((item) => {
+        const curMeta = CURRENCIES[item.currency];
+        const sym = item.symbol || curMeta?.symbol || item.currency;
+        return `
+          <button
+            type="button"
+            role="option"
+            data-city-pick="${escapeHtml(item.city)}"
+            class="w-full text-left px-3.5 py-2.5 text-xs sm:text-sm hover:bg-forest-sage-soft/80 transition-colors flex items-center justify-between gap-2"
+          >
+            <span class="text-ink font-medium truncate">
+              ${escapeHtml(item.city)} <span class="text-ink-muted font-normal">· ${escapeHtml(item.country)}（${escapeHtml(item.currency)} ${escapeHtml(sym)}）</span>
+            </span>
+            ${
+              item.isCustom
+                ? '<span class="text-[10px] px-1.5 py-0.5 rounded-full bg-forest-sage-soft text-forest-sage-dark shrink-0">已記憶</span>'
+                : ''
+            }
+          </button>
+        `;
+      })
+      .join('');
+    box.classList.remove('hidden');
+  }
+
   function setTripModalColor(colorKey) {
     const validColor = TRIP_COVER_COLORS[colorKey] ? colorKey : 'sage';
     const hiddenInput = document.getElementById('trip-modal-color');
@@ -1887,14 +2021,33 @@
   function openTripModal(mode = 'create') {
     const modal = document.getElementById('trip-modal');
     if (!modal) return;
+    populateTripModalSelects();
+    hideCitySuggestions();
+
     const isEdit = mode === 'edit';
     document.getElementById('trip-modal-mode').value = isEdit ? 'edit' : 'create';
     document.getElementById('trip-modal-title').textContent = isEdit ? '編輯旅程資訊' : '新增旅程';
     document.getElementById('btn-submit-trip-modal').textContent = isEdit ? '儲存變更' : '建立旅程';
 
+    const countrySel = document.getElementById('trip-modal-country');
+    const currencySel = document.getElementById('trip-modal-currency');
+
     if (isEdit) {
       const trip = getActiveTrip();
       document.getElementById('trip-modal-name').value = trip.title || '';
+      document.getElementById('trip-modal-city').value = trip.destinationCity || '';
+      if (countrySel) {
+        if (trip.country && !Array.from(countrySel.options).some((o) => o.value === trip.country)) {
+          const opt = document.createElement('option');
+          opt.value = trip.country;
+          opt.textContent = trip.country;
+          countrySel.appendChild(opt);
+        }
+        countrySel.value = trip.country || '';
+      }
+      if (currencySel) {
+        currencySel.value = trip.defaultCurrency || trip.localCurrency || 'JPY';
+      }
       document.getElementById('trip-modal-start').value = trip.startDate || formatDateInput(new Date());
       document.getElementById('trip-modal-end').value = trip.endDate || trip.startDate || formatDateInput(new Date());
       document.getElementById('trip-modal-tag').value = trip.tag || '';
@@ -1902,20 +2055,30 @@
     } else {
       const today = new Date();
       const endObj = new Date(today);
-      endObj.setDate(endObj.getDate() + 3);
-      document.getElementById('trip-modal-name').value = '';
+      endObj.setDate(endObj.getDate() + 2);
+      document.getElementById('trip-modal-name').value = '新旅程';
+      document.getElementById('trip-modal-city').value = '';
+      if (countrySel) countrySel.value = '';
+      if (currencySel) currencySel.value = 'JPY';
       document.getElementById('trip-modal-start').value = formatDateInput(today);
       document.getElementById('trip-modal-end').value = formatDateInput(endObj);
-      document.getElementById('trip-modal-tag').value = '';
+      document.getElementById('trip-modal-tag').value = '自由行';
       setTripModalColor('sage');
     }
 
     modal.classList.remove('hidden');
     modal.classList.add('flex');
-    setTimeout(() => document.getElementById('trip-modal-name').focus(), 50);
+    setTimeout(() => {
+      const nameInput = document.getElementById('trip-modal-name');
+      if (nameInput) {
+        nameInput.focus();
+        if (!isEdit) nameInput.select();
+      }
+    }, 50);
   }
 
   function closeTripModal() {
+    hideCitySuggestions();
     const modal = document.getElementById('trip-modal');
     if (!modal) return;
     modal.classList.add('hidden');
@@ -2037,44 +2200,127 @@
       }
     });
 
+    // City Autocomplete in Trip Modal
+    const cityInput = document.getElementById('trip-modal-city');
+    const citySuggestionsBox = document.getElementById('trip-city-suggestions');
+
+    cityInput?.addEventListener('focus', () => {
+      renderCitySuggestions(cityInput.value);
+    });
+
+    cityInput?.addEventListener('input', (e) => {
+      const val = e.target.value;
+      renderCitySuggestions(val);
+      const exact = window.TravelCities?.findExactCity(val);
+      if (exact) {
+        const countrySel = document.getElementById('trip-modal-country');
+        const currencySel = document.getElementById('trip-modal-currency');
+        if (countrySel && exact.country) countrySel.value = exact.country;
+        if (currencySel && exact.currency && CURRENCIES[exact.currency]) {
+          currencySel.value = exact.currency;
+        }
+      }
+    });
+
+    citySuggestionsBox?.addEventListener('click', (e) => {
+      const btn = e.target.closest('[data-city-pick]');
+      if (!btn || !window.TravelCities) return;
+      const picked = window.TravelCities.findExactCity(btn.dataset.cityPick);
+      if (picked) applyCitySelection(picked);
+    });
+
+    document.getElementById('trip-modal')?.addEventListener('click', (e) => {
+      if (!e.target.closest('#trip-modal-city') && !e.target.closest('#trip-city-suggestions')) {
+        hideCitySuggestions();
+      }
+    });
+
     document.getElementById('trip-form')?.addEventListener('submit', (e) => {
       e.preventDefault();
       const mode = document.getElementById('trip-modal-mode').value;
-      const title = document.getElementById('trip-modal-name').value.trim();
+      const rawTitle = document.getElementById('trip-modal-name').value.trim();
+      const title = rawTitle || (mode === 'edit' ? '我的新旅程' : '新旅程');
+      const destinationCity = document.getElementById('trip-modal-city')?.value.trim() || '';
+      const country = document.getElementById('trip-modal-country')?.value.trim() || '';
+      const selectedCurrency = document.getElementById('trip-modal-currency')?.value || 'JPY';
       const startDate = document.getElementById('trip-modal-start').value;
       const endDate = document.getElementById('trip-modal-end').value;
       const tag = document.getElementById('trip-modal-tag').value.trim();
       const coverColor = document.getElementById('trip-modal-color').value || 'sage';
 
-      if (!title) return;
       if (endDate < startDate) {
         showToast('結束日期不能早於出發日期', 'error');
         return;
       }
 
+      // Save custom city mapping to localStorage if user typed a new city + country/currency
+      if (destinationCity && window.TravelCities) {
+        const savedCustom = window.TravelCities.saveCustomCityMapping({
+          city: destinationCity,
+          country,
+          currency: selectedCurrency,
+          symbol: CURRENCIES[selectedCurrency]?.symbol || selectedCurrency,
+        });
+        if (savedCustom) {
+          showToast(`已記憶自訂城市「${destinationCity}」→ ${country || '其他地區'}（${selectedCurrency}）`, 'info');
+        }
+      }
+
       if (mode === 'edit') {
         const trip = getActiveTrip();
+        const currencyChanged = (trip.defaultCurrency || trip.localCurrency) !== selectedCurrency;
         trip.title = title;
+        trip.destinationCity = destinationCity;
+        trip.country = country;
         trip.startDate = startDate;
         trip.endDate = endDate;
         trip.tag = tag;
         trip.coverColor = TRIP_COVER_COLORS[coverColor] ? coverColor : 'sage';
+
+        if (currencyChanged) {
+          trip.localCurrency = selectedCurrency;
+          trip.defaultCurrency = selectedCurrency;
+          const cached = getCachedPairRate(getHomeCurrency(), selectedCurrency);
+          if (cached) {
+            trip.exchangeRate = cached.rate;
+            trip.rateUpdatedAt = cached.updatedAt;
+            trip.rateSource = 'cache';
+          } else {
+            trip.exchangeRate = getReferenceRate(selectedCurrency, getHomeCurrency());
+            trip.rateSource = '';
+          }
+        }
+
         saveState();
         renderAll();
         closeTripModal();
-        showToast('已更新旅程資訊', 'success');
+        showToast('已更新旅程資訊（歷史記帳紀錄不受影響）', 'success');
+        if (currencyChanged) {
+          syncLiveExchangeRate({ allowCacheFallback: true });
+        }
       } else {
+        const homeCur = 'MOP';
+        const cached = getCachedPairRate(homeCur, selectedCurrency);
         const newTrip = createBlankTrip({
           title,
+          destinationCity,
+          country,
           startDate,
           endDate,
           tag,
           coverColor,
+          homeCurrency: homeCur,
+          localCurrency: selectedCurrency,
+          defaultCurrency: selectedCurrency,
+          exchangeRate: cached ? cached.rate : getReferenceRate(selectedCurrency, homeCur),
+          rateUpdatedAt: cached ? cached.updatedAt : '',
+          rateSource: cached ? 'cache' : '',
         });
         store.trips.push(newTrip);
         switchActiveTrip(newTrip.id);
         closeTripModal();
-        showToast(`已建立並切換至新旅程「${newTrip.title}」！`, 'success');
+        showToast(`已建立並切換至「${newTrip.title}」（預設幣別 ${selectedCurrency}）！`, 'success');
+        syncLiveExchangeRate({ allowCacheFallback: true });
       }
     });
 
@@ -2334,6 +2580,7 @@
     document.getElementById('trip-local-currency')?.addEventListener('change', (e) => {
       const trip = getActiveTrip();
       trip.localCurrency = e.target.value;
+      trip.defaultCurrency = e.target.value;
       const cached = getCachedPairRate(getHomeCurrency(), trip.localCurrency);
       if (cached) {
         trip.exchangeRate = cached.rate;
@@ -2421,6 +2668,13 @@
     });
 
     document.getElementById('btn-cancel-expense-edit').addEventListener('click', resetExpenseForm);
+
+    document.getElementById('expense-breakdown-mode-toggle')?.addEventListener('click', (e) => {
+      const btn = e.target.closest('[data-breakdown-mode]');
+      if (!btn) return;
+      uiState.expenseBreakdownMode = btn.dataset.breakdownMode === 'mop' ? 'mop' : 'local';
+      renderExpenses();
+    });
 
     document.getElementById('expense-filter-pills').addEventListener('click', (e) => {
       const btn = e.target.closest('[data-expense-filter]');

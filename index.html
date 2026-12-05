@@ -220,7 +220,10 @@
                 <span>MY JOURNEY</span>
               </div>
               <span id="trip-tag-badge" class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-medium bg-forest-sage-soft text-forest-sage-dark">
-                慢旅散步
+                自由行
+              </span>
+              <span id="trip-destination-pill" class="hidden items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-medium bg-cream-200 text-ink-muted">
+                📍 目的地
               </span>
               <span id="trip-count-pill" class="text-[11px] text-ink-light">
                 共 1 趟旅程
@@ -231,7 +234,7 @@
               <input
                 id="trip-title-input"
                 type="text"
-                placeholder="輸入旅程名稱，例如：京都・慢旅五日"
+                placeholder="輸入旅程名稱，例如：我的新旅程"
                 class="font-serif text-2xl sm:text-3xl font-semibold text-ink bg-transparent border-b border-transparent hover:border-cream-300 focus:border-forest-sage focus:outline-none transition-colors w-full sm:w-auto sm:min-w-[300px] pb-0.5"
               />
             </div>
@@ -260,7 +263,7 @@
               </div>
 
               <span id="trip-duration-badge" class="inline-flex items-center px-2.5 py-1 rounded-full text-xs font-medium bg-forest-slate-soft text-forest-slate-dark">
-                5 天 4 夜
+                3 天 2 夜
               </span>
 
               <!-- Trip Management Actions: Edit & Delete Current Trip -->
@@ -411,7 +414,7 @@
                 id="advisor-query-input"
                 type="text"
                 required
-                placeholder="輸入城市或地標，例如：京都清水寺、首爾弘大、台北大稻埕、澳門大三巴..."
+                placeholder="輸入想去的目的地、城市或地標名稱..."
                 class="w-full pl-10 pr-4 py-2.5 rounded-2xl bg-cream-100 border border-cream-300 text-sm text-ink placeholder:text-ink-light focus:outline-none focus:border-forest-sage focus:bg-white transition-colors"
               />
             </div>
@@ -651,7 +654,12 @@
                 <option value="USD">USD 美元 ($)</option>
                 <option value="GBP">GBP 英鎊 (£)</option>
                 <option value="SGD">SGD 新幣 (S$)</option>
+                <option value="MYR">MYR 馬幣 (RM)</option>
+                <option value="VND">VND 越南盾 (₫)</option>
+                <option value="CHF">CHF 瑞士法郎 (CHF)</option>
                 <option value="AUD">AUD 澳幣 (A$)</option>
+                <option value="NZD">NZD 紐幣 (NZ$)</option>
+                <option value="CAD">CAD 加幣 (CA$)</option>
                 <option value="MOP">MOP 澳門元 (MOP$)</option>
               </select>
             </div>
@@ -692,31 +700,54 @@
 
         <!-- Budget & Category Breakdown -->
         <div class="grid grid-cols-1 lg:grid-cols-12 gap-4">
-          <!-- Total & Budget Card -->
+          <!-- Two-Tier Settlement Card: Local Subtotal + Other Currencies Subtotal + Final MOP Total -->
           <div class="lg:col-span-5 bg-cream-50 rounded-3xl border border-cream-300/90 shadow-card p-5 sm:p-6 flex flex-col justify-between space-y-4">
-            <div class="flex items-start justify-between gap-2">
-              <div>
-                <p class="text-xs text-ink-muted font-medium">總支出金額</p>
-                <div id="expense-total-display" class="font-serif text-3xl font-semibold text-ink mt-1">MOP$ 0</div>
-                <div id="expense-local-equivalent" class="text-xs text-ink-muted mt-0.5"></div>
+            <!-- Section 1: Local Currency Subtotal -->
+            <div class="space-y-3">
+              <div class="flex items-start justify-between gap-2">
+                <div class="min-w-0">
+                  <p id="expense-local-primary-label" class="text-xs text-ink-muted font-medium">當地貨幣支出小計</p>
+                  <div id="expense-local-primary-total" class="font-serif text-2xl sm:text-3xl font-bold text-ink mt-1 break-words">¥ 0 JPY</div>
+                  <div id="expense-local-mop-sub" class="text-xs font-mono text-forest-sage-dark mt-0.5">折合 約 MOP $0.00</div>
+                </div>
+                <div class="text-right shrink-0">
+                  <label id="trip-budget-label" for="trip-budget-input" class="block text-[11px] text-ink-muted">旅費預算 (MOP)</label>
+                  <input
+                    id="trip-budget-input"
+                    type="number"
+                    min="0"
+                    step="500"
+                    placeholder="設定預算"
+                    class="mt-1 w-28 text-right px-2.5 py-1 rounded-lg bg-cream-100 border border-cream-300 text-sm text-ink focus:outline-none focus:border-forest-sage"
+                  />
+                </div>
               </div>
-              <div class="text-right">
-                <label id="trip-budget-label" for="trip-budget-input" class="block text-[11px] text-ink-muted">旅費預算 (MOP)</label>
-                <input
-                  id="trip-budget-input"
-                  type="number"
-                  min="0"
-                  step="500"
-                  placeholder="設定預算"
-                  class="mt-1 w-28 text-right px-2.5 py-1 rounded-lg bg-cream-100 border border-cream-300 text-sm text-ink focus:outline-none focus:border-forest-sage"
-                />
+
+              <!-- Section 2: Other Currencies / Pre-trip Booking Subtotals (MOP, HKD, etc.) -->
+              <div id="expense-other-currencies-box" class="hidden rounded-2xl bg-cream-100/90 border border-cream-200 px-3.5 py-2.5 space-y-1.5">
+                <div class="text-[11px] font-medium text-ink-muted">其他幣別／預訂支出小計</div>
+                <div id="expense-currency-subtotals" class="space-y-1 text-xs">
+                  <!-- Rendered by app.js -->
+                </div>
               </div>
             </div>
 
+            <!-- Section 3: Final Trip Total in MOP -->
+            <div class="rounded-2xl bg-forest-sage-soft/85 border border-forest-sage/30 px-4 py-3 flex items-center justify-between gap-2">
+              <div>
+                <div class="text-xs font-semibold text-forest-sage-dark">旅程總支出（折合澳門元）</div>
+                <div id="expense-local-equivalent" class="text-[10px] text-ink-muted mt-0.5">包含當地貨幣與所有其他幣別</div>
+              </div>
+              <div id="expense-total-display" class="font-serif text-xl sm:text-2xl font-bold text-ink text-right shrink-0">
+                MOP $0.00
+              </div>
+            </div>
+
+            <!-- Budget Progress -->
             <div class="space-y-1.5">
               <div class="flex items-center justify-between text-xs">
                 <span id="budget-status-label" class="text-ink-muted">預算使用進度</span>
-                <span id="budget-remaining-text" class="font-medium text-forest-sage-dark">尚餘 MOP$ 0</span>
+                <span id="budget-remaining-text" class="font-medium text-forest-sage-dark">尚餘 MOP $0.00</span>
               </div>
               <div class="w-full h-2.5 rounded-full bg-cream-200 overflow-hidden">
                 <div
@@ -729,11 +760,40 @@
           </div>
 
           <!-- Category Breakdown Card -->
-          <div class="lg:col-span-7 bg-cream-50 rounded-3xl border border-cream-300/90 shadow-card p-5 sm:p-6">
-            <div class="flex items-center justify-between mb-3.5">
-              <h3 class="font-serif text-base font-semibold text-ink">分類支出分佈</h3>
-              <span id="expense-count-badge" class="text-xs text-ink-muted">共 0 筆紀錄</span>
+          <div class="lg:col-span-7 bg-cream-50 rounded-3xl border border-cream-300/90 shadow-card p-5 sm:p-6 flex flex-col justify-between space-y-3.5">
+            <div class="space-y-2">
+              <div class="flex flex-wrap items-center justify-between gap-2">
+                <div class="flex items-center gap-2">
+                  <h3 class="font-serif text-base font-semibold text-ink">分類支出分佈</h3>
+                  <span id="expense-count-badge" class="text-xs text-ink-muted">共 0 筆紀錄</span>
+                </div>
+
+                <!-- Mode Toggle: Local Currency vs All-in-MOP -->
+                <div id="expense-breakdown-mode-toggle" class="inline-flex items-center bg-cream-200/85 p-0.5 rounded-xl border border-cream-300/80 text-[11px]">
+                  <button
+                    id="btn-breakdown-local"
+                    type="button"
+                    data-breakdown-mode="local"
+                    class="px-2.5 py-1 rounded-lg font-medium transition-colors bg-cream-50 text-ink shadow-xs"
+                  >
+                    當地貨幣
+                  </button>
+                  <button
+                    id="btn-breakdown-mop"
+                    type="button"
+                    data-breakdown-mode="mop"
+                    class="px-2.5 py-1 rounded-lg font-medium transition-colors text-ink-muted hover:text-ink"
+                  >
+                    全幣別折合 MOP
+                  </button>
+                </div>
+              </div>
+
+              <p id="expense-breakdown-hint" class="text-[11px] text-ink-muted">
+                以當地貨幣統計各分類支出
+              </p>
             </div>
+
             <div id="expense-category-breakdown" class="grid grid-cols-2 sm:grid-cols-3 gap-2.5">
               <!-- Rendered by JS -->
             </div>
@@ -783,7 +843,7 @@
                 id="expense-title"
                 type="text"
                 required
-                placeholder="例如：清水寺抹茶聖代"
+                placeholder="例如：午餐、交通票券、門票"
                 class="w-full px-3 py-2 rounded-xl bg-cream-100 border border-cream-300 text-sm text-ink placeholder:text-ink-light focus:outline-none focus:border-forest-sage focus:bg-white"
               />
             </div>
@@ -797,7 +857,9 @@
               </select>
             </div>
             <div class="sm:col-span-2">
-              <label for="expense-amount" class="block text-[11px] text-ink-muted mb-1">金額</label>
+              <label for="expense-amount" class="block text-[11px] text-ink-muted mb-1">
+                金額 <span id="expense-amount-currency-badge" class="font-mono font-semibold text-forest-sage-dark ml-0.5">JPY ¥</span>
+              </label>
               <input
                 id="expense-amount"
                 type="number"
@@ -805,7 +867,7 @@
                 step="any"
                 required
                 placeholder="0"
-                class="w-full px-3 py-2 rounded-xl bg-cream-100 border border-cream-300 text-sm text-ink focus:outline-none focus:border-forest-sage focus:bg-white"
+                class="w-full px-3 py-2 rounded-xl bg-cream-100 border border-cream-300 text-sm font-mono text-ink focus:outline-none focus:border-forest-sage focus:bg-white"
               />
             </div>
             <div class="sm:col-span-1 flex items-end">
@@ -1075,7 +1137,7 @@
                 id="journal-day-summary-input"
                 type="text"
                 maxlength="60"
-                placeholder="例如：在鴨川夕陽下喝著抹茶，覺得時間慢了下來。"
+                placeholder="寫下今天最難忘的一句話..."
                 class="w-full px-3 py-2 rounded-xl bg-cream-100 border border-cream-300 text-xs text-ink placeholder:text-ink-light focus:outline-none focus:border-forest-sage focus:bg-white transition-colors"
               />
             </div>
@@ -1217,7 +1279,7 @@
               id="spot-name"
               type="text"
               required
-              placeholder="例如：嵐山竹林小徑散步"
+              placeholder="輸入景點、餐廳或活動名稱"
               class="w-full px-3.5 py-2.5 rounded-xl bg-cream-100 border border-cream-300 text-sm text-ink placeholder:text-ink-light focus:outline-none focus:border-forest-sage focus:bg-white"
             />
           </div>
@@ -1243,7 +1305,7 @@
           <input
             id="spot-location"
             type="text"
-            placeholder="例如：京都市右京區嵯峨小倉山田淵山町"
+            placeholder="輸入地點名稱或詳細地址（選填）"
             class="w-full px-3.5 py-2.5 rounded-xl bg-cream-100 border border-cream-300 text-sm text-ink placeholder:text-ink-light focus:outline-none focus:border-forest-sage focus:bg-white"
           />
         </div>
@@ -1305,15 +1367,59 @@
         <input type="hidden" id="trip-modal-mode" value="create" />
 
         <div>
-          <label for="trip-modal-name" class="block text-xs font-medium text-ink-muted mb-1">旅程名稱 *</label>
+          <label for="trip-modal-name" class="block text-xs font-medium text-ink-muted mb-1">旅程名稱（留空將預設為「新旅程」）</label>
           <input
             id="trip-modal-name"
             type="text"
-            required
             maxlength="40"
-            placeholder="例如：東京秋日咖啡散步、台北週末美食之旅"
+            placeholder="輸入旅程名稱，例如：我的新旅程"
             class="w-full px-3.5 py-2.5 rounded-xl bg-cream-100 border border-cream-300 text-sm text-ink placeholder:text-ink-light focus:outline-none focus:border-forest-sage focus:bg-white"
           />
+        </div>
+
+        <!-- City Autocomplete Selector -->
+        <div class="relative">
+          <label for="trip-modal-city" class="block text-xs font-medium text-ink-muted mb-1">
+            目的地城市（輸入中英文、拼音或機場代碼自動帶出國家與幣別）
+          </label>
+          <input
+            id="trip-modal-city"
+            type="text"
+            autocomplete="off"
+            maxlength="32"
+            placeholder="例如：東京、Tokyo、廣州、巴黎、BKK..."
+            class="w-full px-3.5 py-2.5 rounded-xl bg-cream-100 border border-cream-300 text-sm text-ink placeholder:text-ink-light focus:outline-none focus:border-forest-sage focus:bg-white"
+          />
+          <div
+            id="trip-city-suggestions"
+            role="listbox"
+            aria-label="城市建議清單"
+            class="hidden absolute left-0 right-0 top-full mt-1.5 z-40 bg-cream-50 border border-cream-300 rounded-2xl shadow-lg max-h-52 overflow-y-auto divide-y divide-cream-200"
+          >
+            <!-- Rendered dynamically by app.js -->
+          </div>
+        </div>
+
+        <!-- Country & Default Local Currency (Auto-filled, manually editable) -->
+        <div class="grid grid-cols-2 gap-3">
+          <div>
+            <label for="trip-modal-country" class="block text-xs font-medium text-ink-muted mb-1">國家／地區</label>
+            <select
+              id="trip-modal-country"
+              class="w-full px-3 py-2.5 rounded-xl bg-cream-100 border border-cream-300 text-sm text-ink focus:outline-none focus:border-forest-sage focus:bg-white"
+            >
+              <!-- Populated dynamically from TravelCities.COUNTRY_OPTIONS -->
+            </select>
+          </div>
+          <div>
+            <label for="trip-modal-currency" class="block text-xs font-medium text-ink-muted mb-1">預設當地貨幣</label>
+            <select
+              id="trip-modal-currency"
+              class="w-full px-3 py-2.5 rounded-xl bg-cream-100 border border-cream-300 text-sm text-ink focus:outline-none focus:border-forest-sage focus:bg-white"
+            >
+              <!-- Populated dynamically from CURRENCIES -->
+            </select>
+          </div>
         </div>
 
         <div class="grid grid-cols-2 gap-3">
@@ -1467,7 +1573,7 @@
             <input
               id="ai-import-destination"
               type="text"
-              placeholder="例如：京都慢旅、東京親子、首爾美食"
+              placeholder="輸入想去的目的地城市與旅遊主題"
               class="w-full px-3 py-2 rounded-xl bg-cream-50 border border-cream-300 text-xs sm:text-sm text-ink placeholder:text-ink-light focus:outline-none focus:border-forest-sage"
             />
           </div>
@@ -1772,6 +1878,7 @@
   <!-- Dedicated Multi-Page Print Container (populated automatically for printing all days as 1 page/day) -->
   <div id="journal-print-all-pages" class="journal-print-only" aria-hidden="true"></div>
 
+  <script src="cities.js"></script>
   <script src="app.js"></script>
   <script src="journal.js"></script>
   <script src="advisor.js"></script>
