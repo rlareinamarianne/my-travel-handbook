@@ -2678,6 +2678,9 @@
     document.querySelectorAll('.sub-panel').forEach((panel) => {
       panel.classList.toggle('hidden', panel.id !== `panel-${subTabName}`);
     });
+    if (subTabName === 'explore') {
+      window.TravelMapUI?.onExploreTabShown?.();
+    }
   }
 
   // ==================== EVENT BINDINGS ====================
@@ -2716,21 +2719,6 @@
     document.getElementById('btn-delete-trip')?.addEventListener('click', () => {
       closeTripModal();
       openDeleteTripModal();
-    });
-
-    // Collapsible Destination Advisor Strip (collapsed by default so Timeline stays primary)
-    document.getElementById('btn-toggle-advisor')?.addEventListener('click', () => {
-      const body = document.getElementById('advisor-collapsible-body');
-      const btn = document.getElementById('btn-toggle-advisor');
-      const label = document.getElementById('btn-toggle-advisor-label');
-      if (!body || !btn) return;
-      const willOpen = body.classList.contains('hidden');
-      body.classList.toggle('hidden', !willOpen);
-      btn.setAttribute('aria-expanded', willOpen ? 'true' : 'false');
-      if (label) label.textContent = willOpen ? '收合探索 ▴' : '展開探索 ▾';
-      if (willOpen) {
-        setTimeout(() => document.getElementById('advisor-query-input')?.focus(), 40);
-      }
     });
 
     // Collapsible Currency & Exchange Rate Bar in Expenses (collapsed by default)
@@ -3374,6 +3362,7 @@
     uiState.activeDay = day;
     saveState();
     renderAll();
+    window.TravelMapUI?.refresh?.();
     return newSpot;
   }
 
@@ -3431,6 +3420,7 @@
       uiState.activeDay = 1;
       saveState();
       renderAll();
+      window.TravelMapUI?.refresh?.();
     }
 
     return addedCount;

@@ -334,6 +334,15 @@
 
         <button
           type="button"
+          data-sub-tab="explore"
+          class="sub-tab-btn inline-flex items-center gap-2 px-4 py-2.5 rounded-2xl text-sm font-medium border transition-all whitespace-nowrap"
+        >
+          <span>🗺️</span>
+          <span>地圖與靈感探索</span>
+        </button>
+
+        <button
+          type="button"
           data-sub-tab="packing"
           class="sub-tab-btn inline-flex items-center gap-2 px-4 py-2.5 rounded-2xl text-sm font-medium border transition-all whitespace-nowrap"
         >
@@ -403,15 +412,138 @@
           </div>
         </div>
 
-        <!-- Compact Collapsible Tools Strip: Route Map & Destination Advisor (Collapsed by default) -->
-        <div class="space-y-2.5">
-          <!-- Tool 1: Collapsible Dual-Engine Route Map Card (Collapsed by default, lazy-loads SDK on expand) -->
-          <div id="route-map-card" class="bg-cream-50 rounded-2xl border border-cream-300/85 shadow-card px-4 py-3 space-y-3">
+        <!-- Timeline Card (Pure & Focused Itinerary View) -->
+        <div class="bg-cream-50 rounded-3xl border border-cream-300/90 shadow-card p-5 sm:p-7">
+          <div class="flex flex-wrap items-start justify-between gap-2 border-b border-cream-200 pb-4 mb-6">
+            <div class="min-w-0">
+              <div class="flex flex-wrap items-center gap-2">
+                <h2 id="current-day-heading" class="font-serif text-lg sm:text-xl font-semibold text-ink">Day 1</h2>
+                <div id="itinerary-day-weather-wrap" class="hidden inline-flex items-center gap-1">
+                  <span
+                    id="itinerary-day-weather-pill"
+                    class="inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-medium bg-forest-sage-soft/85 text-forest-sage-dark border border-forest-sage/25"
+                  >
+                    🌤️ 讀取天氣中...
+                  </span>
+                  <button
+                    id="btn-refresh-day-weather"
+                    type="button"
+                    title="更新天氣"
+                    aria-label="更新天氣"
+                    class="w-6 h-6 rounded-full inline-flex items-center justify-center text-xs text-ink-muted hover:text-forest-sage-dark hover:bg-forest-sage-soft transition-colors disabled:opacity-50"
+                  >
+                    🔄
+                  </button>
+                </div>
+              </div>
+              <p id="current-day-subheading" class="text-xs text-ink-muted mt-0.5">依照時間排序您的每一刻風景</p>
+            </div>
+            <span id="current-day-count" class="text-xs px-3 py-1 rounded-full bg-cream-200 text-ink-muted font-medium shrink-0">
+              0 個行程
+            </span>
+          </div>
+
+          <!-- Active Day Vouchers & Stay Reminder Strip (auto-populated by app.js) -->
+          <div id="itinerary-day-vouchers-bar" class="hidden mb-5 rounded-2xl bg-forest-sage-soft/75 border border-forest-sage/25 px-4 py-3 space-y-2">
+            <!-- Rendered by app.js -->
+          </div>
+
+          <!-- Timeline List -->
+          <div id="itinerary-timeline" class="relative space-y-5">
+            <!-- Rendered by JS -->
+          </div>
+        </div>
+      </div>
+
+      <!-- ==================== SUB-SECTION A2: 🗺️ 地圖與靈感探索（左右並排雙欄） ==================== -->
+      <div id="panel-explore" class="sub-panel hidden">
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
+          <!-- Left Column: Smart Destination Advisor (Directly Expanded, Single-Column Cards) -->
+          <div id="advisor-card" class="lg:col-span-5 bg-cream-50 rounded-3xl border border-cream-300/90 shadow-card p-4 sm:p-5 space-y-3.5">
             <div class="flex flex-wrap items-center justify-between gap-2">
-              <div class="flex flex-wrap items-center gap-x-2.5 gap-y-0.5 min-w-0">
-                <span class="font-serif text-sm font-semibold text-ink inline-flex items-center gap-1.5">
+              <div class="min-w-0">
+                <h2 class="font-serif text-base font-semibold text-ink inline-flex items-center gap-1.5">
+                  <span>🧭</span>
+                  <span>地點靈感探索</span>
+                </h2>
+                <p class="text-[11px] text-ink-muted mt-0.5">搜尋周邊 3 km 景點美食，一鍵排入行程</p>
+              </div>
+
+              <!-- Keyless External AI Import Helper Button -->
+              <button
+                id="btn-open-ai-import-modal"
+                type="button"
+                class="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl text-xs font-medium bg-cream-100 hover:bg-forest-sage-soft text-ink-muted hover:text-forest-sage-dark border border-cream-300/85 transition-colors shrink-0"
+              >
+                <span>✨ 匯入 AI 行程</span>
+              </button>
+            </div>
+
+            <!-- Search Form (Always Visible inside Explore Tab) -->
+            <form id="advisor-search-form" class="flex flex-col sm:flex-row gap-2">
+              <div class="relative flex-1">
+                <svg class="w-4 h-4 text-ink-light absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                  <circle cx="11" cy="11" r="8" />
+                  <line x1="21" y1="21" x2="16.65" y2="16.65" />
+                </svg>
+                <input
+                  id="advisor-query-input"
+                  type="text"
+                  required
+                  placeholder="輸入城市或地標名稱..."
+                  class="w-full pl-10 pr-3.5 py-2 rounded-2xl bg-cream-100 border border-cream-300 text-sm text-ink placeholder:text-ink-light focus:outline-none focus:border-forest-sage focus:bg-white transition-colors"
+                />
+              </div>
+              <button
+                id="btn-advisor-search"
+                type="submit"
+                class="inline-flex items-center justify-center gap-1 px-4 py-2 rounded-2xl text-xs sm:text-sm font-medium bg-forest-sage hover:bg-forest-sage-dark text-white shadow-xs transition-colors shrink-0 disabled:opacity-60 disabled:cursor-wait whitespace-nowrap"
+              >
+                <span>探索 3 km</span>
+              </button>
+            </form>
+
+            <!-- Quick Example Chips -->
+            <div class="flex flex-wrap items-center gap-1.5 text-[11px]">
+              <span class="text-ink-light mr-0.5">熱門：</span>
+              <button type="button" data-advisor-quick="京都清水寺" class="px-2.5 py-1 rounded-full bg-cream-100 hover:bg-forest-sage-soft text-ink-muted hover:text-forest-sage-dark border border-cream-300/80 transition-colors">京都清水寺</button>
+              <button type="button" data-advisor-quick="首爾弘大" class="px-2.5 py-1 rounded-full bg-cream-100 hover:bg-forest-sage-soft text-ink-muted hover:text-forest-sage-dark border border-cream-300/80 transition-colors">首爾弘大</button>
+              <button type="button" data-advisor-quick="台北大稻埕" class="px-2.5 py-1 rounded-full bg-cream-100 hover:bg-forest-sage-soft text-ink-muted hover:text-forest-sage-dark border border-cream-300/80 transition-colors">台北大稻埕</button>
+              <button type="button" data-advisor-quick="東京淺草寺" class="px-2.5 py-1 rounded-full bg-cream-100 hover:bg-forest-sage-soft text-ink-muted hover:text-forest-sage-dark border border-cream-300/80 transition-colors">東京淺草寺</button>
+              <button type="button" data-advisor-quick="澳門大三巴" class="px-2.5 py-1 rounded-full bg-cream-100 hover:bg-forest-sage-soft text-ink-muted hover:text-forest-sage-dark border border-cream-300/80 transition-colors">澳門大三巴</button>
+            </div>
+
+            <!-- Advisor Results Container (Single-Column Cards for Clean Left Panel Readability) -->
+            <div id="advisor-results-section" class="hidden pt-3 border-t border-cream-200 space-y-3">
+              <div class="flex flex-wrap items-center justify-between gap-2">
+                <div id="advisor-results-meta" class="text-xs text-ink-muted font-medium leading-relaxed"></div>
+                <button
+                  id="btn-close-advisor-results"
+                  type="button"
+                  class="text-xs text-ink-light hover:text-ink transition-colors shrink-0"
+                >
+                  清除結果 ✕
+                </button>
+              </div>
+
+              <!-- Category Filter Pills -->
+              <div id="advisor-category-filters" class="flex flex-wrap items-center gap-1.5">
+                <!-- Rendered by advisor.js -->
+              </div>
+
+              <div id="advisor-results-grid" class="grid grid-cols-1 gap-3">
+                <!-- Recommendation cards injected by advisor.js -->
+              </div>
+            </div>
+          </div>
+
+          <!-- Right Column: Sticky Dual-Engine Route Map (Directly Expanded inside Explore Tab) -->
+          <div id="route-map-card" class="lg:col-span-7 lg:sticky lg:top-24 bg-cream-50 rounded-3xl border border-cream-300/90 shadow-card p-4 sm:p-5 space-y-3">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <div class="flex flex-wrap items-center gap-x-2 gap-y-0.5 min-w-0">
+                <span class="font-serif text-base font-semibold text-ink inline-flex items-center gap-1.5">
                   <span>🗺️</span>
-                  <span>路線地圖</span>
+                  <span>行程路線地圖</span>
                 </span>
                 <span id="map-engine-status-pill" class="text-[10px] px-2 py-0.5 rounded-full bg-forest-sage-soft text-forest-sage-dark font-medium">
                   自動判定
@@ -425,11 +557,11 @@
                 <button
                   id="btn-toggle-route-map"
                   type="button"
-                  aria-expanded="false"
+                  aria-expanded="true"
                   aria-controls="route-map-body"
-                  class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-medium bg-cream-100 hover:bg-forest-sage-soft text-forest-sage-dark border border-forest-sage/30 transition-colors"
+                  class="lg:hidden inline-flex items-center gap-1 px-2.5 py-1 rounded-xl text-xs font-medium bg-cream-100 hover:bg-forest-sage-soft text-forest-sage-dark border border-forest-sage/30 transition-colors"
                 >
-                  <span id="btn-toggle-route-map-label">🗺️ 展開路線地圖</span>
+                  <span id="btn-toggle-route-map-label">收合地圖 ▴</span>
                 </button>
               </div>
             </div>
@@ -447,9 +579,9 @@
               </div>
             </div>
 
-            <!-- Collapsible Map Canvas & Streamlined Controls (Lazy loaded on expand) -->
-            <div id="route-map-body" class="hidden space-y-3 pt-2.5 border-t border-cream-200">
-              <!-- Streamlined Map Controls Bar: Common Scope + Travel Mode; Engine & Settings tucked cleanly -->
+            <!-- Map Canvas & Streamlined Controls (Expanded by default in Explore Tab) -->
+            <div id="route-map-body" class="space-y-3 pt-2.5 border-t border-cream-200">
+              <!-- Streamlined Map Controls Bar -->
               <div class="flex flex-wrap items-center justify-between gap-2 text-xs">
                 <div class="flex flex-wrap items-center gap-2">
                   <!-- Scope: Active Day vs Full Trip -->
@@ -495,145 +627,10 @@
               <!-- Map Container -->
               <div
                 id="route-map-canvas"
-                class="w-full h-[320px] sm:h-[380px] rounded-2xl overflow-hidden border border-cream-300 bg-cream-100 relative"
+                class="w-full h-[340px] lg:h-[480px] rounded-2xl overflow-hidden border border-cream-300 bg-cream-100 relative"
                 aria-label="行程互動地圖"
               ></div>
             </div>
-          </div>
-
-          <!-- Tool 2: Collapsible Smart Destination Advisor Card (100% Keyless OpenStreetMap + Wikipedia) -->
-          <div id="advisor-card" class="bg-cream-50 rounded-2xl border border-cream-300/85 shadow-card px-4 py-3 space-y-3">
-            <div class="flex flex-wrap items-center justify-between gap-2">
-              <div class="flex flex-wrap items-center gap-x-2.5 gap-y-0.5 min-w-0">
-                <span class="font-serif text-sm font-semibold text-ink inline-flex items-center gap-1.5">
-                  <span>🧭</span>
-                  <span>地點靈感探索</span>
-                </span>
-                <span class="text-xs text-ink-muted">免 Key 搜尋周邊 3 km 真實景點與美食</span>
-              </div>
-
-              <div class="flex items-center gap-1.5 shrink-0">
-                <!-- Keyless External AI Import Helper Button -->
-                <button
-                  id="btn-open-ai-import-modal"
-                  type="button"
-                  class="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl text-xs font-medium bg-cream-100 hover:bg-cream-200 text-ink-muted hover:text-ink border border-cream-300/85 transition-colors shrink-0"
-                >
-                  <span>✨ 匯入 AI 行程</span>
-                </button>
-                <button
-                  id="btn-toggle-advisor"
-                  type="button"
-                  aria-expanded="false"
-                  aria-controls="advisor-collapsible-body"
-                  class="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl text-xs font-medium bg-cream-100 hover:bg-forest-sage-soft text-forest-sage-dark border border-forest-sage/30 transition-colors"
-                >
-                  <span id="btn-toggle-advisor-label">展開探索 ▾</span>
-                </button>
-              </div>
-            </div>
-
-            <!-- Collapsible Search & Results Body -->
-            <div id="advisor-collapsible-body" class="hidden space-y-3 pt-2.5 border-t border-cream-200">
-              <!-- Search Form -->
-              <form id="advisor-search-form" class="flex flex-col sm:flex-row gap-2">
-                <div class="relative flex-1">
-                  <svg class="w-4 h-4 text-ink-light absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                    <circle cx="11" cy="11" r="8" />
-                    <line x1="21" y1="21" x2="16.65" y2="16.65" />
-                  </svg>
-                  <input
-                    id="advisor-query-input"
-                    type="text"
-                    required
-                    placeholder="輸入想去的目的地、城市或地標名稱..."
-                    class="w-full pl-10 pr-4 py-2 rounded-2xl bg-cream-100 border border-cream-300 text-sm text-ink placeholder:text-ink-light focus:outline-none focus:border-forest-sage focus:bg-white transition-colors"
-                  />
-                </div>
-                <button
-                  id="btn-advisor-search"
-                  type="submit"
-                  class="inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-2xl text-xs sm:text-sm font-medium bg-forest-sage hover:bg-forest-sage-dark text-white shadow-xs transition-colors shrink-0 disabled:opacity-60 disabled:cursor-wait"
-                >
-                  <span>探索周邊 3 km</span>
-                </button>
-              </form>
-
-              <!-- Quick Example Chips -->
-              <div class="flex flex-wrap items-center gap-1.5 text-[11px]">
-                <span class="text-ink-light mr-0.5">熱門地標：</span>
-                <button type="button" data-advisor-quick="京都清水寺" class="px-2.5 py-1 rounded-full bg-cream-100 hover:bg-forest-sage-soft text-ink-muted hover:text-forest-sage-dark border border-cream-300/80 transition-colors">京都清水寺</button>
-                <button type="button" data-advisor-quick="首爾弘大" class="px-2.5 py-1 rounded-full bg-cream-100 hover:bg-forest-sage-soft text-ink-muted hover:text-forest-sage-dark border border-cream-300/80 transition-colors">首爾弘大</button>
-                <button type="button" data-advisor-quick="台北大稻埕" class="px-2.5 py-1 rounded-full bg-cream-100 hover:bg-forest-sage-soft text-ink-muted hover:text-forest-sage-dark border border-cream-300/80 transition-colors">台北大稻埕</button>
-                <button type="button" data-advisor-quick="東京淺草寺" class="px-2.5 py-1 rounded-full bg-cream-100 hover:bg-forest-sage-soft text-ink-muted hover:text-forest-sage-dark border border-cream-300/80 transition-colors">東京淺草寺</button>
-                <button type="button" data-advisor-quick="澳門大三巴" class="px-2.5 py-1 rounded-full bg-cream-100 hover:bg-forest-sage-soft text-ink-muted hover:text-forest-sage-dark border border-cream-300/80 transition-colors">澳門大三巴</button>
-              </div>
-
-              <!-- Advisor Results Container (hidden until searched) -->
-              <div id="advisor-results-section" class="hidden pt-3 border-t border-cream-200 space-y-3">
-                <div class="flex flex-wrap items-center justify-between gap-2">
-                  <div id="advisor-results-meta" class="text-xs text-ink-muted font-medium"></div>
-                  <button
-                    id="btn-close-advisor-results"
-                    type="button"
-                    class="text-xs text-ink-light hover:text-ink transition-colors"
-                  >
-                    收起建議 ✕
-                  </button>
-                </div>
-
-                <!-- Category Filter Pills (全部 / 🏛️ 景點地標 / 🍜 美食咖啡 / 🌳 公園休閒) -->
-                <div id="advisor-category-filters" class="flex flex-wrap items-center gap-1.5">
-                  <!-- Rendered by advisor.js -->
-                </div>
-
-                <div id="advisor-results-grid" class="grid grid-cols-1 md:grid-cols-2 gap-3">
-                  <!-- Recommendation cards injected by advisor.js -->
-                </div>
-              </div>
-            </div>
-          </div>
-        </div>
-
-        <!-- Timeline Card -->
-        <div class="bg-cream-50 rounded-3xl border border-cream-300/90 shadow-card p-5 sm:p-7">
-          <div class="flex flex-wrap items-start justify-between gap-2 border-b border-cream-200 pb-4 mb-6">
-            <div class="min-w-0">
-              <div class="flex flex-wrap items-center gap-2">
-                <h2 id="current-day-heading" class="font-serif text-lg sm:text-xl font-semibold text-ink">Day 1</h2>
-                <div id="itinerary-day-weather-wrap" class="hidden inline-flex items-center gap-1">
-                  <span
-                    id="itinerary-day-weather-pill"
-                    class="inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-medium bg-forest-sage-soft/85 text-forest-sage-dark border border-forest-sage/25"
-                  >
-                    🌤️ 讀取天氣中...
-                  </span>
-                  <button
-                    id="btn-refresh-day-weather"
-                    type="button"
-                    title="更新天氣"
-                    aria-label="更新天氣"
-                    class="w-6 h-6 rounded-full inline-flex items-center justify-center text-xs text-ink-muted hover:text-forest-sage-dark hover:bg-forest-sage-soft transition-colors disabled:opacity-50"
-                  >
-                    🔄
-                  </button>
-                </div>
-              </div>
-              <p id="current-day-subheading" class="text-xs text-ink-muted mt-0.5">依照時間排序您的每一刻風景</p>
-            </div>
-            <span id="current-day-count" class="text-xs px-3 py-1 rounded-full bg-cream-200 text-ink-muted font-medium shrink-0">
-              0 個行程
-            </span>
-          </div>
-
-          <!-- Active Day Vouchers & Stay Reminder Strip (auto-populated by app.js) -->
-          <div id="itinerary-day-vouchers-bar" class="hidden mb-5 rounded-2xl bg-forest-sage-soft/75 border border-forest-sage/25 px-4 py-3 space-y-2">
-            <!-- Rendered by app.js -->
-          </div>
-
-          <!-- Timeline List -->
-          <div id="itinerary-timeline" class="relative space-y-5">
-            <!-- Rendered by JS -->
           </div>
         </div>
       </div>

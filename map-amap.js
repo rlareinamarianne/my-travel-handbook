@@ -229,6 +229,12 @@
       infoWindow?.open(map, entry.gcjPos);
     }
 
+    function invalidateSize() {
+      if (map && typeof map.resize === 'function') {
+        map.resize();
+      }
+    }
+
     function extractStepsPolylineToWgs84(steps, fallbackFrom, fallbackTo) {
       const rawPts = [];
       if (Array.isArray(steps)) {
@@ -373,6 +379,7 @@
       clearRoutes,
       fitBounds,
       focusSpot,
+      invalidateSize,
       planRoute,
       geocode,
     };

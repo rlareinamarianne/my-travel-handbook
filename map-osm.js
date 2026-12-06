@@ -177,6 +177,12 @@
       marker.openPopup();
     }
 
+    function invalidateSize() {
+      if (map && typeof map.invalidateSize === 'function') {
+        map.invalidateSize(true);
+      }
+    }
+
     async function planRoute(fromWgs84, toWgs84, mode = 'walking') {
       // 大眾運輸不虛構站點，依直線距離估算並明確標示「僅供參考」
       if (mode === 'transit') {
@@ -269,6 +275,7 @@
       clearRoutes,
       fitBounds,
       focusSpot,
+      invalidateSize,
       planRoute,
       geocode,
     };

@@ -22,13 +22,21 @@
     transit: { icon: '🚇', label: '大眾運輸' },
   };
 
-  let mapExpanded = false;
+  let mapExpanded = true;
   let mapScope = 'day'; // 'day' | 'all'
   let travelMode = loadTravelMode(); // 'walking' | 'cycling' | 'driving' | 'transit'
   let activeSpotId = null;
   let amapGuideDismissed = false;
   let syncToken = 0;
   let legToken = 0;
+
+  function isExplorePanelVisible() {
+    const explorePanel = document.getElementById('panel-explore');
+    const managerView = document.getElementById('view-manager');
+    if (!explorePanel || explorePanel.classList.contains('hidden')) return false;
+    if (managerView && managerView.classList.contains('hidden')) return false;
+    return true;
+  }
 
   function app() {
     return window.TravelApp;
@@ -224,41 +232,43 @@
       highlightRafId = null;
     }
 
+    // 地圖位於獨立「探索」分頁，點擊標記後自動切回「每日行程時間軸」並高亮對應卡片
+    if (typeof app().switchSubTab === 'function') {
+      app().switchSubTab('itinerary');
+    }
     const needSwitchDay = Number(spot.day) !== app().getActiveDay() && typeof app().setActiveDay === 'function';
     if (needSwitchDay) {
-      // setActiveDay 會同步重繪時間軸 DOM；改以雙重 rAF 等瀏覽器完成版面計算後再高亮捲動，消除固定毫秒競態
       app().setActiveDay(Number(spot.day));
-      highlightRafId = requestAnimationFrame(() => {
-        highlightRafId = requestAnimationFrame(() => {
-          highlightRafId = null;
-          highlightTimelineCard(spotId);
-        });
-      });
-    } else {
+    }
+    highlightRafId = requestAnimationFrame(() => {
       highlightRafId = requestAnimationFrame(() => {
         highlightRafId = null;
         highlightTimelineCard(spotId);
       });
-    }
+    });
   }
 
   async function focusSpotOnMap(spotId) {
     activeSpotId = spotId;
     const trip = app().getState();
-    if (!mapExpanded) {
-      mapExpanded = true;
-      writeTripExpandedPref(trip.id, true);
-      updateHeaderAndSummary();
-      await syncMapView();
+    if (typeof app().switchSubTab === 'function') {
+      app().switchSubTab('explore');
     }
+    mapExpanded = true;
+    writeTripExpandedPref(trip.id, true);
+    updateHeaderAndSummary();
+
+    await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+    await syncMapView();
     const inst = core().getActiveInstance();
+    inst?.invalidateSize?.();
     inst?.focusSpot?.(spotId);
     document.getElementById('route-map-card')?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
   }
 
   // ==================== MOUNT, RENDER MARKERS & DRAW ROUTES (WGS-84) ====================
   async function syncMapView() {
-    if (!mapExpanded || !app() || !core()) return;
+    if (!mapExpanded || !isExplorePanelVisible() || !app() || !core()) return;
     const canvas = document.getElementById('route-map-canvas');
     if (!canvas) return;
 
@@ -271,7 +281,7 @@
       core().destroyActiveMap();
       showMapStatusBanner('目前檢視範圍內尚無含座標的景點（標示「無座標」的景點會自動排除於地圖外）。');
       canvas.innerHTML =
-        '<div class="h-full flex items-center justify-center text-xs text-ink-muted px-4 text-center">請由上方「地點靈感探索」加入含座標景點，或點擊「🧭 自動排順路」補齊座標後再檢視地圖。</div>';
+        '<div class="h-full flex items-center justify-center text-xs text-ink-muted px-4 text-center">請由左側「地點靈感探索」加入含座標景點，或切至行程頁點擊「🧭 自動排順路」補齊座標後即可檢視路線。</div>';
       updateHeaderAndSummary();
       return;
     }
@@ -280,6 +290,9 @@
       const centerWgs84 = { lat: validSpots[0].lat, lon: validSpots[0].lon };
       const { instance, resolved } = await core().mountMap(canvas, trip, { centerWgs84, zoom: 13 });
       if (myToken !== syncToken) return;
+
+      // 確保由隱藏分頁切入時容器尺寸重算正確，防止灰屏或中心偏移
+      instance.invalidateSize?.();
 
       showMapStatusBanner(resolved?.reason || '');
       updateHeaderAndSummary();
@@ -408,26 +421,37 @@
   // ==================== PUBLIC REFRESH & LIFECYCLE ====================
   function refresh() {
     if (!app()) return;
-    const trip = app().getState();
-    mapExpanded = readTripExpandedPref(trip.id);
     updateHeaderAndSummary();
     refreshTimelineLegs();
-    if (mapExpanded) {
+    if (mapExpanded && isExplorePanelVisible()) {
       syncMapView();
     }
   }
 
-  // 切換旅程時強制銷毀地圖實例並重置為預設收合狀態
+  // 切換至「🗺️ 地圖與靈感探索」子分頁時：預設直接展開地圖，並在可見版面完成後重算尺寸與視野
+  function onExploreTabShown() {
+    if (!app()) return;
+    mapExpanded = true;
+    updateHeaderAndSummary();
+    requestAnimationFrame(() => {
+      requestAnimationFrame(() => {
+        if (!isExplorePanelVisible()) return;
+        const inst = core()?.getActiveInstance?.();
+        inst?.invalidateSize?.();
+        syncMapView();
+      });
+    });
+  }
+
+  // 切換旅程時強制銷毀地圖實例（若停留在探索頁，refresh 會自動以新旅程重建）
   function resetForTrip() {
     syncToken++;
     legToken++;
     core()?.destroyActiveMap();
-    mapExpanded = false;
+    mapExpanded = true;
     mapScope = 'day';
     activeSpotId = null;
     amapGuideDismissed = false;
-    const trip = app()?.getState();
-    if (trip?.id) writeTripExpandedPref(trip.id, false);
     showMapStatusBanner('');
     updateHeaderAndSummary();
   }
@@ -556,6 +580,7 @@
   window.TravelMapUI = {
     refresh,
     resetForTrip,
+    onExploreTabShown,
     focusSpotOnMap,
     refreshTimelineLegs,
   };
