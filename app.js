@@ -1078,7 +1078,7 @@
     const filename = `旅途拾光備份_${count}趟旅程_${dateStamp}.json`;
 
     try {
-      showToast('正在打包旅程資料與高畫質圖片備份...', 'info');
+      showToast('正在打包旅程資料與圖片備份...', 'info');
       const exportPayload = await embedImagesForExport(store);
       const blob = new Blob([JSON.stringify(exportPayload, null, 2)], { type: 'application/json;charset=utf-8' });
       const url = URL.createObjectURL(blob);
@@ -1489,8 +1489,8 @@
                     type="checkbox"
                     data-toggle-spot-completed="${spot.id}"
                     ${isCompleted ? 'checked' : ''}
-                    title="${isCompleted ? '取消已踩點標記' : '標記為已踩點完成'}"
-                    aria-label="標記「${escapeHtml(spot.name)}」為已完成"
+                    title="${isCompleted ? '取消完成標記' : '標記為完成'}"
+                    aria-label="標記「${escapeHtml(spot.name)}」為完成"
                     class="forest-checkbox shrink-0 cursor-pointer"
                   />
                   <span class="font-mono text-xs font-semibold px-2.5 py-1 rounded-lg bg-cream-50 border border-cream-300 ${isCompleted ? 'text-ink-muted' : 'text-ink'}">
@@ -1504,7 +1504,7 @@
                   </h3>
                   ${
                     isCompleted
-                      ? '<span class="inline-flex items-center gap-0.5 text-[10px] px-2 py-0.5 rounded-full bg-forest-sage-soft text-forest-sage-dark font-medium">✓ 已踩點</span>'
+                      ? '<span class="inline-flex items-center gap-0.5 text-[10px] px-2 py-0.5 rounded-full bg-forest-sage-soft text-forest-sage-dark font-medium">✓ 完成</span>'
                       : ''
                   }
                   ${

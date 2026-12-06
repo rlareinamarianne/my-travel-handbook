@@ -1052,7 +1052,7 @@
           <circle cx="12" cy="12" r="9" stroke-opacity="0.25" />
           <path d="M21 12a9 9 0 0 0-9-9" stroke-linecap="round" />
         </svg>
-        <span>產生高畫質圖片中...</span>
+        <span>產生圖片中...</span>
       `;
     }
 
@@ -1083,7 +1083,7 @@
       link.click();
       link.remove();
 
-      app().showToast(`已下載 Day ${activeJournalDay} 高畫質手帳圖片！`, 'success');
+      app().showToast(`已下載 Day ${activeJournalDay} 手帳圖片！`, 'success');
     } catch (err) {
       console.error('匯出 PNG 失敗：', err);
       app().showToast('匯出圖片失敗，請稍後再試', 'error');
