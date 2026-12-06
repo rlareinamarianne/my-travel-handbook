@@ -17,7 +17,6 @@
 
   const TRAVEL_MODE_META = {
     walking: { icon: '🚶', label: '步行' },
-    cycling: { icon: '🚲', label: '騎行' },
     driving: { icon: '🚗', label: '駕車' },
     transit: { icon: '🚇', label: '大眾運輸' },
   };
@@ -325,7 +324,18 @@
         const toWgs = { lat: validSpots[i + 1].lat, lon: validSpots[i + 1].lon };
         const route = await core().planRoute(fromWgs, toWgs, travelMode, trip);
         if (myToken !== syncToken) return;
-        if (route?.polylineWgs84?.length >= 2) {
+        if (Array.isArray(route?.segmentsWgs84) && route.segmentsWgs84.length > 0) {
+          // 大眾運輸分段繪製：步行接駁段以虛線顯示，公交／地鐵段以實線顯示
+          for (const seg of route.segmentsWgs84) {
+            if (!Array.isArray(seg?.points) || seg.points.length < 2) continue;
+            const isWalkSeg = seg.kind === 'walk';
+            instance.drawRoute(seg.points, {
+              color: isWalkSeg ? '#567561' : '#6B8E78',
+              weight: isWalkSeg ? 3.5 : 4.5,
+              dashed: isWalkSeg,
+            });
+          }
+        } else if (route?.polylineWgs84?.length >= 2) {
           instance.drawRoute(route.polylineWgs84, {
             color: route.estimated ? '#889990' : '#6B8E78',
             weight: route.estimated ? 3 : 4,

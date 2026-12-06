@@ -487,7 +487,6 @@
       : 0;
     const speedMap = {
       walking: 1.25, // ~4.5 km/h
-      cycling: 4.16, // ~15 km/h
       driving: 7.5, // ~27 km/h 都會區平均
       transit: 5.5, // ~20 km/h 含候車估算
     };
@@ -531,7 +530,7 @@
         if (typeof runner.planRoute !== 'function') {
           return estimateHaversineRoute(fromWgs84, toWgs84, mode, '直線估算');
         }
-        return runner.planRoute(fromWgs84, toWgs84, mode);
+        return runner.planRoute(fromWgs84, toWgs84, mode, trip);
       });
 
       if (route && Number.isFinite(route.distanceMeters)) {

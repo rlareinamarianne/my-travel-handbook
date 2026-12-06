@@ -194,13 +194,13 @@
         );
       }
 
-      // 公共免費 OSRM 僅支援駕車，步行／騎行明確走直線估算避免 400 誤報網路異常
-      if (mode === 'walking' || mode === 'cycling') {
+      // 公共免費 OSRM 僅支援駕車，步行明確走直線估算避免 400 誤報網路異常
+      if (mode === 'walking') {
         return window.TravelMapCore.estimateHaversineRoute(
           fromWgs84,
           toWgs84,
           mode,
-          'OSM 免費路徑僅支援駕車，步行／騎行以直線距離估算（僅供參考）'
+          'OSM 免費路徑僅支援駕車，步行以直線距離估算（僅供參考）'
         );
       }
 

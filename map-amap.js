@@ -30,7 +30,7 @@
       return window.AMap;
     }
 
-    const plugins = 'AMap.Walking,AMap.Riding,AMap.Driving,AMap.Transfer,AMap.Geocoder,AMap.PlaceSearch';
+    const plugins = 'AMap.Driving,AMap.Walking,AMap.Transfer,AMap.Geocoder,AMap.PlaceSearch';
     const src = `https://webapi.amap.com/maps?v=2.0&key=${encodeURIComponent(cfg.key)}&plugin=${plugins}`;
     await window.TravelMapCore.loadScriptOnce(AMAP_SCRIPT_ID, src, 10000);
 
@@ -250,90 +250,214 @@
       return pts.length >= 2 ? pts : [fallbackFrom, fallbackTo];
     }
 
-    function extractTransferPolylineToWgs84(plan, fallbackFrom, fallbackTo) {
-      const rawPts = [];
-      const segments = plan?.segments || [];
-      for (const seg of segments) {
-        const candidates = [
-          ...(seg?.transit?.path || []),
-          ...(seg?.walking?.steps?.flatMap?.((s) => s.path || []) || []),
-        ];
-        for (const p of candidates) rawPts.push(p);
-      }
-      const pts = downsampleRawPoints(rawPts, 90)
-        .map(fromGcjPointToWgs84)
-        .filter(Boolean);
-      return pts.length >= 2 ? pts : [fallbackFrom, fallbackTo];
+    const reverseCityCache = new Map();
+
+    async function resolveTransferCity(AMap, trip, originGcj) {
+      const configuredCity = String(
+        trip?.destinationCity || window.TravelApp?.getState?.()?.destinationCity || ''
+      ).trim();
+      if (configuredCity) return configuredCity;
+
+      const cacheKey = `${Number(originGcj[0]).toFixed(2)},${Number(originGcj[1]).toFixed(2)}`;
+      if (reverseCityCache.has(cacheKey)) return reverseCityCache.get(cacheKey);
+
+      if (typeof AMap.Geocoder !== 'function') return '';
+      const city = await new Promise((resolve) => {
+        const timer = setTimeout(() => resolve(''), 5000);
+        try {
+          const geocoder = new AMap.Geocoder({});
+          geocoder.getAddress(originGcj, (status, result) => {
+            clearTimeout(timer);
+            const comp = result?.regeocode?.addressComponent;
+            const resolved =
+              (typeof comp?.city === 'string' && comp.city.trim()) ||
+              (Array.isArray(comp?.city) && comp.city[0]) ||
+              (typeof comp?.province === 'string' && comp.province.trim()) ||
+              '';
+            resolve(String(resolved || '').trim());
+          });
+        } catch {
+          clearTimeout(timer);
+          resolve('');
+        }
+      });
+
+      if (city) reverseCityCache.set(cacheKey, city);
+      return city;
     }
 
-    async function planRoute(fromWgs84, toWgs84, mode = 'walking') {
+    function extractTransferSegmentsToWgs84(plan, fallbackFrom, fallbackTo) {
+      const segmentsWgs84 = [];
+      const combinedRaw = [];
+      const segments = Array.isArray(plan?.segments) ? plan.segments : [];
+
+      for (const seg of segments) {
+        const modeStr = String(seg?.transit_mode || '').toUpperCase();
+        // 步行段可能位於 seg.walking.path、seg.walking.steps[].path 或 mode=WALK 的 seg.transit.path
+        const walkRaw = [
+          ...(Array.isArray(seg?.walking?.path) ? seg.walking.path : []),
+          ...(Array.isArray(seg?.walking?.steps)
+            ? seg.walking.steps.flatMap((s) => (Array.isArray(s?.path) ? s.path : []))
+            : []),
+          ...(modeStr === 'WALK' && Array.isArray(seg?.transit?.path) ? seg.transit.path : []),
+        ];
+        if (walkRaw.length >= 2) {
+          const walkWgs = downsampleRawPoints(walkRaw, 40)
+            .map(fromGcjPointToWgs84)
+            .filter(Boolean);
+          if (walkWgs.length >= 2) {
+            segmentsWgs84.push({ kind: 'walk', points: walkWgs });
+          }
+          for (const p of walkRaw) combinedRaw.push(p);
+        }
+
+        // 公交／地鐵／鐵路段可能位於 seg.transit.path 或 seg.transit.lines[0].path
+        if (modeStr !== 'WALK') {
+          const transitRaw = [
+            ...(Array.isArray(seg?.transit?.path) ? seg.transit.path : []),
+            ...(Array.isArray(seg?.transit?.lines?.[0]?.path) ? seg.transit.lines[0].path : []),
+          ];
+          if (transitRaw.length >= 2) {
+            const transitWgs = downsampleRawPoints(transitRaw, 50)
+              .map(fromGcjPointToWgs84)
+              .filter(Boolean);
+            if (transitWgs.length >= 2) {
+              segmentsWgs84.push({ kind: 'transit', points: transitWgs });
+            }
+            for (const p of transitRaw) combinedRaw.push(p);
+          }
+        }
+      }
+
+      const polylineWgs84 = downsampleRawPoints(combinedRaw, 90)
+        .map(fromGcjPointToWgs84)
+        .filter(Boolean);
+      return {
+        polylineWgs84: polylineWgs84.length >= 2 ? polylineWgs84 : [fallbackFrom, fallbackTo],
+        segmentsWgs84,
+      };
+    }
+
+    function runAmapWalking(AMap, originGcj, destGcj, fromWgs84, toWgs84, note = '') {
+      return new Promise((resolve, reject) => {
+        const timer = setTimeout(() => reject(new Error('高德步行規劃逾時')), 8000);
+        try {
+          const walking = new AMap.Walking({});
+          walking.search(originGcj, destGcj, (status, result) => {
+            clearTimeout(timer);
+            const route = result?.routes?.[0];
+            if (status === 'complete' && route) {
+              window.TravelMapCore.recordAmapUsage('route');
+              resolve({
+                distanceMeters: Math.round(route.distance || 0),
+                durationSeconds: Math.max(60, Math.round(route.time || 0)),
+                polylineWgs84: extractStepsPolylineToWgs84(route.steps, fromWgs84, toWgs84),
+                mode: note ? 'transit' : 'walking',
+                estimated: false,
+                source: 'amap',
+                note,
+              });
+            } else {
+              reject(new Error(`高德步行規劃失敗（${status}）`));
+            }
+          });
+        } catch (err) {
+          clearTimeout(timer);
+          reject(err);
+        }
+      });
+    }
+
+    async function planRoute(fromWgs84, toWgs84, mode = 'walking', trip = null) {
       const AMap = await ensureAmapSdkLoaded();
+      await ensureAmapPlugins(AMap, ['AMap.Driving', 'AMap.Walking', 'AMap.Transfer', 'AMap.Geocoder']);
       const originGcj = toGcjLngLat(fromWgs84.lat, fromWgs84.lon);
       const destGcj = toGcjLngLat(toWgs84.lat, toWgs84.lon);
 
-      return new Promise((resolve, reject) => {
-        const timer = setTimeout(() => reject(new Error('高德路徑規劃逾時')), 8000);
-        const done = (res) => {
-          clearTimeout(timer);
-          window.TravelMapCore.recordAmapUsage('route');
-          resolve(res);
-        };
-        const fail = (msg) => {
-          clearTimeout(timer);
-          reject(new Error(msg));
-        };
-
-        try {
-          if (mode === 'transit') {
-            const transfer = new AMap.Transfer({ policy: AMap.TransferPolicy?.LEAST_TIME || 0 });
+      if (mode === 'transit') {
+        // 必帶 city / cityd 參數（優先取旅程目的地城市，未填則反查起點座標城市）
+        const city = await resolveTransferCity(AMap, trip, originGcj);
+        const transferResult = await new Promise((resolve) => {
+          const timer = setTimeout(() => resolve(null), 8000);
+          try {
+            const transfer = new AMap.Transfer({
+              city: city || '全国',
+              cityd: city || '全国',
+              policy: AMap.TransferPolicy?.LEAST_TIME || 0,
+            });
             transfer.search(originGcj, destGcj, (status, result) => {
+              clearTimeout(timer);
               const plan = result?.plans?.[0];
               if (status === 'complete' && plan) {
-                done({
-                  distanceMeters: Math.round(plan.distance || 0),
-                  durationSeconds: Math.max(60, Math.round(plan.time || 0)),
-                  polylineWgs84: extractTransferPolylineToWgs84(plan, fromWgs84, toWgs84),
+                const segs = Array.isArray(plan.segments) ? plan.segments : [];
+                const totalDist =
+                  Number(plan.distance) ||
+                  segs.reduce((acc, s) => acc + (Number(s?.distance) || 0), 0);
+                const totalTime =
+                  Number(plan.time) ||
+                  segs.reduce((acc, s) => acc + (Number(s?.time) || 0), 0);
+                const { polylineWgs84, segmentsWgs84 } = extractTransferSegmentsToWgs84(
+                  plan,
+                  fromWgs84,
+                  toWgs84
+                );
+                window.TravelMapCore.recordAmapUsage('route');
+                resolve({
+                  distanceMeters: Math.round(totalDist),
+                  durationSeconds: Math.max(60, Math.round(totalTime)),
+                  polylineWgs84,
+                  segmentsWgs84,
                   mode: 'transit',
                   estimated: false,
                   source: 'amap',
                   note: '高德公交／地鐵規劃',
                 });
               } else {
-                fail(`高德公交規劃無結果（${status}）`);
+                resolve(null);
               }
             });
-            return;
+          } catch {
+            clearTimeout(timer);
+            resolve(null);
           }
+        });
 
-          let planner;
-          if (mode === 'cycling' && AMap.Riding) {
-            planner = new AMap.Riding({});
-          } else if (mode === 'driving' && AMap.Driving) {
-            planner = new AMap.Driving({ policy: AMap.DrivingPolicy?.LEAST_TIME || 0 });
-          } else {
-            planner = new AMap.Walking({});
+        if (transferResult) return transferResult;
+        // 兩點距離過近或無公交方案時，自動改以 AMap.Walking 畫出步行路線並標註「建議步行」
+        return runAmapWalking(AMap, originGcj, destGcj, fromWgs84, toWgs84, '建議步行');
+      }
+
+      if (mode === 'driving' && AMap.Driving) {
+        return new Promise((resolve, reject) => {
+          const timer = setTimeout(() => reject(new Error('高德駕車規劃逾時')), 8000);
+          try {
+            const planner = new AMap.Driving({ policy: AMap.DrivingPolicy?.LEAST_TIME || 0 });
+            planner.search(originGcj, destGcj, (status, result) => {
+              clearTimeout(timer);
+              const route = result?.routes?.[0];
+              if (status === 'complete' && route) {
+                window.TravelMapCore.recordAmapUsage('route');
+                resolve({
+                  distanceMeters: Math.round(route.distance || 0),
+                  durationSeconds: Math.max(60, Math.round(route.time || 0)),
+                  polylineWgs84: extractStepsPolylineToWgs84(route.steps, fromWgs84, toWgs84),
+                  mode: 'driving',
+                  estimated: false,
+                  source: 'amap',
+                  note: '',
+                });
+              } else {
+                reject(new Error(`高德駕車規劃失敗（${status}）`));
+              }
+            });
+          } catch (err) {
+            clearTimeout(timer);
+            reject(err);
           }
+        });
+      }
 
-          planner.search(originGcj, destGcj, (status, result) => {
-            const route = result?.routes?.[0];
-            if (status === 'complete' && route) {
-              done({
-                distanceMeters: Math.round(route.distance || 0),
-                durationSeconds: Math.max(60, Math.round(route.time || 0)),
-                polylineWgs84: extractStepsPolylineToWgs84(route.steps, fromWgs84, toWgs84),
-                mode,
-                estimated: false,
-                source: 'amap',
-                note: '',
-              });
-            } else {
-              fail(`高德路徑規劃失敗（${status}）`);
-            }
-          });
-        } catch (err) {
-          fail(err?.message || '高德規劃呼叫異常');
-        }
-      });
+      return runAmapWalking(AMap, originGcj, destGcj, fromWgs84, toWgs84, '');
     }
 
     async function geocode(query) {
