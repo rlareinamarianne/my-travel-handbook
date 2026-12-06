@@ -300,21 +300,37 @@ body.is-spot-dragging {
   }
 }
 
-/* ---------- Theme A (Default): 森林棉紙手繪風 (Sage & Cotton Paper) ---------- */
+/* ---------- Theme A (Default): 森林棉紙手繪風 (Cotton Paper + Dot Grid + Washi Tape) ---------- */
 .journal-theme-japanese {
-  background-color: #F7F8F5;
-  background-image: radial-gradient(#CCD6CF 1.15px, transparent 1.15px);
+  --j-bg: #F7F8F5;
+  --j-dot: #CCD6CF;
+  --j-border: #DCE3DE;
+  --j-surface: rgba(255, 255, 255, 0.92);
+  --j-surface-border: #DCE3DE;
+  --j-primary: #6B8E78;
+  --j-secondary: #D98A6C;
+  --j-soft: #E6EDE8;
+  --j-soft-text: #2C3E35;
+  --j-ink: #2C3E35;
+  --j-muted: #64756C;
+  --j-divider: #DCE3DE;
+  --j-tape-1: rgba(107, 142, 120, 0.5);
+  --j-tape-2: rgba(217, 138, 108, 0.52);
+  --j-tape-3: rgba(184, 152, 110, 0.48);
+
+  background-color: var(--j-bg);
+  background-image: radial-gradient(var(--j-dot) 1.2px, transparent 1.2px);
   background-size: 18px 18px;
-  border: 1px solid #DCE3DE;
+  border: 1px solid var(--j-border);
   font-family: 'LXGW WenKai TC', 'Noto Sans TC', cursive, sans-serif;
-  color: #2C3E35;
+  color: var(--j-ink);
 }
 
 .journal-theme-japanese .journal-hand-accent {
   font-family: 'Caveat', 'LXGW WenKai TC', cursive;
 }
 
-/* Washi Tape Decorations */
+/* Washi Tape Decorations (Palette-Aware) */
 .washi-tape {
   position: relative;
   display: inline-block;
@@ -323,28 +339,28 @@ body.is-spot-dragging {
 }
 
 .washi-tape-rose {
-  background-color: rgba(217, 138, 108, 0.52);
+  background-color: var(--j-tape-2, rgba(217, 138, 108, 0.52));
   background-image: repeating-linear-gradient(
     45deg,
-    rgba(255, 255, 255, 0.32) 0,
-    rgba(255, 255, 255, 0.32) 6px,
+    rgba(255, 255, 255, 0.28) 0,
+    rgba(255, 255, 255, 0.28) 6px,
     transparent 6px,
     transparent 12px
   );
 }
 
 .washi-tape-sage {
-  background-color: rgba(107, 142, 120, 0.5);
-  background-image: radial-gradient(rgba(255, 255, 255, 0.48) 1.5px, transparent 1.5px);
+  background-color: var(--j-tape-1, rgba(107, 142, 120, 0.5));
+  background-image: radial-gradient(rgba(255, 255, 255, 0.44) 1.5px, transparent 1.5px);
   background-size: 8px 8px;
 }
 
 .washi-tape-ochre {
-  background-color: rgba(184, 152, 110, 0.48);
+  background-color: var(--j-tape-3, rgba(184, 152, 110, 0.48));
   background-image: repeating-linear-gradient(
     -45deg,
-    rgba(255, 255, 255, 0.28) 0,
-    rgba(255, 255, 255, 0.28) 5px,
+    rgba(255, 255, 255, 0.26) 0,
+    rgba(255, 255, 255, 0.26) 5px,
     transparent 5px,
     transparent 10px
   );
@@ -352,10 +368,26 @@ body.is-spot-dragging {
 
 /* ---------- Theme B: 復古牛皮紙拼貼風 (Vintage Kraft Collage) ---------- */
 .journal-theme-vintage {
-  background-color: #E3CFAF;
+  --j-bg: #E3CFAF;
+  --j-dot: rgba(110, 82, 50, 0.1);
+  --j-border: #C9B18B;
+  --j-surface: #F6EFE2;
+  --j-surface-border: #D3C1A3;
+  --j-primary: #7C5A3B;
+  --j-secondary: #B88B58;
+  --j-soft: #EFE4D0;
+  --j-soft-text: #4B392A;
+  --j-ink: #3B2B1E;
+  --j-muted: #6F553C;
+  --j-divider: #BEA27D;
+  --j-tape-1: rgba(184, 152, 110, 0.52);
+  --j-tape-2: rgba(198, 130, 94, 0.48);
+  --j-tape-3: rgba(154, 125, 86, 0.48);
+
+  background-color: var(--j-bg);
   background-image:
-    radial-gradient(ellipse at top left, rgba(255, 248, 232, 0.45), transparent 55%),
-    radial-gradient(ellipse at bottom right, rgba(139, 102, 66, 0.22), transparent 60%),
+    radial-gradient(ellipse at top left, rgba(255, 248, 232, 0.32), transparent 55%),
+    radial-gradient(ellipse at bottom right, rgba(72, 51, 29, 0.14), transparent 60%),
     repeating-linear-gradient(
       0deg,
       rgba(122, 92, 58, 0.03) 0px,
@@ -363,28 +395,208 @@ body.is-spot-dragging {
       transparent 1px,
       transparent 3px
     ),
-    radial-gradient(rgba(110, 82, 50, 0.08) 1px, transparent 0);
+    radial-gradient(var(--j-dot) 1px, transparent 0);
   background-size: 100% 100%, 100% 100%, 100% 4px, 22px 22px;
-  border: 1px solid #C9B18B;
+  border: 1px solid var(--j-border);
   box-shadow:
-    inset 0 0 60px rgba(120, 86, 48, 0.22),
-    0 22px 48px -18px rgba(72, 51, 29, 0.34);
+    inset 0 0 56px rgba(72, 51, 29, 0.16),
+    0 22px 48px -18px rgba(72, 51, 29, 0.28);
   font-family: 'Noto Serif TC', Georgia, serif;
-  color: #423326;
+  color: var(--j-ink);
 }
 
 .vintage-scrap-card {
-  background-color: #F6EFE2;
-  border: 1px solid #D3C1A3;
-  box-shadow: 2px 3px 10px rgba(75, 52, 28, 0.14);
+  background-color: var(--j-surface);
+  border: 1px solid var(--j-surface-border);
+  box-shadow: 2px 3px 10px rgba(45, 34, 24, 0.14);
 }
 
 /* ---------- Theme C: 極簡雜誌風 (Minimalist Magazine) ---------- */
 .journal-theme-magazine {
-  background-color: #FFFFFF;
-  border: 1px solid #DCE3DE;
+  --j-bg: #FFFFFF;
+  --j-dot: transparent;
+  --j-border: #DCE3DE;
+  --j-surface: rgba(255, 255, 255, 0.96);
+  --j-surface-border: #E6EDE8;
+  --j-primary: #2C3E35;
+  --j-secondary: #6B8E78;
+  --j-soft: #F2F5F3;
+  --j-soft-text: #2C3E35;
+  --j-ink: #2C3E35;
+  --j-muted: #64756C;
+  --j-divider: #2C3E35;
+  --j-tape-1: rgba(107, 142, 120, 0.45);
+  --j-tape-2: rgba(217, 138, 108, 0.45);
+  --j-tape-3: rgba(184, 152, 110, 0.42);
+
+  background-color: var(--j-bg);
+  border: 1px solid var(--j-border);
   font-family: 'Noto Sans TC', system-ui, sans-serif;
+  color: var(--j-ink);
+}
+
+/* ==================== INDEPENDENT COLOR PALETTES (APPLIES TO ALL 3 LAYOUTS) ==================== */
+.journal-palette-sage.journal-theme-japanese {
+  --j-bg: #F7F8F5;
+  --j-dot: #CCD6CF;
+  --j-border: #DCE3DE;
+  --j-primary: #6B8E78;
+  --j-secondary: #D98A6C;
+  --j-soft: #E6EDE8;
+  --j-soft-text: #2C3E35;
+  --j-ink: #2C3E35;
+  --j-muted: #64756C;
+  --j-divider: #DCE3DE;
+}
+
+.journal-palette-morandi {
+  --j-bg: #F3EEEF;
+  --j-dot: rgba(182, 119, 130, 0.24);
+  --j-border: #DDD2D5;
+  --j-surface: rgba(253, 251, 251, 0.94);
+  --j-surface-border: #E5DADE;
+  --j-primary: #B67782;
+  --j-secondary: #7E8A98;
+  --j-soft: #F2E4E7;
+  --j-soft-text: #6E434B;
+  --j-ink: #3E393B;
+  --j-muted: #766D71;
+  --j-divider: #D9C9CD;
+  --j-tape-1: rgba(182, 119, 130, 0.48);
+  --j-tape-2: rgba(126, 138, 152, 0.48);
+  --j-tape-3: rgba(191, 174, 160, 0.5);
+}
+
+.journal-palette-skycloud {
+  --j-bg: #F5F9FD;
+  --j-dot: rgba(117, 151, 186, 0.28);
+  --j-border: #C4D4E4;
+  --j-surface: rgba(255, 255, 255, 0.94);
+  --j-surface-border: #D1E1EE;
+  --j-primary: #546F89;
+  --j-secondary: #7597BA;
+  --j-soft: #D1E1EE;
+  --j-soft-text: #2B445E;
+  --j-ink: #2B3B4B;
+  --j-muted: #546F89;
+  --j-divider: #A2C0C8;
+  --j-tape-1: rgba(117, 151, 186, 0.5);
+  --j-tape-2: rgba(162, 192, 200, 0.52);
+  --j-tape-3: rgba(217, 205, 191, 0.62);
+}
+
+.journal-palette-terracotta {
+  --j-bg: #FAF5EB;
+  --j-dot: rgba(198, 130, 94, 0.22);
+  --j-border: #DFCDBB;
+  --j-surface: rgba(255, 253, 248, 0.95);
+  --j-surface-border: #E5D4BE;
+  --j-primary: #C6825E;
+  --j-secondary: #B8875E;
+  --j-soft: #EFDEB6;
+  --j-soft-text: #6B492A;
+  --j-ink: #3E2E24;
+  --j-muted: #7A5B47;
+  --j-divider: #D8B89A;
+  --j-tape-1: rgba(198, 130, 94, 0.48);
+  --j-tape-2: rgba(216, 184, 154, 0.56);
+  --j-tape-3: rgba(192, 213, 224, 0.56);
+}
+
+.journal-palette-iceblue {
+  --j-bg: #F4F9FD;
+  --j-dot: rgba(112, 140, 180, 0.3);
+  --j-border: #96B7D4;
+  --j-surface: rgba(255, 255, 255, 0.94);
+  --j-surface-border: #CBE3EF;
+  --j-primary: #1E5492;
+  --j-secondary: #708CB4;
+  --j-soft: #CBE3EF;
+  --j-soft-text: #1E4C80;
+  --j-ink: #1C314A;
+  --j-muted: #48678A;
+  --j-divider: #708CB4;
+  --j-tape-1: rgba(112, 140, 180, 0.52);
+  --j-tape-2: rgba(134, 187, 246, 0.48);
+  --j-tape-3: rgba(222, 211, 186, 0.6);
+}
+
+/* Dark Night Mode Palette — Transforms ANY of the 3 Layouts into High-Contrast Dark Mode */
+.journal-palette-starlight {
+  --j-bg: #2E2B2A;
+  --j-dot: rgba(249, 245, 200, 0.2);
+  --j-border: rgba(217, 182, 154, 0.48);
+  --j-surface: rgba(64, 61, 56, 0.88);
+  --j-surface-border: rgba(217, 182, 154, 0.4);
+  --j-primary: #F9F5C8;
+  --j-secondary: #D9B69A;
+  --j-soft: rgba(102, 90, 116, 0.72);
+  --j-soft-text: #F9F5C8;
+  --j-ink: #F5F2EB;
+  --j-muted: #BCBECA;
+  --j-divider: rgba(249, 245, 200, 0.48);
+  --j-tape-1: rgba(102, 90, 116, 0.72);
+  --j-tape-2: rgba(217, 182, 154, 0.58);
+  --j-tape-3: rgba(188, 190, 202, 0.5);
+
+  background-color: #2E2B2A !important;
+  background-image:
+    radial-gradient(circle at 18px 18px, rgba(249, 245, 200, 0.22) 1.1px, transparent 1.4px),
+    radial-gradient(circle at 46px 52px, rgba(217, 182, 154, 0.18) 1px, transparent 1.3px),
+    radial-gradient(ellipse at 16% 12%, rgba(102, 90, 116, 0.36), transparent 52%),
+    radial-gradient(ellipse at 85% 86%, rgba(102, 90, 116, 0.28), transparent 50%) !important;
+  background-size: 56px 56px, 72px 72px, 100% 100%, 100% 100% !important;
+  color: #F5F2EB;
+}
+
+.journal-palette-starlight .placed-sticker-inner svg {
+  filter:
+    drop-shadow(0 0 1.8px rgba(249, 245, 200, 0.6))
+    drop-shadow(0 2px 6px rgba(14, 12, 18, 0.5));
+}
+
+/* ==================== HANDWRITTEN TYPOGRAPHY STACKS (CJK + LATIN + NUMERALS) ==================== */
+.journal-font-pen {
+  --j-font: 'Patrick Hand', 'Klee One', cursive, sans-serif;
+}
+
+.journal-font-wenkai {
+  --j-font: 'Caveat', 'LXGW WenKai TC', cursive, sans-serif;
+}
+
+.journal-font-cute {
+  --j-font: 'Mali', 'Zen Maru Gothic', cursive, sans-serif;
+}
+
+.journal-font-ink {
+  --j-font: 'Shadows Into Light', 'Yuji Syuku', cursive, serif;
+}
+
+.journal-font-sketch {
+  --j-font: 'Architects Daughter', 'Hachi Maru Pop', 'Klee One', cursive, sans-serif;
+}
+
+.journal-page[class*="journal-font-"]:not(.journal-font-default),
+.journal-page[class*="journal-font-"]:not(.journal-font-default) .font-mono,
+.journal-page[class*="journal-font-"]:not(.journal-font-default) .font-serif,
+.journal-page[class*="journal-font-"]:not(.journal-font-default) .font-sans,
+.journal-page[class*="journal-font-"]:not(.journal-font-default) .journal-hand-accent,
+.journal-print-sheet[class*="journal-font-"]:not(.journal-font-default),
+.journal-print-sheet[class*="journal-font-"]:not(.journal-font-default) .font-mono,
+.journal-print-sheet[class*="journal-font-"]:not(.journal-font-default) .font-serif,
+.journal-print-sheet[class*="journal-font-"]:not(.journal-font-default) .font-sans,
+.journal-print-sheet[class*="journal-font-"]:not(.journal-font-default) .journal-hand-accent {
+  font-family: var(--j-font) !important;
+}
+
+/* Active pill states for Palette Swatches & Font Switcher */
+.journal-swatch-btn.active,
+.journal-font-btn.active {
+  background-color: #E6EDE8;
+  border-color: #6B8E78;
   color: #2C3E35;
+  box-shadow: 0 0 0 2px rgba(107, 142, 120, 0.22);
+  font-weight: 600;
 }
 
 /* ---------- Theme D: 莫蘭迪色系風 (Morandi Art) ---------- */

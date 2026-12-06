@@ -508,31 +508,121 @@
 
   // ==================== AUTO PAGINATION ENGINE ====================
   const JOURNAL_STANDARD_PAGE_HEIGHT_PX = 980;
-  const THEME_STYLE_ALIAS_CLASSES = {
-    skycloud: 'theme-cloud',
-    terracotta: 'theme-sunshine',
-    iceblue: 'theme-snowflake',
-    starlight: 'theme-moonstars',
+  const VALID_LAYOUTS = ['japanese', 'vintage', 'magazine'];
+  const VALID_PALETTES = ['sage', 'morandi', 'skycloud', 'terracotta', 'iceblue', 'starlight', 'custom'];
+  const VALID_FONTS = ['default', 'pen', 'wenkai', 'cute', 'ink', 'sketch'];
+  const PALETTE_LABELS = {
+    sage: '鼠尾草綠',
+    morandi: '莫蘭迪灰粉',
+    skycloud: '晴空雲朵',
+    terracotta: '暖陽陶土',
+    iceblue: '雪花冰藍',
+    starlight: '星夜微光（深色夜幕）',
+    custom: '自訂主色',
   };
-  const ALL_JOURNAL_THEME_CLASSES = [
+  const ALL_JOURNAL_APPEARANCE_CLASSES = [
     'journal-theme-japanese',
     'journal-theme-vintage',
     'journal-theme-magazine',
-    'journal-theme-morandi',
-    'journal-theme-skycloud',
-    'journal-theme-terracotta',
-    'journal-theme-iceblue',
-    'journal-theme-starlight',
-    'theme-cloud',
-    'theme-sunshine',
-    'theme-snowflake',
-    'theme-moonstars',
+    'journal-palette-sage',
+    'journal-palette-morandi',
+    'journal-palette-skycloud',
+    'journal-palette-terracotta',
+    'journal-palette-iceblue',
+    'journal-palette-starlight',
+    'journal-palette-custom',
+    'journal-font-default',
+    'journal-font-pen',
+    'journal-font-wenkai',
+    'journal-font-cute',
+    'journal-font-ink',
+    'journal-font-sketch',
   ];
 
-  function getThemeCanvasClasses(theme) {
-    const classes = [`journal-theme-${theme}`];
-    if (THEME_STYLE_ALIAS_CLASSES[theme]) classes.push(THEME_STYLE_ALIAS_CLASSES[theme]);
-    return classes;
+  function getJournalAppearance() {
+    const state = app()?.getState?.();
+    const j = state?.journal || {};
+    const theme = VALID_LAYOUTS.includes(j.theme) ? j.theme : 'japanese';
+    const palette = VALID_PALETTES.includes(j.palette) ? j.palette : 'sage';
+    const customColor =
+      typeof j.customColor === 'string' && /^#[0-9a-fA-F]{6}$/.test(j.customColor) ? j.customColor : '#6B8E78';
+    const font = VALID_FONTS.includes(j.font) ? j.font : 'default';
+    return { theme, palette, customColor, font };
+  }
+
+  function hexToRgb(hex) {
+    const clean = String(hex || '#6B8E78').replace('#', '');
+    const n = parseInt(clean.length === 6 ? clean : '6B8E78', 16);
+    return { r: (n >> 16) & 255, g: (n >> 8) & 255, b: n & 255 };
+  }
+
+  function buildCustomPaletteCssVars(hex) {
+    const { r, g, b } = hexToRgb(hex);
+    const mixWithWhite = (ratio) =>
+      `rgb(${Math.round(r + (255 - r) * ratio)}, ${Math.round(g + (255 - g) * ratio)}, ${Math.round(b + (255 - b) * ratio)})`;
+    const darken = (ratio) =>
+      `rgb(${Math.round(r * ratio)}, ${Math.round(g * ratio)}, ${Math.round(b * ratio)})`;
+    return {
+      '--j-primary': hex,
+      '--j-secondary': darken(0.84),
+      '--j-soft': mixWithWhite(0.84),
+      '--j-soft-text': darken(0.55),
+      '--j-bg': mixWithWhite(0.95),
+      '--j-dot': `rgba(${r}, ${g}, ${b}, 0.24)`,
+      '--j-border': mixWithWhite(0.68),
+      '--j-surface': 'rgba(255, 255, 255, 0.94)',
+      '--j-surface-border': mixWithWhite(0.75),
+      '--j-divider': mixWithWhite(0.62),
+      '--j-ink': '#2C3430',
+      '--j-muted': '#5F6B64',
+      '--j-tape-1': `rgba(${r}, ${g}, ${b}, 0.5)`,
+      '--j-tape-2': `rgba(${r}, ${g}, ${b}, 0.34)`,
+      '--j-tape-3': `rgba(${r}, ${g}, ${b}, 0.42)`,
+    };
+  }
+
+  const CUSTOM_VAR_KEYS = [
+    '--j-primary',
+    '--j-secondary',
+    '--j-soft',
+    '--j-soft-text',
+    '--j-bg',
+    '--j-dot',
+    '--j-border',
+    '--j-surface',
+    '--j-surface-border',
+    '--j-divider',
+    '--j-ink',
+    '--j-muted',
+    '--j-tape-1',
+    '--j-tape-2',
+    '--j-tape-3',
+  ];
+
+  function getJournalAppearanceClasses(appearance) {
+    const a = appearance || getJournalAppearance();
+    return [`journal-theme-${a.theme}`, `journal-palette-${a.palette}`, `journal-font-${a.font}`];
+  }
+
+  function applyJournalAppearanceToElement(el, appearance) {
+    if (!el) return;
+    const a = appearance || getJournalAppearance();
+    el.classList.remove(...ALL_JOURNAL_APPEARANCE_CLASSES);
+    el.classList.add(...getJournalAppearanceClasses(a));
+    if (a.palette === 'custom') {
+      const vars = buildCustomPaletteCssVars(a.customColor);
+      Object.entries(vars).forEach(([k, v]) => el.style.setProperty(k, v));
+    } else {
+      CUSTOM_VAR_KEYS.forEach((k) => el.style.removeProperty(k));
+    }
+  }
+
+  function getCustomPaletteInlineStyle(appearance) {
+    const a = appearance || getJournalAppearance();
+    if (a.palette !== 'custom') return '';
+    return Object.entries(buildCustomPaletteCssVars(a.customColor))
+      .map(([k, v]) => `${k}: ${v};`)
+      .join(' ');
   }
 
   const PALETTE_THEME_CONFIGS = {
@@ -778,7 +868,13 @@
     if (measuredWidth < 320 || !document.body) return null;
 
     const probe = document.createElement('article');
-    probe.className = `journal-page ${getThemeCanvasClasses(theme).join(' ')} relative overflow-hidden rounded-xl`;
+    const appearance = getJournalAppearance();
+    probe.className = `journal-page ${getJournalAppearanceClasses(appearance).join(' ')} relative overflow-hidden rounded-xl`;
+    if (appearance.palette === 'custom') {
+      Object.entries(buildCustomPaletteCssVars(appearance.customColor)).forEach(([k, v]) =>
+        probe.style.setProperty(k, v)
+      );
+    }
     probe.style.position = 'fixed';
     probe.style.left = '-99999px';
     probe.style.top = '0';
@@ -914,7 +1010,7 @@
 
   function buildJournalBookPages() {
     const state = app().getState();
-    const theme = state.journal?.theme || 'japanese';
+    const { theme } = getJournalAppearance();
     const totalDays = app().getTripDays();
     const pages = [];
 
@@ -1091,9 +1187,26 @@
   }
 
   function renderThemeButtons() {
-    const currentTheme = app().getState().journal?.theme || 'japanese';
+    const { theme, palette, customColor, font } = getJournalAppearance();
     document.querySelectorAll('[data-journal-theme]').forEach((btn) => {
-      btn.classList.toggle('active', btn.dataset.journalTheme === currentTheme);
+      btn.classList.toggle('active', btn.dataset.journalTheme === theme);
+    });
+    document.querySelectorAll('#journal-palette-switcher [data-journal-palette]').forEach((btn) => {
+      btn.classList.toggle('active', btn.dataset.journalPalette === palette);
+    });
+    const customWrap = document.getElementById('journal-custom-color-wrap');
+    if (customWrap) customWrap.classList.toggle('active', palette === 'custom');
+    const customInput = document.getElementById('journal-custom-color-input');
+    if (customInput && customInput.value.toLowerCase() !== customColor.toLowerCase()) {
+      customInput.value = customColor;
+    }
+    const paletteLabel = document.getElementById('journal-palette-active-label');
+    if (paletteLabel) {
+      paletteLabel.textContent =
+        palette === 'custom' ? `自訂主色 (${customColor.toUpperCase()})` : PALETTE_LABELS[palette] || '鼠尾草綠';
+    }
+    document.querySelectorAll('#journal-font-switcher [data-journal-font]').forEach((btn) => {
+      btn.classList.toggle('active', btn.dataset.journalFont === font);
     });
   }
 
@@ -1208,13 +1321,13 @@
     const hintEl = document.getElementById('journal-sticker-link-hint');
     if (!paletteEl) return;
 
-    const currentTheme = app()?.getState?.()?.journal?.theme || 'japanese';
-    const recCat = getRecommendedStickerCategoryForTheme(currentTheme);
+    const { palette: currentPalette } = getJournalAppearance();
+    const recCat = getRecommendedStickerCategoryForTheme(currentPalette);
     const recMeta = STICKER_CATEGORY_META.find((c) => c.id === recCat);
 
     if (hintEl) {
-      if (THEME_TO_STICKER_CATEGORY[currentTheme] && recMeta) {
-        hintEl.textContent = `已為「${recMeta.linkedThemeName}」聯動「${recMeta.label}」專屬色票，亦可自由混搭`;
+      if (THEME_TO_STICKER_CATEGORY[currentPalette] && recMeta) {
+        hintEl.textContent = `已為「${recMeta.linkedThemeName}」配色聯動「${recMeta.label}」專屬貼紙，亦可自由混搭`;
       } else {
         hintEl.textContent = '點擊加入手帳，並可自由切換分類、拖曳與旋轉';
       }
@@ -1223,7 +1336,7 @@
     if (categoriesEl) {
       categoriesEl.innerHTML = STICKER_CATEGORY_META.map((cat) => {
         const isActive = activeStickerCategory === cat.id;
-        const isLinkedRec = cat.id === recCat && Boolean(THEME_TO_STICKER_CATEGORY[currentTheme]);
+        const isLinkedRec = cat.id === recCat && Boolean(THEME_TO_STICKER_CATEGORY[currentPalette]);
         return `
           <button
             type="button"
@@ -1380,11 +1493,6 @@
 
     if (theme === 'japanese') return renderJapaneseLayout(payload);
     if (theme === 'vintage') return renderVintageLayout(payload);
-    if (theme === 'morandi') return renderMorandiLayout(payload);
-    if (theme === 'skycloud') return renderCloudLayout(payload);
-    if (theme === 'terracotta') return renderSunshineLayout(payload);
-    if (theme === 'iceblue') return renderSnowflakeLayout(payload);
-    if (theme === 'starlight') return renderMoonstarsLayout(payload);
     return renderMagazineLayout(payload);
   }
 
@@ -1395,16 +1503,14 @@
 
     const bookPages = buildJournalBookPages();
     const activePage = pageEntry || getActiveBookPage(bookPages);
-    const state = app().getState();
-    const theme = state.journal?.theme || 'japanese';
+    const appearance = getJournalAppearance();
 
-    // Sync theme classes (including theme-cloud / theme-sunshine / theme-snowflake / theme-moonstars)
-    canvas.classList.remove(...ALL_JOURNAL_THEME_CLASSES);
-    canvas.classList.add(...getThemeCanvasClasses(theme));
+    // Sync layout, palette (including custom CSS vars & starlight dark mode) & handwritten font
+    applyJournalAppearanceToElement(canvas, appearance);
 
     journalRenderVersion++;
     const currentVersion = journalRenderVersion;
-    contentEl.innerHTML = buildJournalPageInnerHtml(activePage, theme);
+    contentEl.innerHTML = buildJournalPageInnerHtml(activePage, appearance.theme);
     hydrateImagesInContainer(contentEl, currentVersion);
   }
 
@@ -1418,19 +1524,12 @@
       .filter(Boolean)
       .map((text) => {
         if (theme === 'vintage') {
-          return `<span class="px-2.5 py-0.5 rounded-xs bg-[#EFE4D0] border border-[#CDB998] text-[11px] font-serif text-[#5C4530]">${text}</span>`;
+          return `<span class="px-2.5 py-0.5 rounded-xs text-[11px] font-serif" style="background-color: var(--j-soft); border: 1px solid var(--j-divider); color: var(--j-soft-text);">${text}</span>`;
         }
         if (theme === 'magazine') {
-          return `<span class="px-2.5 py-0.5 border border-[#DCE3DE] text-[11px] tracking-wider text-[#43564D]">${text}</span>`;
+          return `<span class="px-2.5 py-0.5 text-[11px] tracking-wider" style="border: 1px solid var(--j-surface-border); color: var(--j-muted);">${text}</span>`;
         }
-        if (theme === 'morandi') {
-          return `<span class="px-2.5 py-0.5 rounded-full bg-[#E6EBE6] text-[11px] text-[#58665A]">${text}</span>`;
-        }
-        if (PALETTE_THEME_CONFIGS[theme]) {
-          const cfg = PALETTE_THEME_CONFIGS[theme];
-          return `<span class="px-2.5 py-0.5 rounded-full text-[11px]" style="background-color: ${cfg.metaBadgeBg}; color: ${cfg.metaBadgeText};">${text}</span>`;
-        }
-        return `<span class="px-2.5 py-0.5 rounded-full bg-[#E6EDE8] text-[11px] text-[#2C3E35]">${text}</span>`;
+        return `<span class="px-2.5 py-0.5 rounded-full text-[11px]" style="background-color: var(--j-soft); color: var(--j-soft-text);">${text}</span>`;
       })
       .join('');
 
@@ -1438,16 +1537,11 @@
     if (summaryText) {
       const escaped = app().escapeHtml(summaryText);
       if (theme === 'vintage') {
-        summaryHtml = `<blockquote class="vintage-scrap-card px-4 py-2.5 rounded-xs text-xs sm:text-sm italic text-[#4B392A] leading-relaxed">「${escaped}」</blockquote>`;
+        summaryHtml = `<blockquote class="vintage-scrap-card px-4 py-2.5 rounded-xs text-xs sm:text-sm italic leading-relaxed" style="color: var(--j-ink);">「${escaped}」</blockquote>`;
       } else if (theme === 'magazine') {
-        summaryHtml = `<blockquote class="pl-3.5 border-l-2 border-[#2C3E35] font-serif italic text-xs sm:text-sm text-[#2C3E35] leading-relaxed">“${escaped}”</blockquote>`;
-      } else if (theme === 'morandi') {
-        summaryHtml = `<blockquote class="morandi-art-card rounded-xl px-4 py-2.5 text-xs sm:text-sm italic text-[#5E5954] border-l-4 border-l-[#C9A9A6] leading-relaxed">「${escaped}」</blockquote>`;
-      } else if (PALETTE_THEME_CONFIGS[theme]) {
-        const cfg = PALETTE_THEME_CONFIGS[theme];
-        summaryHtml = `<blockquote class="${cfg.cardClass} rounded-xl px-4 py-2.5 text-xs sm:text-sm italic border-l-4 leading-relaxed" style="border-left-color: ${cfg.summaryBorderColor}; color: ${cfg.summaryTextColor};">「${escaped}」</blockquote>`;
+        summaryHtml = `<blockquote class="pl-3.5 border-l-2 font-serif italic text-xs sm:text-sm leading-relaxed" style="border-color: var(--j-primary); color: var(--j-ink);">“${escaped}”</blockquote>`;
       } else {
-        summaryHtml = `<blockquote class="bg-[#FFFFFF]/85 border border-dashed border-[#6B8E78]/50 rounded-2xl px-4 py-2.5 text-xs sm:text-sm text-[#2C3E35] leading-relaxed">✎「${escaped}」</blockquote>`;
+        summaryHtml = `<blockquote class="border border-dashed rounded-2xl px-4 py-2.5 text-xs sm:text-sm leading-relaxed" style="background-color: var(--j-surface); border-color: var(--j-primary); color: var(--j-ink);">✎「${escaped}」</blockquote>`;
       }
     }
 
@@ -1461,34 +1555,34 @@
 
   // -------------------- LAYOUT A (Default): 森林棉紙手繪風 --------------------
   function renderJapaneseLayout(payload) {
-    const { tripTitle, dayNumPadded, dateLabel, totalDays, spots, polaroidHtml } = payload;
+    const { tripTitle, dayNumPadded, dateLabel, spots, polaroidHtml } = payload;
     const metaBlockHtml = buildDailyMetaAndSummaryHtml(payload, 'japanese');
     const spotsHtml =
       spots.length === 0
-        ? `<div class="my-auto py-12 text-center text-sm text-[#64756C] border border-dashed border-[#DCE3DE] rounded-2xl bg-[#FFFFFF]/80">
+        ? `<div class="my-auto py-12 text-center text-sm border border-dashed rounded-2xl" style="color: var(--j-muted); border-color: var(--j-divider); background-color: var(--j-surface);">
             今天還沒有行程筆記，回到「旅行管家」新增景點就會自動出現在手帳裡囉 ✎
           </div>`
         : `<div class="space-y-4 mt-2">
             ${spots
               .map(
                 (spot) => `
-                <div class="relative pl-5 border-l-2 border-dashed border-[#6B8E78]/65">
-                  <span class="absolute -left-[6px] top-1.5 w-2.5 h-2.5 rounded-full bg-[#6B8E78] ring-4 ring-[#F7F8F5]"></span>
+                <div class="relative pl-5 border-l-2 border-dashed" style="border-color: var(--j-primary);">
+                  <span class="absolute -left-[6px] top-1.5 w-2.5 h-2.5 rounded-full" style="background-color: var(--j-primary); box-shadow: 0 0 0 4px var(--j-bg);"></span>
                   <div class="flex flex-wrap items-baseline gap-2">
-                    <span class="journal-hand-accent text-base font-semibold text-[#D98A6C]">${app().escapeHtml(spot.time || '--:--')}</span>
-                    <h4 class="text-base font-bold text-[#2C3E35]">${app().escapeHtml(spot.name)}</h4>
-                    <span class="text-[10px] px-2 py-0.5 rounded-full bg-[#E6EDE8] text-[#2C3E35]">${app().escapeHtml(spot.category || '景點')}</span>
+                    <span class="journal-hand-accent text-base font-semibold" style="color: var(--j-secondary);">${app().escapeHtml(spot.time || '--:--')}</span>
+                    <h4 class="text-base font-bold" style="color: var(--j-ink);">${app().escapeHtml(spot.name)}</h4>
+                    <span class="text-[10px] px-2 py-0.5 rounded-full" style="background-color: var(--j-soft); color: var(--j-soft-text);">${app().escapeHtml(spot.category || '景點')}</span>
                   </div>
                   ${
                     spot.location
-                      ? `<div class="text-xs text-[#64756C] mt-0.5 flex items-center gap-1">
-                          <span class="text-[#D98A6C]">⌖</span><span>${app().escapeHtml(spot.location)}</span>
+                      ? `<div class="text-xs mt-0.5 flex items-center gap-1" style="color: var(--j-muted);">
+                          <span style="color: var(--j-secondary);">⌖</span><span>${app().escapeHtml(spot.location)}</span>
                         </div>`
                       : ''
                   }
                   ${
                     spot.notes
-                      ? `<p class="mt-1.5 text-sm leading-relaxed text-[#2C3E35]/90 bg-[#FFFFFF]/90 rounded-xl px-3.5 py-2 border border-[#DCE3DE] whitespace-pre-line">
+                      ? `<p class="mt-1.5 text-sm leading-relaxed rounded-xl px-3.5 py-2 border whitespace-pre-line" style="color: var(--j-ink); background-color: var(--j-surface); border-color: var(--j-surface-border);">
                           ${app().escapeHtml(spot.notes)}
                         </p>`
                       : ''
@@ -1506,17 +1600,17 @@
 
       <div class="journal-page-inner">
         <!-- Header -->
-        <header class="shrink-0 pb-4 border-b-2 border-dashed border-[#DCE3DE] flex items-end justify-between gap-3">
+        <header class="shrink-0 pb-4 border-b-2 border-dashed flex items-end justify-between gap-3" style="border-color: var(--j-divider);">
           <div>
             <div class="inline-flex items-center gap-2">
-              <span class="journal-hand-accent text-2xl sm:text-3xl font-semibold text-[#6B8E78]">Day ${dayNumPadded}</span>
-              ${dateLabel ? `<span class="text-xs px-2.5 py-0.5 rounded-full bg-[#E6EDE8] text-[#2C3E35]">${app().escapeHtml(dateLabel)}</span>` : ''}
+              <span class="journal-hand-accent text-2xl sm:text-3xl font-semibold" style="color: var(--j-primary);">Day ${dayNumPadded}</span>
+              ${dateLabel ? `<span class="text-xs px-2.5 py-0.5 rounded-full" style="background-color: var(--j-soft); color: var(--j-soft-text);">${app().escapeHtml(dateLabel)}</span>` : ''}
             </div>
-            <h3 class="text-xl sm:text-2xl font-bold text-[#2C3E35] mt-1 tracking-wide">${app().escapeHtml(tripTitle)}</h3>
+            <h3 class="text-xl sm:text-2xl font-bold mt-1 tracking-wide" style="color: var(--j-ink);">${app().escapeHtml(tripTitle)}</h3>
           </div>
           <div class="text-right shrink-0">
-            <span class="journal-hand-accent text-sm text-[#D98A6C] block">Forest Journal</span>
-            <span class="text-[11px] text-[#64756C]">p.${payload.pageNumPadded} / ${payload.totalPagesPadded}</span>
+            <span class="journal-hand-accent text-sm block" style="color: var(--j-secondary);">Travel Journal</span>
+            <span class="text-[11px]" style="color: var(--j-muted);">p.${payload.pageNumPadded} / ${payload.totalPagesPadded}</span>
           </div>
         </header>
 
@@ -1531,15 +1625,15 @@
           <!-- Itinerary Entries -->
           <div class="mt-2">
             <div class="inline-flex items-center gap-1.5 mb-3">
-              <span class="washi-tape washi-tape-sage px-3 py-0.5 text-xs font-bold text-[#2C3E35] rounded-xs">✦ 今日森林散步筆記</span>
+              <span class="washi-tape washi-tape-sage px-3 py-0.5 text-xs font-bold rounded-xs" style="color: var(--j-ink);">✦ 今日散步筆記</span>
             </div>
             ${spotsHtml}
           </div>
         </div>
 
         <!-- Footer -->
-        <footer class="journal-page-footer border-t border-dashed border-[#DCE3DE] flex items-center justify-between text-[11px] text-[#64756C]">
-          <span class="journal-hand-accent text-sm text-[#6B8E78]">Keep collecting quiet forest moments ✿</span>
+        <footer class="journal-page-footer border-t border-dashed flex items-center justify-between text-[11px]" style="border-color: var(--j-divider); color: var(--j-muted);">
+          <span class="journal-hand-accent text-sm" style="color: var(--j-primary);">Keep collecting quiet moments ✿</span>
           <span>PAGE ${payload.pageNumPadded} / ${payload.totalPagesPadded}</span>
         </footer>
       </div>
@@ -1548,11 +1642,11 @@
 
   // -------------------- LAYOUT B: 復古牛皮紙拼貼風 --------------------
   function renderVintageLayout(payload) {
-    const { tripTitle, dayNumPadded, dateLabel, totalDays, spots, polaroidHtml } = payload;
+    const { tripTitle, dayNumPadded, dateLabel, spots, polaroidHtml } = payload;
     const metaBlockHtml = buildDailyMetaAndSummaryHtml(payload, 'vintage');
     const spotsHtml =
       spots.length === 0
-        ? `<div class="vintage-scrap-card p-8 text-center text-sm text-[#6E563F] rounded-sm">
+        ? `<div class="vintage-scrap-card p-8 text-center text-sm rounded-sm" style="color: var(--j-muted);">
             此日尚未留下行程足跡，請於「旅行管家」填寫景點與筆記。
           </div>`
         : `<div class="space-y-3.5">
@@ -1560,23 +1654,23 @@
               .map(
                 (spot) => `
                 <div class="vintage-scrap-card p-3.5 sm:p-4 rounded-xs relative">
-                  <div class="flex items-center justify-between gap-2 border-b border-[#DFD0B8] pb-1.5 mb-2">
+                  <div class="flex items-center justify-between gap-2 pb-1.5 mb-2 border-b" style="border-color: var(--j-surface-border);">
                     <div class="flex items-center gap-2 min-w-0">
-                      <span class="font-mono text-xs font-semibold px-2 py-0.5 bg-[#4B392A] text-[#F5ECD9] rounded-xs shrink-0">
+                      <span class="font-mono text-xs font-semibold px-2 py-0.5 rounded-xs shrink-0" style="background-color: var(--j-soft); color: var(--j-soft-text); border: 1px solid var(--j-divider);">
                         ${app().escapeHtml(spot.time || '--:--')}
                       </span>
-                      <h4 class="font-serif text-base font-semibold text-[#3C2D21] truncate">${app().escapeHtml(spot.name)}</h4>
+                      <h4 class="font-serif text-base font-semibold truncate" style="color: var(--j-ink);">${app().escapeHtml(spot.name)}</h4>
                     </div>
-                    <span class="text-[10px] tracking-widest text-[#7E6247] shrink-0">${app().escapeHtml(spot.category || '景點')}</span>
+                    <span class="text-[10px] tracking-widest shrink-0" style="color: var(--j-muted);">${app().escapeHtml(spot.category || '景點')}</span>
                   </div>
                   ${
                     spot.location
-                      ? `<div class="text-xs text-[#735A43] mb-1.5">⌖ ${app().escapeHtml(spot.location)}</div>`
+                      ? `<div class="text-xs mb-1.5" style="color: var(--j-muted);">⌖ ${app().escapeHtml(spot.location)}</div>`
                       : ''
                   }
                   ${
                     spot.notes
-                      ? `<p class="text-xs sm:text-sm leading-relaxed text-[#4C3B2D] whitespace-pre-line">${app().escapeHtml(spot.notes)}</p>`
+                      ? `<p class="text-xs sm:text-sm leading-relaxed whitespace-pre-line" style="color: var(--j-ink);">${app().escapeHtml(spot.notes)}</p>`
                       : ''
                   }
                 </div>
@@ -1587,7 +1681,7 @@
 
     return `
       <!-- Vintage Postmark SVG in Upper Right -->
-      <div class="absolute top-3 right-3 pointer-events-none z-0">
+      <div class="absolute top-3 right-3 pointer-events-none z-0" style="color: var(--j-primary);">
         ${getVintagePostmarkSvg(dateLabel || `DAY ${dayNumPadded}`)}
       </div>
 
@@ -1595,10 +1689,10 @@
         <!-- Header Scrap Card -->
         <header class="shrink-0 vintage-scrap-card p-4 sm:p-5 rounded-xs max-w-[78%] relative -rotate-[0.6deg] mb-4">
           <span class="washi-tape washi-tape-ochre absolute -top-2.5 left-6 w-16 h-4 rotate-2"></span>
-          <div class="text-[10px] font-mono tracking-[0.22em] uppercase text-[#8A6949]">
+          <div class="text-[10px] font-mono tracking-[0.22em] uppercase" style="color: var(--j-secondary);">
             TRAVEL LOGBOOK · DAY ${dayNumPadded} ${dateLabel ? `// ${app().escapeHtml(dateLabel)}` : ''}
           </div>
-          <h3 class="font-serif text-xl sm:text-2xl font-bold text-[#3B2B1E] mt-1 tracking-wide">
+          <h3 class="font-serif text-xl sm:text-2xl font-bold mt-1 tracking-wide" style="color: var(--j-ink);">
             ${app().escapeHtml(tripTitle)}
           </h3>
         </header>
@@ -1614,15 +1708,15 @@
           <!-- Scrapbook Itinerary Notes -->
           <div class="mt-2">
             <div class="flex items-center gap-2 mb-3">
-              <span class="text-[11px] font-mono tracking-[0.2em] uppercase text-[#6D5137] font-semibold">FIELD NOTES</span>
-              <span class="flex-1 h-[1px] bg-[#B89B75]"></span>
+              <span class="text-[11px] font-mono tracking-[0.2em] uppercase font-semibold" style="color: var(--j-primary);">FIELD NOTES</span>
+              <span class="flex-1 h-[1px]" style="background-color: var(--j-divider);"></span>
             </div>
             ${spotsHtml}
           </div>
         </div>
 
         <!-- Footer -->
-        <footer class="journal-page-footer border-t border-[#BEA27D] flex items-center justify-between text-[11px] font-mono text-[#6F553C]">
+        <footer class="journal-page-footer border-t flex items-center justify-between text-[11px] font-mono" style="border-color: var(--j-divider); color: var(--j-muted);">
           <span>ARCHIVE NO. ${payload.pageNumPadded} / ${payload.totalPagesPadded}</span>
           <span>POSTCARD MEMORIES</span>
         </footer>
@@ -1632,32 +1726,32 @@
 
   // -------------------- LAYOUT C: 極簡雜誌風 --------------------
   function renderMagazineLayout(payload) {
-    const { tripTitle, dayNumPadded, dateLabel, totalDays, spots, polaroidHtml } = payload;
+    const { tripTitle, dayNumPadded, dateLabel, spots, polaroidHtml } = payload;
     const metaBlockHtml = buildDailyMetaAndSummaryHtml(payload, 'magazine');
     const spotsHtml =
       spots.length === 0
-        ? `<div class="py-14 text-center text-xs tracking-wider text-ink-light border-y border-[#DCE3DE]">
+        ? `<div class="py-14 text-center text-xs tracking-wider border-y" style="color: var(--j-muted); border-color: var(--j-surface-border);">
             NO ITINERARY ENTRIES RECORDED FOR DAY ${dayNumPadded}
           </div>`
-        : `<div class="divide-y divide-[#E6EDE8] border-t border-[#2C3E35]">
+        : `<div class="border-t" style="border-color: var(--j-primary);">
             ${spots
               .map(
-                (spot) => `
-                <div class="py-4 grid grid-cols-12 gap-3 items-start">
+                (spot, idx) => `
+                <div class="py-4 grid grid-cols-12 gap-3 items-start ${idx > 0 ? 'border-t' : ''}" style="${idx > 0 ? 'border-color: var(--j-surface-border);' : ''}">
                   <div class="col-span-3 sm:col-span-2">
-                    <div class="font-mono text-xs font-medium text-[#2C3E35]">${app().escapeHtml(spot.time || '--:--')}</div>
-                    <div class="text-[10px] tracking-wider text-[#6B8E78] mt-0.5">${app().escapeHtml(spot.category || '景點')}</div>
+                    <div class="font-mono text-xs font-medium" style="color: var(--j-primary);">${app().escapeHtml(spot.time || '--:--')}</div>
+                    <div class="text-[10px] tracking-wider mt-0.5" style="color: var(--j-secondary);">${app().escapeHtml(spot.category || '景點')}</div>
                   </div>
                   <div class="col-span-9 sm:col-span-10 space-y-1">
-                    <h4 class="font-serif text-base font-semibold text-[#2C3E35] tracking-wide">${app().escapeHtml(spot.name)}</h4>
+                    <h4 class="font-serif text-base font-semibold tracking-wide" style="color: var(--j-ink);">${app().escapeHtml(spot.name)}</h4>
                     ${
                       spot.location
-                        ? `<div class="text-[11px] text-[#64756C] tracking-wide">${app().escapeHtml(spot.location)}</div>`
+                        ? `<div class="text-[11px] tracking-wide" style="color: var(--j-muted);">${app().escapeHtml(spot.location)}</div>`
                         : ''
                     }
                     ${
                       spot.notes
-                        ? `<p class="text-xs sm:text-sm text-[#43564D] leading-relaxed pt-1 whitespace-pre-line">${app().escapeHtml(spot.notes)}</p>`
+                        ? `<p class="text-xs sm:text-sm leading-relaxed pt-1 whitespace-pre-line" style="color: var(--j-ink); opacity: 0.9;">${app().escapeHtml(spot.notes)}</p>`
                         : ''
                     }
                   </div>
@@ -1670,26 +1764,26 @@
     return `
       <div class="journal-page-inner">
         <!-- Editorial Masthead -->
-        <header class="shrink-0 space-y-4 pb-5 border-b border-[#2C3E35]">
-          <div class="flex items-center justify-between text-[10px] tracking-[0.25em] uppercase text-[#64756C]">
+        <header class="shrink-0 space-y-4 pb-5 border-b" style="border-color: var(--j-primary);">
+          <div class="flex items-center justify-between text-[10px] tracking-[0.25em] uppercase" style="color: var(--j-muted);">
             <span>VOYAGE EDITORIAL</span>
             <span>ISSUE ${payload.pageNumPadded} / ${payload.totalPagesPadded}</span>
           </div>
 
           <div class="flex items-end justify-between gap-4 pt-1">
             <div class="space-y-1">
-              <div class="font-display italic text-4xl sm:text-5xl leading-none text-[#2C3E35]">
+              <div class="font-display italic text-4xl sm:text-5xl leading-none" style="color: var(--j-primary);">
                 Day ${dayNumPadded}
               </div>
-              <h3 class="font-serif text-lg sm:text-xl font-semibold text-[#2C3E35] tracking-wider pt-1">
+              <h3 class="font-serif text-lg sm:text-xl font-semibold tracking-wider pt-1" style="color: var(--j-ink);">
                 ${app().escapeHtml(tripTitle)}
               </h3>
             </div>
             ${
               dateLabel
                 ? `<div class="text-right shrink-0">
-                    <div class="text-[10px] tracking-[0.2em] uppercase text-[#6B8E78]">DATE</div>
-                    <div class="font-serif text-sm text-[#2C3E35] mt-0.5">${app().escapeHtml(dateLabel)}</div>
+                    <div class="text-[10px] tracking-[0.2em] uppercase" style="color: var(--j-secondary);">DATE</div>
+                    <div class="font-serif text-sm mt-0.5" style="color: var(--j-ink);">${app().escapeHtml(dateLabel)}</div>
                   </div>`
                 : ''
             }
@@ -1706,7 +1800,7 @@
 
           <!-- Minimalist Editorial Itinerary -->
           <div class="mt-3">
-            <div class="text-[10px] tracking-[0.24em] uppercase text-[#64756C] mb-2.5">
+            <div class="text-[10px] tracking-[0.24em] uppercase mb-2.5" style="color: var(--j-muted);">
               ITINERARY &amp; REFLECTIONS
             </div>
             ${spotsHtml}
@@ -1714,8 +1808,8 @@
         </div>
 
         <!-- Editorial Footer -->
-        <footer class="journal-page-footer border-t border-[#DCE3DE] flex items-center justify-between text-[10px] tracking-[0.2em] uppercase text-[#64756C]">
-          <span>CURATED JOURNEY</span>
+        <footer class="journal-page-footer border-t flex items-center justify-between text-[10px] tracking-[0.2em] uppercase" style="border-color: var(--j-divider); color: var(--j-muted);">
+          <span>STILLNESS &amp; LIGHT</span>
           <span>PAGE ${payload.pageNumPadded} / ${payload.totalPagesPadded}</span>
         </footer>
       </div>
@@ -2319,16 +2413,17 @@
     const printContainer = document.getElementById('journal-print-all-pages');
     if (!printContainer || !app()) return;
 
-    const state = app().getState();
-    const theme = state.journal?.theme || 'japanese';
+    const appearance = getJournalAppearance();
     const bookPages = buildJournalBookPages();
+    const sheetClasses = getJournalAppearanceClasses(appearance).join(' ');
+    const inlineStyle = getCustomPaletteInlineStyle(appearance);
 
     let pagesHtml = '';
     for (const pageEntry of bookPages) {
       pagesHtml += `
-        <article class="journal-print-sheet ${getThemeCanvasClasses(theme).join(' ')} relative flex flex-col">
+        <article class="journal-print-sheet ${sheetClasses} relative flex flex-col" ${inlineStyle ? `style="${inlineStyle}"` : ''}>
           <div class="relative z-10 h-full flex flex-col flex-1">
-            ${buildJournalPageInnerHtml(pageEntry, theme)}
+            ${buildJournalPageInnerHtml(pageEntry, appearance.theme)}
           </div>
           <div class="absolute inset-0 z-20 pointer-events-none">
             ${buildPlacedStickersHtml(pageEntry.dayNum, false, pageEntry.subPageIndex)}
@@ -2339,6 +2434,9 @@
     printContainer.innerHTML = pagesHtml;
     await hydrateImagesInContainer(printContainer);
     await waitForImagesLoaded(printContainer);
+    if (document.fonts && document.fonts.ready) {
+      await document.fonts.ready;
+    }
   }
 
   async function exportCurrentPageAsPng() {
@@ -2582,19 +2680,58 @@
       renderJournalPage();
     });
 
-    // Theme Switcher (auto-links sticker category for the 4 palette themes)
+    // Layout Switcher (3 Core Layouts: japanese / vintage / magazine)
     document.getElementById('journal-theme-switcher')?.addEventListener('click', (e) => {
       const btn = e.target.closest('[data-journal-theme]');
       if (!btn) return;
-      const theme = btn.dataset.journalTheme;
+      const theme = VALID_LAYOUTS.includes(btn.dataset.journalTheme) ? btn.dataset.journalTheme : 'japanese';
       const state = app().getState();
-      if (!state.journal) state.journal = { theme, days: {} };
+      if (!state.journal) state.journal = { theme, palette: 'sage', customColor: '#6B8E78', font: 'default', days: {} };
       state.journal.theme = theme;
-      if (THEME_TO_STICKER_CATEGORY[theme]) {
-        activeStickerCategory = THEME_TO_STICKER_CATEGORY[theme];
+      app().saveState();
+      render();
+    });
+
+    // Independent Color Palette Switcher (auto-links matching sticker category)
+    document.getElementById('journal-palette-switcher')?.addEventListener('click', (e) => {
+      const btn = e.target.closest('[data-journal-palette]');
+      if (!btn) return;
+      const palette = VALID_PALETTES.includes(btn.dataset.journalPalette) ? btn.dataset.journalPalette : 'sage';
+      const state = app().getState();
+      if (!state.journal) state.journal = { theme: 'japanese', palette, customColor: '#6B8E78', font: 'default', days: {} };
+      state.journal.palette = palette;
+      if (THEME_TO_STICKER_CATEGORY[palette]) {
+        activeStickerCategory = THEME_TO_STICKER_CATEGORY[palette];
       }
       app().saveState();
       render();
+    });
+
+    // Custom Primary Color Picker
+    document.getElementById('journal-custom-color-input')?.addEventListener('input', (e) => {
+      const hex = String(e.target.value || '#6B8E78');
+      if (!/^#[0-9a-fA-F]{6}$/.test(hex)) return;
+      const state = app().getState();
+      if (!state.journal) state.journal = { theme: 'japanese', palette: 'custom', customColor: hex, font: 'default', days: {} };
+      state.journal.palette = 'custom';
+      state.journal.customColor = hex;
+      app().saveState();
+      render();
+    });
+
+    // Handwritten Font Switcher (Default + 5 CJK/Latin/Numeric Handwritten Stacks)
+    document.getElementById('journal-font-switcher')?.addEventListener('click', (e) => {
+      const btn = e.target.closest('[data-journal-font]');
+      if (!btn) return;
+      const font = VALID_FONTS.includes(btn.dataset.journalFont) ? btn.dataset.journalFont : 'default';
+      const state = app().getState();
+      if (!state.journal) state.journal = { theme: 'japanese', palette: 'sage', customColor: '#6B8E78', font, days: {} };
+      state.journal.font = font;
+      app().saveState();
+      render();
+      if (document.fonts && document.fonts.ready) {
+        document.fonts.ready.then(() => render());
+      }
     });
 
     // Sticker Category Filter Tabs (manual override / mix-and-match)

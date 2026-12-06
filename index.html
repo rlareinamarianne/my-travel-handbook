@@ -5,11 +5,11 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>旅途拾光｜旅行管家與手帳生成器</title>
 
-  <!-- Google Fonts: Noto Serif TC, Noto Sans TC, LXGW WenKai TC (Handwritten), Cormorant Garamond & Caveat -->
+  <!-- Google Fonts: Core Serif/Sans + 5 Handwritten CJK & Latin/Numeric Font Pairs -->
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link
-    href="https://fonts.googleapis.com/css2?family=Caveat:wght@500;600&family=Cormorant+Garamond:ital,wght@0,500;0,600;0,700;1,500&family=LXGW+WenKai+TC:wght@400;700&family=Noto+Sans+TC:wght@300;400;500;600&family=Noto+Serif+TC:wght@500;600;700&display=swap"
+    href="https://fonts.googleapis.com/css2?family=Architects+Daughter&family=Caveat:wght@500;600;700&family=Cormorant+Garamond:ital,wght@0,500;0,600;0,700;1,500&family=Hachi+Maru+Pop&family=Klee+One:wght@400;600&family=LXGW+WenKai+TC:wght@400;700&family=Mali:wght@400;600&family=Noto+Sans+TC:wght@300;400;500;600&family=Noto+Serif+TC:wght@500;600;700&family=Patrick+Hand&family=Shadows+Into+Light&family=Yuji+Syuku&family=Zen+Maru+Gothic:wght@400;500;700&display=swap"
     rel="stylesheet"
   />
 
@@ -1191,140 +1191,196 @@
           </div>
         </div>
 
-        <!-- Style Switcher (8 Themes: 2-col on mobile/tablet, 4-col x 2 rows on desktop) -->
-        <div class="space-y-2">
-          <div class="text-[11px] font-medium text-ink-muted">手帳視覺風格</div>
-          <div id="journal-theme-switcher" class="grid grid-cols-2 lg:grid-cols-4 gap-2 sm:gap-3">
-            <button
-              type="button"
-              data-journal-theme="japanese"
-              class="theme-option-btn text-left p-2.5 sm:p-3 rounded-2xl border transition-all flex items-center gap-2.5"
-            >
-              <span class="w-9 h-9 rounded-xl shrink-0 border border-cream-300 bg-[#F7F8F5] flex items-center justify-center relative overflow-hidden">
-                <span class="w-5 h-2 bg-[#6B8E78]/55 -rotate-12 block rounded-xs"></span>
-                <span class="w-1.5 h-1.5 rounded-full bg-[#D98A6C] absolute bottom-1.5 right-1.5"></span>
-              </span>
-              <div class="min-w-0">
-                <div class="text-xs sm:text-sm font-semibold text-ink truncate">森林棉紙手繪</div>
-                <div class="text-[10px] sm:text-[11px] text-ink-muted truncate">點陣・鼠尾草膠帶</div>
-              </div>
-            </button>
+        <!-- Core Layout Switcher (3 Distinct Structural Layouts in 1 Clean Row) -->
+        <div class="space-y-3">
+          <div class="space-y-2">
+            <div class="text-[11px] font-medium text-ink-muted">手帳版型結構</div>
+            <div id="journal-theme-switcher" class="grid grid-cols-1 sm:grid-cols-3 gap-2 sm:gap-3">
+              <button
+                type="button"
+                data-journal-theme="japanese"
+                class="theme-option-btn text-left p-2.5 sm:p-3 rounded-2xl border transition-all flex items-center gap-2.5"
+              >
+                <span class="w-9 h-9 rounded-xl shrink-0 border border-cream-300 bg-[#F7F8F5] flex items-center justify-center relative overflow-hidden">
+                  <span class="w-5 h-2 bg-[#6B8E78]/55 -rotate-12 block rounded-xs"></span>
+                  <span class="w-1.5 h-1.5 rounded-full bg-[#D98A6C] absolute bottom-1.5 right-1.5"></span>
+                </span>
+                <div class="min-w-0">
+                  <div class="text-xs sm:text-sm font-semibold text-ink truncate">森林棉紙手繪</div>
+                  <div class="text-[10px] sm:text-[11px] text-ink-muted truncate">點陣時間軸・紙膠帶</div>
+                </div>
+              </button>
 
-            <button
-              type="button"
-              data-journal-theme="vintage"
-              class="theme-option-btn text-left p-2.5 sm:p-3 rounded-2xl border transition-all flex items-center gap-2.5"
-            >
-              <span class="w-9 h-9 rounded-xl shrink-0 border border-[#C8B08E] bg-[#E5D3B3] flex items-center justify-center text-[#7C5A3B]">
-                <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6">
-                  <circle cx="12" cy="12" r="8" stroke-dasharray="2 2" />
-                  <circle cx="12" cy="12" r="4.5" />
-                </svg>
-              </span>
-              <div class="min-w-0">
-                <div class="text-xs sm:text-sm font-semibold text-ink truncate">復古牛皮拼貼</div>
-                <div class="text-[10px] sm:text-[11px] text-ink-muted truncate">做舊紙紋・郵戳</div>
-              </div>
-            </button>
+              <button
+                type="button"
+                data-journal-theme="vintage"
+                class="theme-option-btn text-left p-2.5 sm:p-3 rounded-2xl border transition-all flex items-center gap-2.5"
+              >
+                <span class="w-9 h-9 rounded-xl shrink-0 border border-[#C8B08E] bg-[#E5D3B3] flex items-center justify-center text-[#7C5A3B]">
+                  <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6">
+                    <circle cx="12" cy="12" r="8" stroke-dasharray="2 2" />
+                    <circle cx="12" cy="12" r="4.5" />
+                  </svg>
+                </span>
+                <div class="min-w-0">
+                  <div class="text-xs sm:text-sm font-semibold text-ink truncate">復古牛皮拼貼</div>
+                  <div class="text-[10px] sm:text-[11px] text-ink-muted truncate">剪貼紙片・航空郵戳</div>
+                </div>
+              </button>
 
-            <button
-              type="button"
-              data-journal-theme="magazine"
-              class="theme-option-btn text-left p-2.5 sm:p-3 rounded-2xl border transition-all flex items-center gap-2.5"
-            >
-              <span class="w-9 h-9 rounded-xl shrink-0 border border-cream-300 bg-white flex items-center justify-center font-display italic font-bold text-ink text-sm">
-                Aa
-              </span>
-              <div class="min-w-0">
-                <div class="text-xs sm:text-sm font-semibold text-ink truncate">極簡雜誌風</div>
-                <div class="text-[10px] sm:text-[11px] text-ink-muted truncate">俐落留白・畫報</div>
-              </div>
-            </button>
+              <button
+                type="button"
+                data-journal-theme="magazine"
+                class="theme-option-btn text-left p-2.5 sm:p-3 rounded-2xl border transition-all flex items-center gap-2.5"
+              >
+                <span class="w-9 h-9 rounded-xl shrink-0 border border-cream-300 bg-white flex items-center justify-center font-display italic font-bold text-ink text-sm">
+                  Aa
+                </span>
+                <div class="min-w-0">
+                  <div class="text-xs sm:text-sm font-semibold text-ink truncate">極簡雜誌風</div>
+                  <div class="text-[10px] sm:text-[11px] text-ink-muted truncate">俐落留白・雙欄畫報</div>
+                </div>
+              </button>
+            </div>
+          </div>
 
-            <button
-              type="button"
-              data-journal-theme="morandi"
-              class="theme-option-btn text-left p-2.5 sm:p-3 rounded-2xl border transition-all flex items-center gap-2.5"
-            >
-              <span class="w-9 h-9 rounded-xl shrink-0 border border-[#D8D3CA] bg-[#EFECE6] p-1 grid grid-cols-2 gap-0.5 overflow-hidden">
-                <span class="rounded-[3px] bg-[#9EA99F]"></span>
-                <span class="rounded-[3px] bg-[#95A3B0]"></span>
-                <span class="rounded-[3px] bg-[#C9A9A6]"></span>
-                <span class="rounded-[3px] bg-[#BFAEA0]"></span>
-              </span>
-              <div class="min-w-0">
-                <div class="text-xs sm:text-sm font-semibold text-ink truncate">莫蘭迪色系</div>
-                <div class="text-[10px] sm:text-[11px] text-ink-muted truncate">低飽和・霧粉灰藍</div>
-              </div>
-            </button>
+          <!-- Independent Color Palette Switcher (Works across ALL 3 Layouts + Custom Color Picker) -->
+          <div class="space-y-1.5">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <span class="text-[11px] font-medium text-ink-muted">手帳配色盤</span>
+              <span id="journal-palette-active-label" class="text-[11px] text-forest-sage-dark font-medium">鼠尾草綠</span>
+            </div>
+            <div id="journal-palette-switcher" class="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                data-journal-palette="sage"
+                title="鼠尾草綠（預設清新綠調）"
+                class="journal-swatch-btn inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-full border border-cream-300 bg-cream-50 hover:border-forest-sage text-xs text-ink transition-all"
+              >
+                <span class="w-4 h-4 rounded-full shrink-0 border border-black/10" style="background: linear-gradient(135deg, #6B8E78 55%, #D98A6C 55%);"></span>
+                <span>鼠尾草綠</span>
+              </button>
 
-            <button
-              type="button"
-              data-journal-theme="skycloud"
-              class="theme-option-btn text-left p-2.5 sm:p-3 rounded-2xl border transition-all flex items-center gap-2.5"
-            >
-              <span class="w-9 h-9 rounded-xl shrink-0 border border-[#C4D4E4] bg-[#F5F8FB] p-1 grid grid-cols-2 gap-0.5 overflow-hidden">
-                <span class="rounded-[3px] bg-[#546F89]"></span>
-                <span class="rounded-[3px] bg-[#7597BA]"></span>
-                <span class="rounded-[3px] bg-[#A2C0C8]"></span>
-                <span class="rounded-[3px] bg-[#D9CDBF]"></span>
-              </span>
-              <div class="min-w-0">
-                <div class="text-xs sm:text-sm font-semibold text-ink truncate">晴空雲朵</div>
-                <div class="text-[10px] sm:text-[11px] text-ink-muted truncate">清爽藍灰・日常旅遊</div>
-              </div>
-            </button>
+              <button
+                type="button"
+                data-journal-palette="morandi"
+                title="莫蘭迪灰粉（低飽和霧粉灰藍）"
+                class="journal-swatch-btn inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-full border border-cream-300 bg-cream-50 hover:border-forest-sage text-xs text-ink transition-all"
+              >
+                <span class="w-4 h-4 rounded-full shrink-0 border border-black/10" style="background: linear-gradient(135deg, #B67782 55%, #7E8A98 55%);"></span>
+                <span>莫蘭迪灰粉</span>
+              </button>
 
-            <button
-              type="button"
-              data-journal-theme="terracotta"
-              class="theme-option-btn text-left p-2.5 sm:p-3 rounded-2xl border transition-all flex items-center gap-2.5"
-            >
-              <span class="w-9 h-9 rounded-xl shrink-0 border border-[#DFCDBB] bg-[#FAF6F0] p-1 grid grid-cols-2 gap-0.5 overflow-hidden">
-                <span class="rounded-[3px] bg-[#C6825E]"></span>
-                <span class="rounded-[3px] bg-[#D8B89A]"></span>
-                <span class="rounded-[3px] bg-[#EFDEB6]"></span>
-                <span class="rounded-[3px] bg-[#C0D5E0]"></span>
-              </span>
-              <div class="min-w-0">
-                <div class="text-xs sm:text-sm font-semibold text-ink truncate">暖陽陶土</div>
-                <div class="text-[10px] sm:text-[11px] text-ink-muted truncate">陶橘暖杏・美食散步</div>
-              </div>
-            </button>
+              <button
+                type="button"
+                data-journal-palette="skycloud"
+                title="晴空雲朵（清爽霧藍・聯動海島度假貼紙）"
+                class="journal-swatch-btn inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-full border border-cream-300 bg-cream-50 hover:border-forest-sage text-xs text-ink transition-all"
+              >
+                <span class="w-4 h-4 rounded-full shrink-0 border border-black/10" style="background: linear-gradient(135deg, #546F89 50%, #7597BA 50%, #D9CDBF 100%);"></span>
+                <span>晴空雲朵</span>
+              </button>
 
-            <button
-              type="button"
-              data-journal-theme="iceblue"
-              class="theme-option-btn text-left p-2.5 sm:p-3 rounded-2xl border transition-all flex items-center gap-2.5"
-            >
-              <span class="w-9 h-9 rounded-xl shrink-0 border border-[#C1D7E8] bg-[#F4F8FC] p-1 grid grid-cols-2 gap-0.5 overflow-hidden">
-                <span class="rounded-[3px] bg-[#1E5492]"></span>
-                <span class="rounded-[3px] bg-[#708CB4]"></span>
-                <span class="rounded-[3px] bg-[#86BBF6]"></span>
-                <span class="rounded-[3px] bg-[#DED3BA]"></span>
-              </span>
-              <div class="min-w-0">
-                <div class="text-xs sm:text-sm font-semibold text-ink truncate">雪花冰藍</div>
-                <div class="text-[10px] sm:text-[11px] text-ink-muted truncate">清冽冰藍・冬季旅途</div>
-              </div>
-            </button>
+              <button
+                type="button"
+                data-journal-palette="terracotta"
+                title="暖陽陶土（陶土暖橘・聯動日系方眼貼紙）"
+                class="journal-swatch-btn inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-full border border-cream-300 bg-cream-50 hover:border-forest-sage text-xs text-ink transition-all"
+              >
+                <span class="w-4 h-4 rounded-full shrink-0 border border-black/10" style="background: linear-gradient(135deg, #C6825E 55%, #EFDEB6 55%);"></span>
+                <span>暖陽陶土</span>
+              </button>
 
-            <button
-              type="button"
-              data-journal-theme="starlight"
-              class="theme-option-btn text-left p-2.5 sm:p-3 rounded-2xl border transition-all flex items-center gap-2.5"
-            >
-              <span class="w-9 h-9 rounded-xl shrink-0 border border-[#665A74] bg-[#403D38] p-1 grid grid-cols-2 gap-0.5 overflow-hidden">
-                <span class="rounded-[3px] bg-[#665A74]"></span>
-                <span class="rounded-[3px] bg-[#D9B69A]"></span>
-                <span class="rounded-[3px] bg-[#F9F5C8]"></span>
-                <span class="rounded-[3px] bg-[#BCBECA]"></span>
-              </span>
-              <div class="min-w-0">
-                <div class="text-xs sm:text-sm font-semibold text-ink truncate">星夜微光</div>
-                <div class="text-[10px] sm:text-[11px] text-ink-muted truncate">深邃夜幕・暖金微光</div>
-              </div>
-            </button>
+              <button
+                type="button"
+                data-journal-palette="iceblue"
+                title="雪花冰藍（清冽冰藍・聯動建築旅途貼紙）"
+                class="journal-swatch-btn inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-full border border-cream-300 bg-cream-50 hover:border-forest-sage text-xs text-ink transition-all"
+              >
+                <span class="w-4 h-4 rounded-full shrink-0 border border-black/10" style="background: linear-gradient(135deg, #1E5492 55%, #86BBF6 55%);"></span>
+                <span>雪花冰藍</span>
+              </button>
+
+              <button
+                type="button"
+                data-journal-palette="starlight"
+                title="星夜微光（深色夜幕高對比模式・聯動膠片與夜景貼紙）"
+                class="journal-swatch-btn inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-full border border-cream-300 bg-cream-50 hover:border-forest-sage text-xs text-ink transition-all"
+              >
+                <span class="w-4 h-4 rounded-full shrink-0 border border-black/20" style="background: linear-gradient(135deg, #2E2B2A 55%, #F9F5C8 55%);"></span>
+                <span>星夜微光</span>
+              </button>
+
+              <label
+                id="journal-custom-color-wrap"
+                title="自訂手帳主色"
+                class="journal-swatch-btn inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-full border border-cream-300 bg-cream-50 hover:border-forest-sage text-xs text-ink transition-all cursor-pointer"
+              >
+                <input
+                  id="journal-custom-color-input"
+                  type="color"
+                  value="#6B8E78"
+                  class="w-4 h-4 rounded-full border-0 p-0 bg-transparent cursor-pointer shrink-0"
+                  aria-label="自訂手帳主色"
+                />
+                <span>自訂主色</span>
+              </label>
+            </div>
+          </div>
+
+          <!-- Handwritten Typography Selector (Default + 5 CJK/Latin/Numeric Handwritten Font Pairs) -->
+          <div class="space-y-1.5">
+            <div class="text-[11px] font-medium text-ink-muted">手寫字體（繁中・英數同步）</div>
+            <div id="journal-font-switcher" class="flex flex-wrap items-center gap-1.5">
+              <button
+                type="button"
+                data-journal-font="default"
+                class="journal-font-btn px-3 py-1.5 rounded-xl border border-cream-300 bg-cream-50 hover:border-forest-sage text-xs text-ink transition-all"
+                style="font-family: 'Noto Serif TC', 'Noto Sans TC', serif;"
+              >
+                清秀標準體 <span class="opacity-65 text-[11px]">09:30</span>
+              </button>
+              <button
+                type="button"
+                data-journal-font="pen"
+                class="journal-font-btn px-3 py-1.5 rounded-xl border border-cream-300 bg-cream-50 hover:border-forest-sage text-xs text-ink transition-all"
+                style="font-family: 'Patrick Hand', 'Klee One', cursive, sans-serif;"
+              >
+                硬筆鋼筆體 <span class="opacity-75 text-[11px]">09:30</span>
+              </button>
+              <button
+                type="button"
+                data-journal-font="wenkai"
+                class="journal-font-btn px-3 py-1.5 rounded-xl border border-cream-300 bg-cream-50 hover:border-forest-sage text-xs text-ink transition-all"
+                style="font-family: 'Caveat', 'LXGW WenKai TC', cursive, sans-serif;"
+              >
+                文楷隨筆體 <span class="opacity-75 text-[12px]">09:30</span>
+              </button>
+              <button
+                type="button"
+                data-journal-font="cute"
+                class="journal-font-btn px-3 py-1.5 rounded-xl border border-cream-300 bg-cream-50 hover:border-forest-sage text-xs text-ink transition-all"
+                style="font-family: 'Mali', 'Zen Maru Gothic', cursive, sans-serif;"
+              >
+                圓潤可愛體 <span class="opacity-75 text-[11px]">09:30</span>
+              </button>
+              <button
+                type="button"
+                data-journal-font="ink"
+                class="journal-font-btn px-3 py-1.5 rounded-xl border border-cream-300 bg-cream-50 hover:border-forest-sage text-xs text-ink transition-all"
+                style="font-family: 'Shadows Into Light', 'Yuji Syuku', cursive, serif;"
+              >
+                復古墨水體 <span class="opacity-75 text-[11px]">09:30</span>
+              </button>
+              <button
+                type="button"
+                data-journal-font="sketch"
+                class="journal-font-btn px-3 py-1.5 rounded-xl border border-cream-300 bg-cream-50 hover:border-forest-sage text-xs text-ink transition-all"
+                style="font-family: 'Architects Daughter', 'Hachi Maru Pop', 'Klee One', cursive, sans-serif;"
+              >
+                旅行速寫體 <span class="opacity-75 text-[11px]">09:30</span>
+              </button>
+            </div>
           </div>
         </div>
 

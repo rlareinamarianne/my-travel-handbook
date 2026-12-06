@@ -304,6 +304,9 @@
       },
       journal: {
         theme: 'japanese',
+        palette: 'sage',
+        customColor: '#6B8E78',
+        font: 'default',
         days: {},
       },
     };
@@ -1500,24 +1503,28 @@
           typeof raw.reminders?.checkinEnabled === 'boolean' ? raw.reminders.checkinEnabled : true,
         notifiedKeys: Array.isArray(raw.reminders?.notifiedKeys) ? raw.reminders.notifiedKeys : [],
       },
-      journal: {
-        theme: [
-          'japanese',
-          'vintage',
-          'magazine',
-          'morandi',
-          'skycloud',
-          'terracotta',
-          'iceblue',
-          'starlight',
-        ].includes(raw.journal?.theme)
-          ? raw.journal.theme
-          : 'japanese',
-        days:
-          raw.journal?.days && typeof raw.journal.days === 'object'
-            ? raw.journal.days
-            : {},
-      },
+      journal: (() => {
+        const rawTheme = raw.journal?.theme;
+        const legacyPaletteThemes = ['morandi', 'skycloud', 'terracotta', 'iceblue', 'starlight'];
+        const isLegacyPaletteTheme = legacyPaletteThemes.includes(rawTheme);
+        const validLayouts = ['japanese', 'vintage', 'magazine'];
+        const validPalettes = ['sage', 'morandi', 'skycloud', 'terracotta', 'iceblue', 'starlight', 'custom'];
+        const validFonts = ['default', 'pen', 'wenkai', 'cute', 'ink', 'sketch'];
+        return {
+          theme: validLayouts.includes(rawTheme) ? rawTheme : 'japanese',
+          palette: validPalettes.includes(raw.journal?.palette)
+            ? raw.journal.palette
+            : isLegacyPaletteTheme
+            ? rawTheme
+            : 'sage',
+          customColor:
+            typeof raw.journal?.customColor === 'string' && /^#[0-9a-fA-F]{6}$/.test(raw.journal.customColor)
+              ? raw.journal.customColor
+              : '#6B8E78',
+          font: validFonts.includes(raw.journal?.font) ? raw.journal.font : 'default',
+          days: raw.journal?.days && typeof raw.journal.days === 'object' ? raw.journal.days : {},
+        };
+      })(),
       weatherCache:
         raw.weatherCache && typeof raw.weatherCache === 'object'
           ? raw.weatherCache
