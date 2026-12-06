@@ -251,10 +251,17 @@
     renderPlacedStickers();
   }
 
+  function getEffectiveJournalWeather(dayNum, dayData) {
+    if (dayData?.weatherManual === true) return dayData.weather || '';
+    if (dayData?.weather) return dayData.weather;
+    return window.TravelWeather?.getJournalWeatherForDay?.(app().getState(), dayNum) || '';
+  }
+
   function renderDayMetaControls() {
     const dayData = ensureDayJournalData(activeJournalDay);
+    const activeWeather = getEffectiveJournalWeather(activeJournalDay, dayData);
     document.querySelectorAll('#journal-weather-picker [data-journal-weather]').forEach((btn) => {
-      btn.classList.toggle('active', btn.dataset.journalWeather === dayData.weather);
+      btn.classList.toggle('active', btn.dataset.journalWeather === activeWeather);
     });
     document.querySelectorAll('#journal-mood-picker [data-journal-mood]').forEach((btn) => {
       btn.classList.toggle('active', btn.dataset.journalMood === dayData.mood);
@@ -478,7 +485,8 @@
 
     const polaroidHtml = buildPolaroidGalleryHtml(dayData.photos, theme);
     const dayNumPadded = String(dayNum).padStart(2, '0');
-    const weatherMeta = WEATHER_OPTIONS[dayData.weather] || null;
+    const resolvedWeather = getEffectiveJournalWeather(dayNum, dayData);
+    const weatherMeta = WEATHER_OPTIONS[resolvedWeather] || null;
     const moodMeta = MOOD_OPTIONS[dayData.mood] || null;
     const summaryText = (dayData.summary || '').trim();
 
@@ -1227,13 +1235,15 @@
       if (label) label.textContent = isHidden ? '展開 ▾' : '收合 ▴';
     });
 
-    // Weather Picker (toggleable)
+    // Weather Picker (toggleable; marks weatherManual so auto-weather never overrides manual choice)
     document.getElementById('journal-weather-picker')?.addEventListener('click', (e) => {
       const btn = e.target.closest('[data-journal-weather]');
       if (!btn) return;
       const dayData = ensureDayJournalData(activeJournalDay);
       const val = btn.dataset.journalWeather;
-      dayData.weather = dayData.weather === val ? '' : val;
+      const currentWeather = getEffectiveJournalWeather(activeJournalDay, dayData);
+      dayData.weather = currentWeather === val ? '' : val;
+      dayData.weatherManual = true;
       app().saveState();
       renderDayMetaControls();
       renderJournalPage();

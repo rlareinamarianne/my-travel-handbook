@@ -597,12 +597,31 @@
 
         <!-- Timeline Card -->
         <div class="bg-cream-50 rounded-3xl border border-cream-300/90 shadow-card p-5 sm:p-7">
-          <div class="flex items-center justify-between border-b border-cream-200 pb-4 mb-6">
-            <div>
-              <h2 id="current-day-heading" class="font-serif text-lg sm:text-xl font-semibold text-ink">Day 1</h2>
+          <div class="flex flex-wrap items-start justify-between gap-2 border-b border-cream-200 pb-4 mb-6">
+            <div class="min-w-0">
+              <div class="flex flex-wrap items-center gap-2">
+                <h2 id="current-day-heading" class="font-serif text-lg sm:text-xl font-semibold text-ink">Day 1</h2>
+                <div id="itinerary-day-weather-wrap" class="hidden inline-flex items-center gap-1">
+                  <span
+                    id="itinerary-day-weather-pill"
+                    class="inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-medium bg-forest-sage-soft/85 text-forest-sage-dark border border-forest-sage/25"
+                  >
+                    🌤️ 讀取天氣中...
+                  </span>
+                  <button
+                    id="btn-refresh-day-weather"
+                    type="button"
+                    title="更新天氣"
+                    aria-label="更新天氣"
+                    class="w-6 h-6 rounded-full inline-flex items-center justify-center text-xs text-ink-muted hover:text-forest-sage-dark hover:bg-forest-sage-soft transition-colors disabled:opacity-50"
+                  >
+                    🔄
+                  </button>
+                </div>
+              </div>
               <p id="current-day-subheading" class="text-xs text-ink-muted mt-0.5">依照時間排序您的每一刻風景</p>
             </div>
-            <span id="current-day-count" class="text-xs px-3 py-1 rounded-full bg-cream-200 text-ink-muted font-medium">
+            <span id="current-day-count" class="text-xs px-3 py-1 rounded-full bg-cream-200 text-ink-muted font-medium shrink-0">
               0 個行程
             </span>
           </div>
@@ -2518,6 +2537,7 @@
   <script src="advisor.js"></script>
   <script src="vouchers.js"></script>
   <script src="reminders.js"></script>
+  <script src="weather.js"></script>
   <script type="module" src="cloud-sync.js"></script>
 </body>
 </html>

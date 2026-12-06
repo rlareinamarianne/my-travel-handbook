@@ -845,6 +845,10 @@
             ? raw.journal.days
             : {},
       },
+      weatherCache:
+        raw.weatherCache && typeof raw.weatherCache === 'object'
+          ? raw.weatherCache
+          : null,
     };
   }
 
@@ -1328,6 +1332,7 @@
   }
 
   function renderItinerary() {
+    window.TravelWeather?.refresh?.();
     const trip = getActiveTrip();
     const totalDays = getTripDays();
     const dayTabsEl = document.getElementById('day-tabs-container');
