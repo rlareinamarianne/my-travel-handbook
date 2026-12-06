@@ -30,7 +30,7 @@
       return window.AMap;
     }
 
-    const plugins = 'AMap.Walking,AMap.Riding,AMap.Driving,AMap.Transfer,AMap.Geocoder';
+    const plugins = 'AMap.Walking,AMap.Riding,AMap.Driving,AMap.Transfer,AMap.Geocoder,AMap.PlaceSearch';
     const src = `https://webapi.amap.com/maps?v=2.0&key=${encodeURIComponent(cfg.key)}&plugin=${plugins}`;
     await window.TravelMapCore.loadScriptOnce(AMAP_SCRIPT_ID, src, 10000);
 
@@ -378,5 +378,222 @@
     };
   }
 
+  // ==================== AMAP NEARBY POI EXPLORATION (WGS-84 OUTPUT ONLY) ====================
+  function ensureAmapPlugins(AMap, pluginNames) {
+    return new Promise((resolve) => {
+      if (typeof AMap?.plugin === 'function') {
+        AMap.plugin(pluginNames, () => resolve());
+      } else {
+        resolve();
+      }
+    });
+  }
+
+  function haversineKmLocal(lat1, lon1, lat2, lon2) {
+    if (window.TravelGeo?.haversineMeters) {
+      return window.TravelGeo.haversineMeters(lat1, lon1, lat2, lon2) / 1000;
+    }
+    const R = 6371;
+    const toRad = (deg) => (deg * Math.PI) / 180;
+    const dLat = toRad(lat2 - lat1);
+    const dLon = toRad(lon2 - lon1);
+    const a =
+      Math.sin(dLat / 2) ** 2 +
+      Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) * Math.sin(dLon / 2) ** 2;
+    return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+  }
+
+  function runPlaceSearchQuery(AMap, keyword, city = '') {
+    return new Promise((resolve) => {
+      const timer = setTimeout(() => resolve([]), 7000);
+      try {
+        const ps = new AMap.PlaceSearch({
+          city: city || '全国',
+          citylimit: false,
+          pageSize: 5,
+          pageIndex: 1,
+        });
+        ps.search(keyword, (status, result) => {
+          clearTimeout(timer);
+          if (status === 'complete' && Array.isArray(result?.poiList?.pois)) {
+            resolve(result.poiList.pois);
+          } else {
+            resolve([]);
+          }
+        });
+      } catch {
+        clearTimeout(timer);
+        resolve([]);
+      }
+    });
+  }
+
+  function runPlaceSearchNearBy(AMap, typeName, centerGcjLngLat, radiusMeters = 3000) {
+    return new Promise((resolve) => {
+      const timer = setTimeout(() => resolve([]), 7000);
+      try {
+        const ps = new AMap.PlaceSearch({
+          type: typeName,
+          pageSize: 8,
+          pageIndex: 1,
+        });
+        ps.searchNearBy('', centerGcjLngLat, radiusMeters, (status, result) => {
+          clearTimeout(timer);
+          if (status === 'complete' && Array.isArray(result?.poiList?.pois)) {
+            resolve(result.poiList.pois);
+          } else {
+            resolve([]);
+          }
+        });
+      } catch {
+        clearTimeout(timer);
+        resolve([]);
+      }
+    });
+  }
+
+  async function searchNearbyPois(query, options = {}) {
+    const AMap = await ensureAmapSdkLoaded();
+    await ensureAmapPlugins(AMap, ['AMap.PlaceSearch', 'AMap.Geocoder']);
+
+    const radiusMeters = Number(options.radiusMeters) || 3000;
+    const cityHint = String(options.city || '').trim();
+    const cleanedQuery = String(query || '').trim();
+    if (!cleanedQuery) return null;
+
+    // 1. 定位搜尋中心（GCJ-02），先以 PlaceSearch 精準找地標，失敗再以 Geocoder 補位
+    const anchorPois = await runPlaceSearchQuery(AMap, cleanedQuery, cityHint);
+    let anchorGcj = null;
+    let anchorName = cleanedQuery;
+    let anchorAddress = '';
+
+    if (anchorPois.length > 0 && anchorPois[0].location) {
+      const p0 = anchorPois[0];
+      const lng = typeof p0.location.getLng === 'function' ? p0.location.getLng() : Number(p0.location.lng);
+      const lat = typeof p0.location.getLat === 'function' ? p0.location.getLat() : Number(p0.location.lat);
+      if (Number.isFinite(lng) && Number.isFinite(lat)) {
+        anchorGcj = [lng, lat];
+        anchorName = p0.name || cleanedQuery;
+        anchorAddress = p0.address || p0.cityname || '';
+      }
+    }
+
+    if (!anchorGcj && typeof AMap.Geocoder === 'function') {
+      const geoLoc = await new Promise((resolve) => {
+        const timer = setTimeout(() => resolve(null), 6000);
+        try {
+          const geocoder = new AMap.Geocoder({ city: cityHint || '全国' });
+          geocoder.getLocation(cleanedQuery, (status, res) => {
+            clearTimeout(timer);
+            const loc = res?.geocodes?.[0]?.location;
+            if (status === 'complete' && loc) {
+              const lng = typeof loc.getLng === 'function' ? loc.getLng() : Number(loc.lng);
+              const lat = typeof loc.getLat === 'function' ? loc.getLat() : Number(loc.lat);
+              resolve(Number.isFinite(lng) && Number.isFinite(lat) ? [lng, lat] : null);
+            } else {
+              resolve(null);
+            }
+          });
+        } catch {
+          clearTimeout(timer);
+          resolve(null);
+        }
+      });
+      if (geoLoc) anchorGcj = geoLoc;
+    }
+
+    if (!anchorGcj) return null;
+
+    // 轉回 WGS-84 並檢核是否確實為中國大陸境內（境外／港澳台改回 OSM）
+    const anchorWgs = fromGcjPointToWgs84(anchorGcj);
+    if (!anchorWgs) return null;
+    if (window.TravelGeo && !window.TravelGeo.isInChinaMainland(anchorWgs.lat, anchorWgs.lon)) {
+      return null;
+    }
+
+    window.TravelMapCore.recordAmapUsage('geocode');
+
+    // 2. 並行查詢周邊 3 km 三大類（景點地標 / 美食咖啡 / 公園休閒）
+    const [landmarkPois, foodPois, parkPois] = await Promise.all([
+      runPlaceSearchNearBy(AMap, '风景名胜', anchorGcj, radiusMeters),
+      runPlaceSearchNearBy(AMap, '餐饮服务', anchorGcj, radiusMeters),
+      runPlaceSearchNearBy(AMap, '公园广场', anchorGcj, radiusMeters),
+    ]);
+
+    const seenNames = new Set();
+    const items = [];
+
+    const pushPoi = (poi, group, defaultSpotCat) => {
+      const name = String(poi?.name || '').trim();
+      if (!name || seenNames.has(name)) return;
+      const wgs = fromGcjPointToWgs84(poi.location);
+      if (!wgs) return;
+      seenNames.add(name);
+
+      const typeStr = String(poi.type || '');
+      const spotCategory =
+        group === 'food'
+          ? /咖啡|茶|甜品|烘焙/.test(`${name} ${typeStr}`)
+            ? '咖啡'
+            : '美食'
+          : defaultSpotCat;
+
+      const distKm = haversineKmLocal(anchorWgs.lat, anchorWgs.lon, wgs.lat, wgs.lon);
+      const addrParts = [poi.cityname, poi.adname, poi.address].filter(
+        (v) => typeof v === 'string' && v.trim()
+      );
+      const locationStr = addrParts.join(' ') || anchorAddress || anchorName;
+      const typeLabel = typeStr.split(';').slice(-1)[0] || '';
+      const descParts = [];
+      if (typeLabel) descParts.push(`類別：${typeLabel}`);
+      if (poi.address && typeof poi.address === 'string') descParts.push(`地址：${poi.address}`);
+      if (poi.tel && typeof poi.tel === 'string') descParts.push(`電話：${poi.tel.split(';')[0]}`);
+
+      items.push({
+        name,
+        location: locationStr,
+        lat: wgs.lat,
+        lon: wgs.lon,
+        group,
+        spotCategory,
+        distanceKm: distKm,
+        description:
+          descParts.join(' · ') ||
+          (group === 'food'
+            ? '高德精準定位周邊人氣餐飲與咖啡店。'
+            : group === 'park'
+            ? '高德精準定位周邊公園廣場與休閒步道。'
+            : '高德精準定位周邊熱門景點地標。'),
+        thumbnail: '',
+        sourceUrl: '',
+        source: 'amap',
+      });
+    };
+
+    // 若搜尋目標本身是明確地標（如金陵飯店、某座教堂），也放進首位供直接加入行程
+    if (anchorPois[0]?.location) {
+      const p0Type = String(anchorPois[0].type || '');
+      const p0Group = /餐饮|咖啡|美食/.test(p0Type) ? 'food' : /公园|广场/.test(p0Type) ? 'park' : 'landmark';
+      pushPoi(anchorPois[0], p0Group, '景點');
+    }
+
+    landmarkPois.forEach((p) => pushPoi(p, 'landmark', '景點'));
+    foodPois.forEach((p) => pushPoi(p, 'food', '美食'));
+    parkPois.forEach((p) => pushPoi(p, 'park', '景點'));
+
+    if (items.length === 0) return null;
+    items.sort((a, b) => (a.distanceKm ?? 99) - (b.distanceKm ?? 99));
+
+    return {
+      areaLabel: anchorName,
+      centerWgs84: anchorWgs,
+      items: items.slice(0, 18),
+      source: 'amap',
+    };
+  }
+
   window.TravelMapCore?.registerEngine('amap', createAmapEngine);
+  window.TravelMapAmap = {
+    searchNearbyPois,
+  };
 })();

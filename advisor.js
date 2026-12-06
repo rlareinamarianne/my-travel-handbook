@@ -22,6 +22,32 @@
   let activeFilterGroup = 'all';
   let lastQuery = '';
   let lastAreaLabel = '';
+  let lastDataSource = 'osm';
+
+  // 中國內地關鍵字判定（明確排除港澳台與常見海外城市，避免誤走高德）
+  const NON_MAINLAND_QUERY_RE =
+    /香港|澳門|澳门|台灣|台湾|台北|臺北|台中|臺中|台南|臺南|高雄|花蓮|花莲|墾丁|垦丁|東京|东京|京都|大阪|北海道|沖繩|冲绳|福岡|福冈|首爾|首尔|釜山|濟州|济州|曼谷|清邁|清迈|新加坡|吉隆坡|倫敦|伦敦|巴黎|紐約|纽约|雪梨|悉尼|墨爾本|墨尔本/i;
+  const MAINLAND_QUERY_RE =
+    /中國內地|中国内地|中國大陸|中国大陆|大陸|大陆|北京|上海|廣州|广州|深圳|南京|杭州|蘇州|苏州|成都|重慶|重庆|西安|廈門|厦门|武漢|武汉|長沙|长沙|青島|青岛|珠海|東莞|东莞|桂林|麗江|丽江|三亞|三亚|哈爾濱|哈尔滨|橫琴|横琴|天津|鄭州|郑州|濟南|济南|合肥|福州|昆明|貴陽|贵阳|蘭州|兰州|無錫|无锡|寧波|宁波|溫州|温州|佛山|中山|惠州|江蘇|江苏|浙江|廣東|广东|四川|福建|湖南|湖北|陝西|陕西|山東|山东|雲南|云南/i;
+
+  function shouldUseAmapForSearch(query) {
+    if (!window.TravelMapCore?.hasAmapKey?.()) return false;
+    if (typeof window.TravelMapAmap?.searchNearbyPois !== 'function') return false;
+
+    const q = String(query || '').trim();
+    if (!q) return false;
+    if (NON_MAINLAND_QUERY_RE.test(q)) return false;
+    if (MAINLAND_QUERY_RE.test(q)) return true;
+
+    const trip = app()?.getState?.();
+    if (!trip) return false;
+    const country = String(trip.country || '');
+    const city = String(trip.destinationCity || '');
+    if (NON_MAINLAND_QUERY_RE.test(country) || NON_MAINLAND_QUERY_RE.test(city)) return false;
+
+    const rec = window.TravelMapCore?.detectRecommendedEngine?.(trip);
+    return Boolean(rec?.isMainlandTrip);
+  }
 
   function app() {
     return window.TravelApp;
@@ -438,7 +464,13 @@ out center 45;`;
       return;
     }
 
-    meta.textContent = `🗺️ 「${lastAreaLabel}」周邊 3 公里共找到 ${allRecommendations.length} 個真實地點（附精準經緯度座標）`;
+    const sourceLabel =
+      lastDataSource === 'amap'
+        ? '🧭 高德地圖實時資料'
+        : lastDataSource === 'osm-fallback'
+        ? '🗺️ OSM + Wikipedia 免 Key 資料（高德降級）'
+        : '🗺️ OSM + Wikipedia 免 Key 資料';
+    meta.textContent = `${sourceLabel} · 「${lastAreaLabel}」周邊 3 公里共找到 ${allRecommendations.length} 個真實地點（WGS-84 精準座標）`;
 
     if (visible.length === 0) {
       grid.innerHTML = `
@@ -533,7 +565,30 @@ out center 45;`;
     renderLoadingState(cleaned);
 
     try {
-      const result = await searchNearby3Km(cleaned);
+      let result = null;
+      const preferAmap = shouldUseAmapForSearch(cleaned);
+
+      if (preferAmap) {
+        try {
+          const trip = app()?.getState?.();
+          const amapRes = await window.TravelMapAmap.searchNearbyPois(cleaned, {
+            city: trip?.destinationCity || '',
+            radiusMeters: SEARCH_RADIUS_METERS,
+          });
+          if (amapRes && Array.isArray(amapRes.items) && amapRes.items.length > 0) {
+            result = amapRes;
+            lastDataSource = 'amap';
+          }
+        } catch (amapErr) {
+          console.warn('[Advisor] 高德周邊搜尋失敗，將自動降級至 OSM + Wikipedia：', amapErr);
+        }
+      }
+
+      if (!result) {
+        result = await searchNearby3Km(cleaned);
+        lastDataSource = preferAmap ? 'osm-fallback' : 'osm';
+      }
+
       lastAreaLabel = result.areaLabel || cleaned;
       allRecommendations = result.items || [];
       renderFilteredCards();
