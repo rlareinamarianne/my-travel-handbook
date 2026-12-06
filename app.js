@@ -3460,13 +3460,22 @@
         time,
         name,
         category: validCategories.includes(raw?.category) ? raw.category : '景點',
-        location: String(raw?.location || '').trim(),
+        location: String(raw?.address || raw?.location || '').trim(),
         notes: String(raw?.notes || '').trim(),
       };
 
-      if (typeof raw?.lat === 'number' && Number.isFinite(raw.lat) && typeof raw?.lon === 'number' && Number.isFinite(raw.lon)) {
-        spot.lat = raw.lat;
-        spot.lon = raw.lon;
+      const parsedLat = raw?.lat !== null && raw?.lat !== '' && raw?.lat !== undefined ? Number(raw.lat) : NaN;
+      const rawLonVal = raw?.lon ?? raw?.lng;
+      const parsedLon = rawLonVal !== null && rawLonVal !== '' && rawLonVal !== undefined ? Number(rawLonVal) : NaN;
+      if (
+        Number.isFinite(parsedLat) &&
+        Number.isFinite(parsedLon) &&
+        Math.abs(parsedLat) <= 90 &&
+        Math.abs(parsedLon) <= 180 &&
+        !(parsedLat === 0 && parsedLon === 0)
+      ) {
+        spot.lat = parsedLat;
+        spot.lon = parsedLon;
       }
 
       trip.itinerary.push(spot);
@@ -3611,6 +3620,7 @@
     getLocalUpdatedAt,
     applyCloudStore,
     prefillExpenseForm,
+    renderItinerary,
     getActiveDay: () => uiState.activeDay,
     setActiveDay,
     getSortedDaySpots,

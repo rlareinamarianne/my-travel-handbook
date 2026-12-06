@@ -124,15 +124,25 @@
     const daySpots = app().getSortedDaySpots(activeDay);
     const dayValidCount = daySpots.filter(hasValidWgs84).length;
 
-    // Collapsed lightweight summary (always visible even when map is collapsed)
+    // Collapsed lightweight summary & missing-coord rescue button
     const summaryEl = document.getElementById('map-collapsed-summary');
+    const geocodeBtn = document.getElementById('btn-geocode-missing-spots');
+    const scopeSpots = mapScope === 'all' ? trip.itinerary || [] : daySpots;
+    const scopeValidCount = mapScope === 'all' ? scopeSpots.filter(hasValidWgs84).length : dayValidCount;
+    const missingCount = Math.max(0, scopeSpots.length - scopeValidCount);
+
     if (summaryEl) {
       if (mapScope === 'all') {
-        const totalSpots = (trip.itinerary || []).length;
-        const totalValid = (trip.itinerary || []).filter(hasValidWgs84).length;
-        summaryEl.textContent = `全程共 ${totalSpots} 個景點，其中 ${totalValid} 個有座標`;
+        summaryEl.textContent = `全程共 ${scopeSpots.length} 個景點，其中 ${scopeValidCount} 個有座標`;
       } else {
         summaryEl.textContent = `本日共 ${daySpots.length} 個景點，其中 ${dayValidCount} 個有座標`;
+      }
+    }
+    if (geocodeBtn && !isBatchGeocoding) {
+      geocodeBtn.classList.toggle('hidden', missingCount === 0);
+      geocodeBtn.classList.toggle('inline-flex', missingCount > 0);
+      if (missingCount > 0) {
+        geocodeBtn.textContent = `📍 補齊座標 (${missingCount})`;
       }
     }
 
@@ -414,6 +424,158 @@
     modal.classList.remove('flex');
   }
 
+  let isBatchGeocoding = false;
+
+  function sleepMs(ms) {
+    return new Promise((resolve) => setTimeout(resolve, ms));
+  }
+
+  async function nominatimGeocodeWgs84(query) {
+    const cleaned = String(query || '').trim();
+    if (!cleaned) return null;
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 7000);
+    try {
+      const url = `https://nominatim.openstreetmap.org/search?format=json&limit=1&accept-language=zh-TW,zh,en&q=${encodeURIComponent(cleaned)}`;
+      const res = await fetch(url, { headers: { Accept: 'application/json' }, signal: controller.signal });
+      if (!res.ok) return null;
+      const data = await res.json();
+      if (!Array.isArray(data) || data.length === 0) return null;
+      const lat = Number(data[0].lat);
+      const lon = Number(data[0].lon);
+      if (!Number.isFinite(lat) || !Number.isFinite(lon)) return null;
+      return { lat, lon, source: 'osm' };
+    } catch {
+      return null;
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+
+  function buildSpotGeocodeQueries(spot, tripCity) {
+    const city = String(tripCity || '').trim();
+    const name = String(spot?.name || '').trim();
+    const loc = String(spot?.location || '').trim();
+    const queries = [];
+
+    const fullParts = [];
+    const base = [name, loc].filter(Boolean).join(' ');
+    if (city && base && !base.includes(city)) fullParts.push(city);
+    if (name) fullParts.push(name);
+    if (loc && (!name || !loc.includes(name))) fullParts.push(loc);
+    const qFull = fullParts.join(' ').trim();
+    if (qFull) queries.push(qFull);
+
+    // 若帶門牌地址查無結果，退回「城市＋地標名」再試一次
+    const shortParts = [];
+    if (city && name && !name.includes(city)) shortParts.push(city);
+    if (name) shortParts.push(name);
+    const qShort = shortParts.join(' ').trim();
+    if (qShort && !queries.includes(qShort)) queries.push(qShort);
+
+    return queries;
+  }
+
+  /**
+   * 批次背景地理編碼補齊缺漏座標（AI 匯入後自動執行，或由「📍 補齊座標」手動觸發）
+   * - 中國內地且已設高德 Key：優先高德 PlaceSearch／Geocoder（出口強制轉回 WGS-84）
+   * - 無高德 Key 或境外：降級 OSM Nominatim（遵守約 1 秒禮貌節流間隔）
+   */
+  async function geocodeMissingSpots({ scope = 'all', silentIfNone = false } = {}) {
+    if (!app() || !core()) return 0;
+    if (isBatchGeocoding) {
+      app().showToast('正在背景解析景點座標中，請稍候...', 'info');
+      return 0;
+    }
+    if (!navigator.onLine) {
+      if (!silentIfNone) app().showToast('目前處於離線狀態，恢復連線後即可補齊座標', 'info');
+      return 0;
+    }
+
+    const trip = app().getState();
+    const targetTripId = trip.id;
+    const pool = scope === 'day' ? app().getSortedDaySpots(app().getActiveDay()) : trip.itinerary || [];
+    const missingSpots = pool.filter((s) => !hasValidWgs84(s) && String(s?.name || '').trim());
+
+    if (missingSpots.length === 0) {
+      if (!silentIfNone) app().showToast('目前範圍內所有景點皆已有座標！', 'info');
+      return 0;
+    }
+
+    isBatchGeocoding = true;
+    const geocodeBtn = document.getElementById('btn-geocode-missing-spots');
+    if (geocodeBtn) geocodeBtn.disabled = true;
+
+    const resolvedEngine = core().resolveEffectiveEngine(trip);
+    const canUseAmap =
+      resolvedEngine.isMainlandTrip &&
+      core().hasAmapKey() &&
+      typeof window.TravelMapAmap?.geocodeSpotToWgs84 === 'function';
+
+    let resolvedCount = 0;
+    let usedNominatimBefore = false;
+
+    try {
+      for (let i = 0; i < missingSpots.length; i++) {
+        // 若使用者中途切換旅程，立即中止舊批次
+        if (app().getState()?.id !== targetTripId) break;
+
+        const spot = missingSpots[i];
+        const progressText = `📍 正在自動解析景點座標 ${i + 1} / ${missingSpots.length}：${spot.name}…`;
+        showMapStatusBanner(progressText);
+        if (geocodeBtn) geocodeBtn.textContent = `補齊中 ${i + 1}/${missingSpots.length}…`;
+
+        const queries = buildSpotGeocodeQueries(spot, trip.destinationCity);
+        let hit = null;
+
+        if (canUseAmap) {
+          for (const q of queries) {
+            try {
+              hit = await window.TravelMapAmap.geocodeSpotToWgs84(q, trip.destinationCity || '');
+            } catch {
+              hit = null;
+            }
+            if (hit) break;
+          }
+        }
+
+        // 無高德 Key、境外行程、或高德查無結果時，平滑降級使用免費 OSM Nominatim（1 秒禮貌間隔）
+        if (!hit) {
+          for (const q of queries) {
+            if (usedNominatimBefore) await sleepMs(1050);
+            usedNominatimBefore = true;
+            hit = await nominatimGeocodeWgs84(q);
+            if (hit) break;
+          }
+        }
+
+        if (hit && app().getState()?.id === targetTripId) {
+          spot.lat = hit.lat;
+          spot.lon = hit.lon;
+          resolvedCount++;
+          app().saveState();
+          app().renderItinerary?.();
+          updateHeaderAndSummary();
+          if (isExplorePanelVisible()) {
+            await syncMapView();
+          }
+        }
+      }
+
+      showMapStatusBanner('');
+      if (resolvedCount > 0) {
+        app().showToast(`✓ 已成功補齊 ${resolvedCount} / ${missingSpots.length} 個景點座標`, 'success');
+      } else {
+        app().showToast('未能自動查到缺漏景點座標，建議將景點名稱改為完整正式地標後再試', 'info');
+      }
+      return resolvedCount;
+    } finally {
+      isBatchGeocoding = false;
+      if (geocodeBtn) geocodeBtn.disabled = false;
+      updateHeaderAndSummary();
+    }
+  }
+
   // ==================== PUBLIC REFRESH & LIFECYCLE ====================
   function refresh() {
     if (!app()) return;
@@ -454,6 +616,11 @@
 
   // ==================== EVENT BINDINGS ====================
   function bindEvents() {
+    // One-click Batch Geocode Missing Spots
+    document.getElementById('btn-geocode-missing-spots')?.addEventListener('click', () => {
+      geocodeMissingSpots({ scope: mapScope, silentIfNone: false });
+    });
+
     // Scope Toggle (Day vs All)
     document.getElementById('map-scope-toggle')?.addEventListener('click', (e) => {
       const btn = e.target.closest('[data-map-scope]');
@@ -566,6 +733,7 @@
     onExploreTabShown,
     focusSpotOnMap,
     refreshTimelineLegs,
+    geocodeMissingSpots,
   };
 
   document.addEventListener('DOMContentLoaded', () => {

@@ -620,18 +620,21 @@ out center 45;`;
   {
     "day": 1,
     "time": "09:30",
-    "name": "景點或餐廳名稱",
+    "name": "官方正式完整地標名稱（例如：南京博物院、清水寺）",
     "category": "景點",
-    "location": "詳細區域或地址",
+    "address": "完整城市＋區＋街道門牌地址（例如：南京市玄武區中山東路321號）",
+    "lat": 32.0405,
+    "lng": 118.8249,
     "notes": "建議停留時間、交通方式或必吃美食備註"
   }
 ]
 
 規則提醒：
-1. day 為數字 1 到 ${dCount}。
-2. time 為 24 小時制 HH:MM（例如 09:30、12:30、15:00）。
-3. category 只能是以下之一：景點、美食、體驗、咖啡、交通、住宿、購物。
-4. 每天安排 3 到 5 個順路行程即可。`;
+1. day 為數字 1 到 ${dCount}，time 為 24 小時制 HH:MM（例如 09:30、12:30、15:00）。
+2. name 必須填寫官方正式完整地標或餐廳名稱，避免籠統描述（如「市區逛街」、「附近午餐」），以便地圖精準定位。
+3. address 請盡量提供完整「城市＋行政區＋街道門牌地址」。
+4. lat 與 lng 請填寫標準 WGS-84 經緯度數字（選填；若不確定準確座標請直接省略或填 null，系統會自動查詢補齊）。
+5. category 只能是以下之一：景點、美食、體驗、咖啡、交通、住宿、購物；每天安排 3 到 5 個順路行程即可。`;
   }
 
   function parseExternalAiJson(rawText) {
@@ -831,7 +834,9 @@ out center 45;`;
           throw new Error('JSON 中未找到包含有效 name 的行程項目。');
         }
         closeAiImportModal();
-        app().showToast(`✨ 已成功匯入 ${count} 個行程至多日時間軸！`, 'success');
+        app().showToast(`✨ 已匯入 ${count} 個行程，正在背景自動補齊缺漏座標...`, 'success');
+        // 匯入完成後立即於背景針對缺漏座標的景點進行批次地理編碼（高德優先轉 WGS-84／OSM 禮貌節流降級）
+        window.TravelMapUI?.geocodeMissingSpots?.({ scope: 'all', silentIfNone: true });
       } catch (err) {
         if (errBox) {
           errBox.textContent = err.message || 'JSON 格式解析失敗';

@@ -599,8 +599,59 @@
     };
   }
 
+  /**
+   * 單點 POI／地址高德定位（專供批次補座標使用）：
+   * 先以 AMap.PlaceSearch 精準搜地標，失敗再以 AMap.Geocoder 補位；
+   * 出口強制透過 fromGcjPointToWgs84 轉回 WGS-84，確保與全站座標系完全一致不偏移。
+   */
+  async function geocodeSpotToWgs84(query, cityHint = '') {
+    const cleaned = String(query || '').trim();
+    if (!cleaned) return null;
+
+    const AMap = await ensureAmapSdkLoaded();
+    await ensureAmapPlugins(AMap, ['AMap.PlaceSearch', 'AMap.Geocoder']);
+
+    const pois = await runPlaceSearchQuery(AMap, cleaned, cityHint);
+    if (pois.length > 0 && pois[0].location) {
+      const wgs = fromGcjPointToWgs84(pois[0].location);
+      if (wgs) {
+        window.TravelMapCore.recordAmapUsage('geocode');
+        return { lat: wgs.lat, lon: wgs.lon, source: 'amap' };
+      }
+    }
+
+    if (typeof AMap.Geocoder === 'function') {
+      const wgs = await new Promise((resolve) => {
+        const timer = setTimeout(() => resolve(null), 6500);
+        try {
+          const geocoder = new AMap.Geocoder({ city: cityHint || '全国' });
+          geocoder.getLocation(cleaned, (status, res) => {
+            clearTimeout(timer);
+            const loc = res?.geocodes?.[0]?.location;
+            if (status === 'complete' && loc) {
+              const converted = fromGcjPointToWgs84(loc);
+              if (converted) {
+                window.TravelMapCore.recordAmapUsage('geocode');
+                resolve({ lat: converted.lat, lon: converted.lon, source: 'amap' });
+                return;
+              }
+            }
+            resolve(null);
+          });
+        } catch {
+          clearTimeout(timer);
+          resolve(null);
+        }
+      });
+      if (wgs) return wgs;
+    }
+
+    return null;
+  }
+
   window.TravelMapCore?.registerEngine('amap', createAmapEngine);
   window.TravelMapAmap = {
     searchNearbyPois,
+    geocodeSpotToWgs84,
   };
 })();
