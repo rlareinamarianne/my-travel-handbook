@@ -734,8 +734,10 @@
   function buildHotelCardHtml(v) {
     const nights = calculateNights(v.date, v.endDate);
     const nightsBadge = nights > 0 ? `共 ${nights} 晚` : '住宿確認';
-    const mapQuery = [v.address, v.hotelName].filter(Boolean).join(' ');
-    const dualMapHtml = mapQuery ? app().buildDualMapButtonsHtml(mapQuery) : '';
+    const mapQuery = [v.hotelName, v.address].filter(Boolean).join(' ');
+    const dualMapHtml = mapQuery
+      ? app().buildDualMapButtonsHtml(mapQuery, { name: v.hotelName, location: v.address })
+      : '';
 
     return `
       <article class="bg-cream-50 rounded-3xl border border-cream-300/90 shadow-card overflow-hidden flex flex-col justify-between">
@@ -809,8 +811,10 @@
   }
 
   function buildTicketCardHtml(v) {
-    const mapQuery = [v.venue, v.ticketTitle].filter(Boolean).join(' ');
-    const dualMapHtml = v.venue ? app().buildDualMapButtonsHtml(mapQuery) : '';
+    const mapQuery = [v.ticketTitle, v.venue].filter(Boolean).join(' ');
+    const dualMapHtml = v.venue
+      ? app().buildDualMapButtonsHtml(mapQuery, { name: v.ticketTitle, location: v.venue })
+      : '';
 
     return `
       <article class="bg-cream-50 rounded-3xl border border-cream-300/90 shadow-card overflow-hidden flex flex-col justify-between">

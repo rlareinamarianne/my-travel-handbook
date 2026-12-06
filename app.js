@@ -619,14 +619,52 @@
     return MAINLAND_CHINA_REGEX.test(String(query || ''));
   }
 
-  function buildDualMapButtonsHtml(query) {
-    const cleaned = String(query || '').trim();
-    if (!cleaned) return '';
+  function buildDualMapButtonsHtml(query, options = {}) {
+    const tripCity = String(getActiveTrip()?.destinationCity || '').trim();
+    const rawName = String(options.name || '').trim();
+    const rawLoc = String(options.location || '').trim();
+    const fallbackQuery = String(query || '').trim();
 
-    const encoded = encodeURIComponent(cleaned);
-    const googleUrl = `https://www.google.com/maps/search/?api=1&query=${encoded}`;
-    const amapUrl = `https://uri.amap.com/search?query=${encoded}`;
-    const preferAmap = isMainlandChinaQuery(cleaned);
+    // 組合乾淨的搜尋關鍵字（優先「城市＋景點名稱＋具體地址」，避免重複城市名或只傳籠統省市）
+    const parts = [];
+    const baseText = [rawName, rawLoc].filter(Boolean).join(' ') || fallbackQuery;
+    if (tripCity && baseText && !baseText.includes(tripCity)) {
+      parts.push(tripCity);
+    }
+    if (rawName) parts.push(rawName);
+    if (rawLoc && (!rawName || !rawLoc.includes(rawName))) {
+      parts.push(rawLoc);
+    }
+    const searchKeyword = (parts.length > 0 ? parts.join(' ') : fallbackQuery).trim();
+    if (!searchKeyword) return '';
+
+    const encodedSearch = encodeURIComponent(searchKeyword);
+    const googleUrl = `https://www.google.com/maps/search/?api=1&query=${encodedSearch}`;
+
+    // 高德外部跳轉：有 WGS-84 座標時優先轉為 GCJ-02 並使用 uri.amap.com/marker（經度在前、緯度在後）
+    const rawLat = typeof options.lat === 'number' ? options.lat : NaN;
+    const rawLon =
+      typeof options.lon === 'number'
+        ? options.lon
+        : typeof options.lng === 'number'
+        ? options.lng
+        : NaN;
+    const hasCoord = Number.isFinite(rawLat) && Number.isFinite(rawLon);
+
+    let amapUrl = `https://uri.amap.com/search?keyword=${encodedSearch}&callnative=0`;
+    if (hasCoord) {
+      const gcj = window.TravelGeo?.wgs84ToGcj02
+        ? window.TravelGeo.wgs84ToGcj02(rawLat, rawLon)
+        : { lat: rawLat, lon: rawLon };
+      const gcjLng = Number(gcj.lon).toFixed(6);
+      const gcjLat = Number(gcj.lat).toFixed(6);
+      const markerName = rawName || fallbackQuery || searchKeyword;
+      amapUrl = `https://uri.amap.com/marker?position=${gcjLng},${gcjLat}&name=${encodeURIComponent(markerName)}&src=travel-handbook&callnative=0`;
+    }
+
+    const preferAmap =
+      (hasCoord && window.TravelGeo?.isInChinaMainland?.(rawLat, rawLon)) ||
+      isMainlandChinaQuery(searchKeyword);
 
     const primaryCls =
       'inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-medium bg-forest-sage hover:bg-forest-sage-dark text-white border border-forest-sage transition-colors shrink-0';
@@ -634,7 +672,7 @@
       'inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-medium bg-cream-50 hover:bg-forest-sage-soft text-forest-sage-dark border border-forest-sage/35 transition-colors shrink-0';
 
     const googleBtn = `<a href="${googleUrl}" target="_blank" rel="noopener noreferrer" title="在 Google 地圖開啟導航" class="${preferAmap ? secondaryCls : primaryCls}">🗺️ Google 地圖</a>`;
-    const amapBtn = `<a href="${amapUrl}" target="_blank" rel="noopener noreferrer" title="在高德地圖開啟搜尋與導航" class="${preferAmap ? primaryCls : secondaryCls}">🧭 高德地圖</a>`;
+    const amapBtn = `<a href="${amapUrl}" target="_blank" rel="noopener noreferrer" title="在高德地圖開啟定位與導航" class="${preferAmap ? primaryCls : secondaryCls}">🧭 高德地圖</a>`;
 
     return `<span class="inline-flex flex-wrap items-center gap-1.5">${preferAmap ? `${amapBtn}${googleBtn}` : `${googleBtn}${amapBtn}`}</span>`;
   }
@@ -1513,7 +1551,12 @@
                             : '<span class="text-[10px] px-1.5 py-0.5 rounded-md bg-cream-200 text-ink-light shrink-0" title="此景點無經緯度，已排除於地圖打點與路線計算">無座標</span>'
                         }
                       </div>
-                      ${buildDualMapButtonsHtml(`${spot.name} ${spot.location}`)}
+                      ${buildDualMapButtonsHtml(`${spot.name} ${spot.location}`, {
+                        name: spot.name,
+                        location: spot.location,
+                        lat: spot.lat,
+                        lon: spot.lon,
+                      })}
                     </div>`
                   : `<div class="mt-2.5 flex flex-wrap items-center justify-between gap-2">
                       ${
@@ -1521,7 +1564,12 @@
                           ? `<button type="button" data-focus-map-spot="${spot.id}" class="text-[10px] px-2 py-0.5 rounded-md bg-forest-sage-soft hover:bg-forest-sage text-forest-sage-dark hover:text-white transition-colors">📍 地圖定位</button>`
                           : '<span class="text-[10px] px-2 py-0.5 rounded-md bg-cream-200 text-ink-light" title="此景點無經緯度，已排除於地圖打點與路線計算">無座標</span>'
                       }
-                      ${buildDualMapButtonsHtml(spot.name)}
+                      ${buildDualMapButtonsHtml(spot.name, {
+                        name: spot.name,
+                        location: spot.location,
+                        lat: spot.lat,
+                        lon: spot.lon,
+                      })}
                     </div>`
               }
 
