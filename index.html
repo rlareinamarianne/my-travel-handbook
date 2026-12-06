@@ -344,12 +344,19 @@
         <!-- Rendered dynamically by reminders.js -->
       </div>
 
-      <!-- Sub-section Tabs for 旅行管家 (Single-row aligned on Desktop & iPad, smooth touch-scroll on narrow screens) -->
-      <div class="sub-tabs-rail flex flex-nowrap items-center gap-2 overflow-x-auto pb-1 no-scrollbar touch-pan-x" role="tablist" aria-label="旅行管家子區塊">
+      <!-- Tier 1: Borderless Underline Navigation Tabs for 旅行管家 -->
+      <nav
+        id="manager-sub-tabs"
+        class="sub-tabs-underline flex flex-nowrap items-center gap-1 sm:gap-2 overflow-x-auto no-scrollbar touch-pan-x"
+        role="tablist"
+        aria-label="旅行管家子區塊"
+      >
         <button
           type="button"
+          role="tab"
+          aria-selected="true"
           data-sub-tab="itinerary"
-          class="sub-tab-btn active shrink-0 min-h-[42px] inline-flex items-center gap-2 px-3.5 sm:px-4 py-2 rounded-2xl text-xs sm:text-sm font-medium border transition-all whitespace-nowrap"
+          class="sub-tab-btn active shrink-0 min-h-[44px] inline-flex items-center gap-1.5 px-3 sm:px-4 py-2.5 text-xs sm:text-sm whitespace-nowrap"
         >
           <svg class="w-4 h-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
             <circle cx="12" cy="12" r="10" />
@@ -360,8 +367,10 @@
 
         <button
           type="button"
+          role="tab"
+          aria-selected="false"
           data-sub-tab="packing"
-          class="sub-tab-btn shrink-0 min-h-[42px] inline-flex items-center gap-2 px-3.5 sm:px-4 py-2 rounded-2xl text-xs sm:text-sm font-medium border transition-all whitespace-nowrap"
+          class="sub-tab-btn shrink-0 min-h-[44px] inline-flex items-center gap-1.5 px-3 sm:px-4 py-2.5 text-xs sm:text-sm whitespace-nowrap"
         >
           <svg class="w-4 h-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
             <path d="M9 11l3 3L22 4" />
@@ -372,8 +381,10 @@
 
         <button
           type="button"
+          role="tab"
+          aria-selected="false"
           data-sub-tab="expenses"
-          class="sub-tab-btn shrink-0 min-h-[42px] inline-flex items-center gap-2 px-3.5 sm:px-4 py-2 rounded-2xl text-xs sm:text-sm font-medium border transition-all whitespace-nowrap"
+          class="sub-tab-btn shrink-0 min-h-[44px] inline-flex items-center gap-1.5 px-3 sm:px-4 py-2.5 text-xs sm:text-sm whitespace-nowrap"
         >
           <svg class="w-4 h-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
             <rect x="2" y="5" width="20" height="14" rx="2" />
@@ -384,8 +395,10 @@
 
         <button
           type="button"
+          role="tab"
+          aria-selected="false"
           data-sub-tab="vouchers"
-          class="sub-tab-btn shrink-0 min-h-[42px] inline-flex items-center gap-2 px-3.5 sm:px-4 py-2 rounded-2xl text-xs sm:text-sm font-medium border transition-all whitespace-nowrap"
+          class="sub-tab-btn shrink-0 min-h-[44px] inline-flex items-center gap-1.5 px-3 sm:px-4 py-2.5 text-xs sm:text-sm whitespace-nowrap"
         >
           <svg class="w-4 h-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
             <path d="M2 9a3 3 0 0 1 0 6v2a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-2a3 3 0 0 1 0-6V7a2 2 0 0 0-2-2H4a2 2 0 0 0-2 2Z" />
@@ -395,35 +408,37 @@
           </svg>
           <span>交通與住宿憑證夾</span>
         </button>
-      </div>
+      </nav>
 
       <!-- ==================== SUB-SECTION A: 每日行程時間軸 ==================== -->
       <div id="panel-itinerary" class="sub-panel space-y-4">
-        <!-- Day Selector & Action Toolbar (2 clean rows on Mobile/iPad to prevent orphan Day pills; 1 wide row on Desktop xl+) -->
-        <div class="flex flex-col xl:flex-row xl:items-center justify-between gap-3 min-w-0">
-          <div id="day-tabs-container" class="flex flex-wrap items-center gap-1.5 sm:gap-2 min-w-0 flex-1">
-            <!-- Day pills injected by JS -->
+        <!-- Tier 2: Itinerary Control Bar (Left: Compact Day Filter Tags / Right: Secondary Tools + Primary CTA) -->
+        <div id="itinerary-control-bar" class="itinerary-control-bar">
+          <!-- Left: Compact Day Filter Tags (Day 1 ~ Day N) -->
+          <div id="day-tabs-container" class="day-tabs-bar">
+            <!-- Day filter tags injected by JS -->
           </div>
 
-          <div class="flex flex-wrap items-center justify-start sm:justify-end gap-2 shrink-0">
-            <!-- Smart Schedule Dropdown (Trip-Level Tools) -->
-            <div id="smart-schedule-dropdown" class="relative">
+          <!-- Right: Action Buttons with Clear Primary / Secondary Weight Hierarchy -->
+          <div id="manager-itinerary-actions" class="itinerary-action-group">
+            <!-- Secondary Tool 1: Smart Schedule Dropdown (Hotel Schedule + Calibrate All Days + Auto Optimize Day Route) -->
+            <div id="smart-schedule-dropdown" class="relative shrink-0">
               <button
                 id="btn-smart-schedule-menu"
                 type="button"
                 aria-haspopup="true"
                 aria-expanded="false"
-                title="旅程層級智慧排程工具（酒店排程、校準全旅程時間）"
-                class="min-h-[42px] inline-flex items-center justify-center gap-1 px-3.5 py-2 rounded-2xl text-xs sm:text-sm font-medium bg-cream-50 hover:bg-cream-200 text-ink-muted hover:text-ink border border-cream-300/90 transition-colors shrink-0 whitespace-nowrap"
+                title="智慧排程工具（酒店排程、校準全旅程時間、自動排順路）"
+                class="itinerary-btn-secondary inline-flex items-center justify-center gap-1 px-3 py-1.5 text-xs sm:text-[13px] font-medium transition-colors shrink-0 whitespace-nowrap disabled:opacity-60 disabled:cursor-wait"
               >
                 <span>⚙️ 智慧排程</span>
-                <span class="text-[10px] opacity-75">▾</span>
+                <span class="text-[10px] opacity-70">▾</span>
               </button>
 
               <div
                 id="smart-schedule-menu"
                 role="menu"
-                class="hidden absolute left-0 sm:left-auto sm:right-0 mt-2 w-60 rounded-2xl bg-cream-50 border border-cream-300 shadow-card p-1.5 z-30 space-y-1"
+                class="smart-schedule-menu hidden absolute mt-2 w-64 rounded-2xl bg-cream-50 border border-cream-300 shadow-card p-1.5 z-30 space-y-1"
               >
                 <button
                   id="btn-open-hotel-schedule"
@@ -446,22 +461,35 @@
                   <span class="text-xs font-semibold text-ink">⏱️ 校準全旅程時間</span>
                   <span class="text-[11px] text-ink-muted">依停留時長與車程統一校準各日</span>
                 </button>
+
+                <button
+                  id="btn-optimize-route"
+                  type="button"
+                  role="menuitem"
+                  title="針對當日行程，依真實經緯度距離與時間錨點自動重排最短順路順序並補齊座標"
+                  class="w-full min-h-[44px] text-left px-3 py-2 rounded-xl hover:bg-forest-sage-soft/80 transition-colors flex flex-col justify-center gap-0.5 disabled:opacity-60 disabled:cursor-wait"
+                >
+                  <span class="text-xs font-semibold text-ink">🧭 自動排順路</span>
+                  <span class="text-[11px] text-ink-muted">依經緯度距離與時間錨點重排當日</span>
+                </button>
               </div>
             </div>
 
+            <!-- Secondary Tool 2: Import AI Itinerary -->
             <button
               id="btn-open-ai-import-modal"
               type="button"
               title="貼上 AI 生成的行程快速匯入時間軸"
-              class="min-h-[42px] inline-flex items-center justify-center gap-1 px-3.5 py-2 rounded-2xl text-xs sm:text-sm font-medium bg-cream-50 hover:bg-forest-sage-soft text-ink-muted hover:text-forest-sage-dark border border-cream-300/90 transition-colors shrink-0 whitespace-nowrap"
+              class="itinerary-btn-secondary inline-flex items-center justify-center gap-1 px-3 py-1.5 text-xs sm:text-[13px] font-medium transition-colors shrink-0 whitespace-nowrap"
             >
               <span>✨ 匯入 AI 行程</span>
             </button>
 
+            <!-- Primary CTA: Add Spot (Sole High-Contrast Solid Sage Button) -->
             <button
               id="btn-open-spot-modal"
               type="button"
-              class="min-h-[42px] inline-flex items-center justify-center gap-1.5 px-4 sm:px-5 py-2 rounded-2xl text-xs sm:text-sm font-semibold bg-forest-sage hover:bg-forest-sage-dark text-white shadow-soft transition-all shrink-0 whitespace-nowrap"
+              class="itinerary-btn-primary inline-flex items-center justify-center gap-1.5 px-3.5 sm:px-4 py-1.5 text-xs sm:text-[13px] font-semibold bg-forest-sage hover:bg-forest-sage-dark text-white shadow-soft transition-all shrink-0 whitespace-nowrap"
             >
               <svg class="w-4 h-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
                 <line x1="12" y1="5" x2="12" y2="19" />
@@ -507,14 +535,6 @@
                 class="text-xs px-3 py-1 rounded-full bg-cream-200 hover:bg-forest-sage-soft text-ink-muted hover:text-forest-sage-dark border border-transparent transition-colors font-medium shrink-0 cursor-pointer"
               >
                 0 個行程
-              </button>
-              <button
-                id="btn-optimize-route"
-                type="button"
-                title="僅針對當日行程，依真實經緯度距離與時間錨點自動重排最短順路順序"
-                class="inline-flex items-center justify-center gap-1 px-3 py-1 rounded-full text-xs font-medium bg-cream-100 hover:bg-forest-sage-soft text-ink-muted hover:text-forest-sage-dark border border-cream-300/90 transition-colors shrink-0 whitespace-nowrap disabled:opacity-60 disabled:cursor-wait"
-              >
-                <span>🧭 自動排順路</span>
               </button>
             </div>
           </div>

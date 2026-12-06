@@ -303,9 +303,10 @@
         showToast('目前無法連線取得即時匯率，已保留您現有的匯率設定', 'info');
       }
     } finally {
-      if (btn) {
-        btn.disabled = false;
-        btn.innerHTML = originalHtml;
+      if (btn) btn.disabled = false;
+      if (menuTrigger) {
+        menuTrigger.disabled = false;
+        menuTrigger.innerHTML = originalTriggerHtml;
       }
     }
   }
@@ -1566,6 +1567,7 @@
   async function optimizeActiveDayRoute() {
     const trip = getActiveTrip();
     const btn = document.getElementById('btn-optimize-route');
+    const menuTrigger = document.getElementById('btn-smart-schedule-menu');
 
     // 自動補齊當日航班對應的抵達／出發機場地面節點（含內建機場 WGS-84 座標），確保地面路線完整
     syncAirportGroundNodesForDay(trip, uiState.activeDay);
@@ -1593,10 +1595,11 @@
       return;
     }
 
-    const originalHtml = btn ? btn.innerHTML : '';
-    if (btn) {
-      btn.disabled = true;
-      btn.textContent = '🧭 計算順路中...';
+    const originalTriggerHtml = menuTrigger ? menuTrigger.innerHTML : '';
+    if (btn) btn.disabled = true;
+    if (menuTrigger) {
+      menuTrigger.disabled = true;
+      menuTrigger.innerHTML = '<span>⏳ 計算順路中...</span>';
     }
 
     try {
@@ -1709,9 +1712,10 @@
         showToast(`Day ${uiState.activeDay} 已依時間錨點整理順序並更新建議出發時間`, 'info');
       }
     } finally {
-      if (btn) {
-        btn.disabled = false;
-        btn.innerHTML = originalHtml;
+      if (btn) btn.disabled = false;
+      if (menuTrigger) {
+        menuTrigger.disabled = false;
+        menuTrigger.innerHTML = originalTriggerHtml;
       }
     }
   }
@@ -2323,15 +2327,16 @@
         <button
           type="button"
           data-day-tab="${d}"
-          class="px-3 py-1.5 rounded-2xl text-xs sm:text-sm font-medium border transition-all whitespace-nowrap shrink-0 flex items-center gap-1.5 ${
+          aria-pressed="${isActive ? 'true' : 'false'}"
+          class="px-2.5 py-1 rounded-[10px] text-xs font-medium border transition-all whitespace-nowrap shrink-0 inline-flex items-center gap-1.5 ${
             isActive
-              ? 'bg-forest-sage text-white border-forest-sage shadow-xs'
-              : 'bg-cream-50 text-ink-muted border-cream-300 hover:bg-cream-200 hover:text-ink'
+              ? 'bg-forest-sage-soft text-forest-sage-dark border-forest-sage/55 font-semibold'
+              : 'bg-cream-50/90 text-ink-muted border-cream-300/90 hover:bg-cream-200/70 hover:text-ink'
           }"
         >
           <span>Day ${d}</span>
-          ${dateLabel ? `<span class="text-[11px] ${isActive ? 'text-white/85' : 'text-ink-light'}">${escapeHtml(dateLabel)}</span>` : ''}
-          ${count > 0 ? `<span class="text-[10px] px-1.5 py-0.5 rounded-full ${isActive ? 'bg-white/25 text-white' : 'bg-cream-200 text-ink-muted'}">${count}</span>` : ''}
+          ${dateLabel ? `<span class="text-[11px] ${isActive ? 'text-forest-sage-dark/80' : 'text-ink-light'}">${escapeHtml(dateLabel)}</span>` : ''}
+          ${count > 0 ? `<span class="text-[10px] px-1.5 py-0.5 rounded-md ${isActive ? 'bg-forest-sage/20 text-forest-sage-dark font-semibold' : 'bg-cream-200/90 text-ink-muted'}">${count}</span>` : ''}
         </button>
       `;
     }
@@ -3934,11 +3939,17 @@
     }
     uiState.subTab = subTabName;
     document.querySelectorAll('.sub-tab-btn').forEach((btn) => {
-      btn.classList.toggle('active', btn.dataset.subTab === subTabName);
+      const isActive = btn.dataset.subTab === subTabName;
+      btn.classList.toggle('active', isActive);
+      btn.setAttribute('aria-selected', isActive ? 'true' : 'false');
     });
     document.querySelectorAll('.sub-panel').forEach((panel) => {
       panel.classList.toggle('hidden', panel.id !== `panel-${subTabName}`);
     });
+    const smartMenu = document.getElementById('smart-schedule-menu');
+    const smartTrigger = document.getElementById('btn-smart-schedule-menu');
+    if (smartMenu) smartMenu.classList.add('hidden');
+    if (smartTrigger) smartTrigger.setAttribute('aria-expanded', 'false');
   }
 
   // ==================== EVENT BINDINGS ====================
@@ -4233,6 +4244,10 @@
       if (wrap && !wrap.contains(e.target)) closeSmartScheduleMenu();
     });
 
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape') closeSmartScheduleMenu();
+    });
+
     // Clickable Day Progress Pill: Toggle All / Incomplete Only
     document.getElementById('current-day-count')?.addEventListener('click', () => {
       const trip = getActiveTrip();
@@ -4296,6 +4311,7 @@
     });
 
     document.getElementById('btn-optimize-route')?.addEventListener('click', () => {
+      closeSmartScheduleMenu();
       const trip = getActiveTrip();
       const daySpots = getSortedDaySpots(uiState.activeDay, trip);
       if (daySpots.length >= 2 && isDayManuallyOrdered(trip, uiState.activeDay)) {
