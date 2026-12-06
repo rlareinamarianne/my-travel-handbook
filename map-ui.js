@@ -23,7 +23,8 @@
 
   let mapExpanded = true;
   let mapScope = 'day'; // 'day' | 'all'
-  let travelMode = loadTravelMode(); // 'walking' | 'cycling' | 'driving' | 'transit'
+  let mapWideMode = false;
+  let travelMode = loadTravelMode(); // 'walking' | 'driving' | 'transit'
   let activeSpotId = null;
   let amapGuideDismissed = false;
   let syncToken = 0;
@@ -123,18 +124,21 @@
     const daySpots = app().getSortedDaySpots(activeDay);
     const dayValidCount = daySpots.filter(hasValidWgs84).length;
 
-    // Collapsed lightweight summary & missing-coord rescue button
+    // Collapsed lightweight summary & conditional missing-coord rescue button
     const summaryEl = document.getElementById('map-collapsed-summary');
     const geocodeBtn = document.getElementById('btn-geocode-missing-spots');
     const scopeSpots = mapScope === 'all' ? trip.itinerary || [] : daySpots;
     const scopeValidCount = mapScope === 'all' ? scopeSpots.filter(hasValidWgs84).length : dayValidCount;
-    const missingCount = Math.max(0, scopeSpots.length - scopeValidCount);
+    const isIntercity = (s) => Boolean(app().isFlightOrIntercitySpot?.(s));
+    const missingCount = scopeSpots.filter(
+      (s) => !hasValidWgs84(s) && !isIntercity(s) && String(s?.name || '').trim()
+    ).length;
 
     if (summaryEl) {
       if (mapScope === 'all') {
         summaryEl.textContent = `全程共 ${scopeSpots.length} 個景點，其中 ${scopeValidCount} 個有座標`;
       } else {
-        summaryEl.textContent = `本日共 ${daySpots.length} 個景點，其中 ${dayValidCount} 個有座標`;
+        summaryEl.textContent = `Day ${activeDay} 共 ${daySpots.length} 個景點，其中 ${dayValidCount} 個有座標`;
       }
     }
     if (geocodeBtn && !isBatchGeocoding) {
@@ -144,6 +148,10 @@
         geocodeBtn.textContent = `📍 補齊座標 (${missingCount})`;
       }
     }
+
+    // Quick Day Switcher inside Map (shown in 'day' scope, synced with itinerary activeDay)
+    renderMapDaySwitcher();
+    applyMapWideModeLayout();
 
     // Engine status pill
     const resolved = core().resolveEffectiveEngine(trip);
@@ -190,6 +198,67 @@
         ? 'px-2.5 py-1 rounded-lg font-medium bg-cream-50 text-ink shadow-xs transition-colors'
         : 'px-2.5 py-1 rounded-lg font-medium text-ink-muted hover:text-ink transition-colors';
     });
+  }
+
+  function renderMapDaySwitcher() {
+    const switcher = document.getElementById('map-day-switcher');
+    if (!switcher || !app()) return;
+    if (mapScope !== 'day') {
+      switcher.classList.add('hidden');
+      switcher.innerHTML = '';
+      return;
+    }
+
+    const totalDays = Math.max(1, Number(app().getTripDays?.() || 1));
+    const activeDay = Number(app().getActiveDay?.() || 1);
+    const trip = app().getState();
+    switcher.classList.remove('hidden');
+
+    let html = '<span class="text-[11px] text-ink-light mr-0.5 shrink-0">切換天數：</span>';
+    for (let d = 1; d <= totalDays; d++) {
+      const isAct = d === activeDay;
+      const count = (trip?.itinerary || []).filter((s) => Number(s.day) === d).length;
+      html += `<button type="button" data-map-day="${d}" class="inline-flex items-center gap-1 px-2.5 py-1 rounded-xl text-[11px] font-medium transition-colors ${
+        isAct
+          ? 'bg-forest-sage text-white shadow-xs'
+          : 'bg-cream-100 hover:bg-forest-sage-soft text-ink-muted hover:text-forest-sage-dark border border-cream-300/80'
+      }"><span>Day ${d}</span>${
+        count > 0
+          ? `<span class="text-[10px] px-1 rounded-full ${isAct ? 'bg-white/25 text-white' : 'bg-cream-200 text-ink-muted'}">${count}</span>`
+          : ''
+      }</button>`;
+    }
+    switcher.innerHTML = html;
+  }
+
+  function applyMapWideModeLayout() {
+    const mapCard = document.getElementById('route-map-card');
+    const advisorCard = document.getElementById('advisor-card');
+    const canvas = document.getElementById('route-map-canvas');
+    const wideBtn = document.getElementById('btn-toggle-map-wide');
+
+    if (mapCard) {
+      mapCard.classList.toggle('lg:col-span-12', mapWideMode);
+      mapCard.classList.toggle('lg:order-1', mapWideMode);
+      mapCard.classList.toggle('lg:col-span-7', !mapWideMode);
+      mapCard.classList.toggle('lg:order-2', !mapWideMode);
+      mapCard.classList.toggle('lg:sticky', !mapWideMode);
+      mapCard.classList.toggle('lg:top-24', !mapWideMode);
+    }
+    if (advisorCard) {
+      advisorCard.classList.toggle('lg:col-span-12', mapWideMode);
+      advisorCard.classList.toggle('lg:order-2', mapWideMode);
+      advisorCard.classList.toggle('lg:col-span-5', !mapWideMode);
+      advisorCard.classList.toggle('lg:order-1', !mapWideMode);
+    }
+    if (canvas) {
+      canvas.classList.toggle('lg:h-[600px]', mapWideMode);
+      canvas.classList.toggle('lg:h-[480px]', !mapWideMode);
+    }
+    if (wideBtn) {
+      wideBtn.setAttribute('aria-pressed', mapWideMode ? 'true' : 'false');
+      wideBtn.innerHTML = mapWideMode ? '<span>⤡ 恢復雙欄</span>' : '<span>⤢ 寬幅地圖</span>';
+    }
   }
 
   function showMapStatusBanner(message) {
@@ -507,7 +576,9 @@
     const trip = app().getState();
     const targetTripId = trip.id;
     const pool = scope === 'day' ? app().getSortedDaySpots(app().getActiveDay()) : trip.itinerary || [];
-    const missingSpots = pool.filter((s) => !hasValidWgs84(s) && String(s?.name || '').trim());
+    const missingSpots = pool.filter(
+      (s) => !hasValidWgs84(s) && !app().isFlightOrIntercitySpot?.(s) && String(s?.name || '').trim()
+    );
 
     if (missingSpots.length === 0) {
       if (!silentIfNone) app().showToast('目前範圍內所有景點皆已有座標！', 'info');
@@ -631,6 +702,33 @@
     // One-click Batch Geocode Missing Spots
     document.getElementById('btn-geocode-missing-spots')?.addEventListener('click', () => {
       geocodeMissingSpots({ scope: mapScope, silentIfNone: false });
+    });
+
+    // Desktop Wide Map / Restore Two-Column Toggle
+    document.getElementById('btn-toggle-map-wide')?.addEventListener('click', () => {
+      mapWideMode = !mapWideMode;
+      applyMapWideModeLayout();
+      requestAnimationFrame(() => {
+        requestAnimationFrame(() => {
+          const inst = core()?.getActiveInstance?.();
+          inst?.invalidateSize?.();
+          const validCoords = getSpotsForCurrentScope()
+            .filter(hasValidWgs84)
+            .map((s) => ({ lat: s.lat, lon: s.lon }));
+          if (validCoords.length > 0) inst?.fitBounds?.(validCoords);
+        });
+      });
+    });
+
+    // Quick Day Switcher inside Map (Two-way synced with Itinerary Active Day)
+    document.getElementById('map-day-switcher')?.addEventListener('click', (e) => {
+      const btn = e.target.closest('[data-map-day]');
+      if (!btn) return;
+      const targetDay = Number(btn.dataset.mapDay);
+      if (!Number.isFinite(targetDay) || targetDay < 1) return;
+      if (typeof app()?.setActiveDay === 'function') {
+        app().setActiveDay(targetDay);
+      }
     });
 
     // Scope Toggle (Day vs All)

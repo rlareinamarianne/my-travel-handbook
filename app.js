@@ -324,6 +324,7 @@
     mainTab: 'manager',
     subTab: 'itinerary',
     activeDay: 1,
+    itineraryFilter: 'all', // 'all' | 'incomplete'
     packingFilter: '全部',
     expenseFilter: '全部',
     expenseBreakdownMode: 'local', // 'local' | 'mop'
@@ -755,11 +756,26 @@
     if (!spot) return false;
     // 機場接駁項目（例如「前往南京祿口國際機場T2」）屬於當地交通，不視為跨城航班
     if (isAirportTransferSpot(spot)) return false;
-    const text = `${spot.name || ''} ${spot.location || ''}`;
+    const nameText = String(spot.name || '');
+    const text = `${nameText} ${spot.location || ''}`;
     if (FLIGHT_CODE_RE.test(text) || RAIL_CODE_RE.test(text)) return true;
     if (/(?:→|➔|->|飛往|飞往|飛回|飞回)/.test(text)) return true;
+    // 單純的車站／高鐵站等具體設施（未帶車次或跨城箭頭）視為市內目的地，保留地圖導航
+    if (/(?:高鐵站|高铁站|火車站|火车站)/.test(nameText)) return false;
     if (/(?:航班|起飛|起飞|降落|登機|登机|值機|值机|高鐵|高铁|動車|动车)/.test(text)) return true;
     return false;
+  }
+
+  function isLocationRedundantWithTitle(title, location) {
+    const normalize = (s) =>
+      String(s || '')
+        .replace(/(?:➔|->|－>|—>)/g, '→')
+        .replace(/\s+/g, '')
+        .toLowerCase();
+    const normLoc = normalize(location);
+    if (!normLoc) return true;
+    const normTitle = normalize(title);
+    return normTitle.includes(normLoc) || normLoc === normTitle;
   }
 
   function isFixedTimeAnchor(spot) {
@@ -1762,6 +1778,7 @@
     if (!target) return;
     store.activeTripId = target.id;
     uiState.activeDay = 1;
+    uiState.itineraryFilter = 'all';
     uiState.packingFilter = '全部';
     uiState.expenseFilter = '全部';
     resetExpenseForm();
@@ -2029,8 +2046,30 @@
     const spots = getSortedDaySpots(uiState.activeDay, trip);
 
     const completedCount = spots.filter((s) => Boolean(s.completed)).length;
-    document.getElementById('current-day-count').textContent =
-      spots.length > 0 ? `已完成 ${completedCount} / ${spots.length} 個行程` : '0 個行程';
+    const remainingCount = spots.length - completedCount;
+    const filterActive = uiState.itineraryFilter === 'incomplete';
+    const countBtn = document.getElementById('current-day-count');
+    if (countBtn) {
+      if (spots.length === 0) {
+        countBtn.textContent = '0 個行程';
+        countBtn.setAttribute('aria-pressed', 'false');
+        countBtn.title = '本日尚無行程';
+        countBtn.className =
+          'text-xs px-3 py-1 rounded-full bg-cream-200 text-ink-muted border border-transparent font-medium shrink-0';
+      } else if (filterActive) {
+        countBtn.textContent = `僅看未完成（剩 ${remainingCount} 項）✕`;
+        countBtn.setAttribute('aria-pressed', 'true');
+        countBtn.title = '目前僅顯示未完成行程，點擊恢復顯示全部';
+        countBtn.className =
+          'text-xs px-3 py-1 rounded-full bg-forest-sage-soft text-forest-sage-dark border border-forest-sage/35 hover:bg-forest-sage hover:text-white transition-colors font-medium shrink-0 cursor-pointer';
+      } else {
+        countBtn.textContent = `已完成 ${completedCount} / ${spots.length} 個行程`;
+        countBtn.setAttribute('aria-pressed', 'false');
+        countBtn.title = '點擊切換：僅看未完成行程';
+        countBtn.className =
+          'text-xs px-3 py-1 rounded-full bg-cream-200 hover:bg-forest-sage-soft text-ink-muted hover:text-forest-sage-dark border border-transparent hover:border-forest-sage/25 transition-colors font-medium shrink-0 cursor-pointer';
+      }
+    }
 
     if (spots.length === 0) {
       timelineEl.className = 'relative';
@@ -2051,14 +2090,39 @@
       return;
     }
 
+    const displaySpots = filterActive ? spots.filter((s) => !s.completed) : spots;
+    if (displaySpots.length === 0) {
+      timelineEl.className = 'relative';
+      timelineEl.innerHTML = `
+        <div class="text-center py-10 px-4 rounded-2xl bg-forest-sage-soft/45 border border-dashed border-forest-sage/35 space-y-3">
+          <div class="w-11 h-11 mx-auto rounded-2xl bg-forest-sage-soft flex items-center justify-center text-forest-sage-dark text-lg">✓</div>
+          <div>
+            <p class="font-serif text-base text-ink font-medium">Day ${uiState.activeDay} 的行程已全部完成</p>
+            <p class="text-xs text-ink-muted mt-1">目前為「僅看未完成」檢視，共已完成 ${spots.length} 個行程</p>
+          </div>
+          <button
+            type="button"
+            data-reset-itinerary-filter
+            class="inline-flex items-center gap-1 px-3.5 py-1.5 rounded-xl text-xs font-medium bg-cream-50 hover:bg-forest-sage text-forest-sage-dark hover:text-white border border-forest-sage/30 transition-colors"
+          >
+            顯示全部行程
+          </button>
+        </div>
+      `;
+      return;
+    }
+
     timelineEl.className = 'relative space-y-5 timeline-rail';
-    timelineEl.innerHTML = spots
+    timelineEl.innerHTML = displaySpots
       .map((spot, idx) => {
         const meta = SPOT_CATEGORIES[spot.category] || SPOT_CATEGORIES['景點'];
         const isCompleted = Boolean(spot.completed);
-        const prevSpot = idx > 0 ? spots[idx - 1] : null;
+        const isIntercityCard = isFlightOrIntercitySpot(spot);
+        const showIntercityLocation =
+          isIntercityCard && Boolean(spot.location) && !isLocationRedundantWithTitle(spot.name, spot.location);
+        const prevSpot = idx > 0 ? displaySpots[idx - 1] : null;
         const hasTimeInversion = prevSpot && isTimeEarlier(spot.time, prevSpot.time);
-        const nextSpot = spots[idx + 1];
+        const nextSpot = displaySpots[idx + 1];
         const skipLeg = nextSpot ? shouldSkipIntracityLeg(spot, nextSpot) : true;
         const legBadgeHtml =
           nextSpot && !skipLeg && hasValidCoords(spot) && hasValidCoords(nextSpot)
@@ -2146,7 +2210,7 @@
                     type="button"
                     data-move-spot-down="${spot.id}"
                     title="下移"
-                    ${idx === spots.length - 1 ? 'disabled' : ''}
+                    ${idx === displaySpots.length - 1 ? 'disabled' : ''}
                     class="px-1.5 py-1 rounded-lg text-[11px] text-ink-muted hover:text-forest-sage-dark hover:bg-forest-sage-soft transition-colors disabled:opacity-30 disabled:pointer-events-none"
                   >
                     ▼
@@ -2177,7 +2241,19 @@
               </div>
 
               ${
-                spot.location
+                isIntercityCard
+                  ? showIntercityLocation
+                    ? `<div class="mt-2.5 flex flex-wrap items-center gap-2 text-xs text-ink-muted">
+                        <div class="flex items-center gap-1.5 min-w-0">
+                          <svg class="w-3.5 h-3.5 text-forest-slate-dark shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                            <path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z" />
+                            <circle cx="12" cy="10" r="3" />
+                          </svg>
+                          <span class="truncate">${escapeHtml(spot.location)}</span>
+                        </div>
+                      </div>`
+                    : ''
+                  : spot.location
                   ? `<div class="mt-2.5 flex flex-wrap items-center justify-between gap-2 text-xs text-ink-muted">
                       <div class="flex items-center gap-1.5 min-w-0">
                         <svg class="w-3.5 h-3.5 text-forest-slate-dark shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
@@ -3616,7 +3692,43 @@
       window.TravelMapUI?.refresh?.();
     });
 
-    document.getElementById('btn-open-hotel-schedule')?.addEventListener('click', openHotelScheduleModal);
+    // Smart Schedule Dropdown (Trip-Level Tools: Hotel Schedule + Calibrate All Days)
+    function closeSmartScheduleMenu() {
+      const menu = document.getElementById('smart-schedule-menu');
+      const trigger = document.getElementById('btn-smart-schedule-menu');
+      if (menu) menu.classList.add('hidden');
+      if (trigger) trigger.setAttribute('aria-expanded', 'false');
+    }
+
+    document.getElementById('btn-smart-schedule-menu')?.addEventListener('click', (e) => {
+      e.stopPropagation();
+      const menu = document.getElementById('smart-schedule-menu');
+      const trigger = document.getElementById('btn-smart-schedule-menu');
+      if (!menu) return;
+      const willOpen = menu.classList.contains('hidden');
+      menu.classList.toggle('hidden', !willOpen);
+      if (trigger) trigger.setAttribute('aria-expanded', willOpen ? 'true' : 'false');
+    });
+
+    document.addEventListener('click', (e) => {
+      const wrap = document.getElementById('smart-schedule-dropdown');
+      if (wrap && !wrap.contains(e.target)) closeSmartScheduleMenu();
+    });
+
+    // Clickable Day Progress Pill: Toggle All / Incomplete Only
+    document.getElementById('current-day-count')?.addEventListener('click', () => {
+      const trip = getActiveTrip();
+      const spots = getSortedDaySpots(uiState.activeDay, trip);
+      if (spots.length === 0) return;
+      uiState.itineraryFilter = uiState.itineraryFilter === 'incomplete' ? 'all' : 'incomplete';
+      renderItinerary();
+      window.TravelMapUI?.refreshTimelineLegs?.();
+    });
+
+    document.getElementById('btn-open-hotel-schedule')?.addEventListener('click', () => {
+      closeSmartScheduleMenu();
+      openHotelScheduleModal();
+    });
     document.getElementById('btn-close-hotel-schedule-modal')?.addEventListener('click', closeHotelScheduleModal);
     document.getElementById('btn-cancel-hotel-schedule')?.addEventListener('click', closeHotelScheduleModal);
     document.getElementById('hotel-schedule-modal')?.addEventListener('click', (e) => {
@@ -3660,7 +3772,10 @@
       }
     });
 
-    document.getElementById('btn-calibrate-all-times')?.addEventListener('click', calibrateAllTripDaysTimes);
+    document.getElementById('btn-calibrate-all-times')?.addEventListener('click', () => {
+      closeSmartScheduleMenu();
+      calibrateAllTripDaysTimes();
+    });
 
     document.getElementById('btn-optimize-route')?.addEventListener('click', () => {
       const trip = getActiveTrip();
@@ -3692,6 +3807,7 @@
 
     document.addEventListener('keydown', (e) => {
       if (e.key === 'Escape') {
+        closeSmartScheduleMenu();
         closeSpotModal();
         closeTripModal();
         closeDeleteTripModal();
@@ -3765,6 +3881,14 @@
     });
 
     document.getElementById('itinerary-timeline').addEventListener('click', (e) => {
+      const resetFilterBtn = e.target.closest('[data-reset-itinerary-filter]');
+      if (resetFilterBtn) {
+        uiState.itineraryFilter = 'all';
+        renderItinerary();
+        window.TravelMapUI?.refreshTimelineLegs?.();
+        return;
+      }
+
       const focusMapBtn = e.target.closest('[data-focus-map-spot]');
       if (focusMapBtn) {
         window.TravelMapUI?.focusSpotOnMap?.(focusMapBtn.dataset.focusMapSpot);
@@ -4243,6 +4367,7 @@
     preserveLocalMediaRefs(store, normalized);
     store = normalized;
     uiState.activeDay = 1;
+    uiState.itineraryFilter = 'all';
     uiState.expenseFilter = '全部';
     uiState.packingFilter = '全部';
     saveState({ fromCloud: true, skipTimestamp: true });

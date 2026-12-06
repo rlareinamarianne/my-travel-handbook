@@ -237,32 +237,125 @@
   }
 
   // ==================== AUTO PAGINATION ENGINE ====================
-  function computeSpotVisualWeight(spot) {
-    const notesLen = String(spot?.notes || '').trim().length;
-    if (notesLen > 90) return 1.5;
-    if (notesLen > 30) return 1.25;
-    return 1.0;
+  const JOURNAL_STANDARD_PAGE_HEIGHT_PX = 980;
+
+  function estimateEffectiveCharUnits(str) {
+    let units = 0;
+    for (const ch of String(str || '')) {
+      // CJK / full-width counts as 1 unit; ASCII / digits / spaces count as ~0.55 unit
+      units += ch.charCodeAt(0) > 255 ? 1.0 : 0.55;
+    }
+    return units;
   }
 
-  function splitSpotsIntoPages(spots, hasPhotos) {
+  function estimateWrappedLines(text, unitsPerLine = 26) {
+    const raw = String(text || '').trim();
+    if (!raw) return 0;
+    const paragraphs = raw.split(/\r?\n/);
+    let total = 0;
+    for (const para of paragraphs) {
+      const units = estimateEffectiveCharUnits(para.trim());
+      total += Math.max(1, Math.ceil(units / unitsPerLine));
+    }
+    return total;
+  }
+
+  function estimateSpotCardHeightPx(spot, theme = 'japanese') {
+    // Base card chrome + vertical spacing between cards
+    const baseByTheme = {
+      japanese: 58,
+      vintage: 72,
+      magazine: 64,
+      morandi: 72,
+    };
+    let h = baseByTheme[theme] || 66;
+
+    // Title wrapping (titles longer than ~18 CJK units wrap onto extra lines)
+    const nameLines = Math.max(1, Math.ceil(estimateEffectiveCharUnits(spot?.name || '') / 18));
+    if (nameLines > 1) h += (nameLines - 1) * 24;
+
+    // Location row
+    const loc = String(spot?.location || '').trim();
+    if (loc) {
+      const locLines = Math.max(1, Math.ceil(estimateEffectiveCharUnits(loc) / 32));
+      h += 6 + locLines * 18;
+    }
+
+    // Notes block (explicit line breaks + conservative wrapped line count)
+    const notesLines = estimateWrappedLines(spot?.notes || '', theme === 'magazine' ? 24 : 25);
+    if (notesLines > 0) {
+      h += 28 + notesLines * 23;
+    }
+
+    return h;
+  }
+
+  function estimatePageAvailableBodyHeightPx({
+    theme = 'japanese',
+    isFirstPage = true,
+    photoCount = 0,
+    hasWeatherOrMood = false,
+    summaryText = '',
+  } = {}) {
+    const headerByTheme = {
+      japanese: 96,
+      vintage: 116,
+      magazine: 142,
+      morandi: 116, // includes 6px top palette bar
+    };
+    const paddingVerticalPx = 58; // 32px top + 26px bottom
+    const footerPx = 54; // margin-top + border + padding + text
+    const sectionTitlePx = 38;
+    const safetyBufferPx = 42; // extra breathing room so cards never touch footer
+
+    let usedPx =
+      paddingVerticalPx + (headerByTheme[theme] || 110) + footerPx + sectionTitlePx + safetyBufferPx;
+
+    if (isFirstPage) {
+      if (hasWeatherOrMood || summaryText) {
+        usedPx += hasWeatherOrMood ? 46 : 16;
+        if (summaryText) {
+          const summaryLines = estimateWrappedLines(summaryText, 28);
+          usedPx += 30 + summaryLines * 22;
+        }
+      }
+      if (photoCount > 0) {
+        usedPx += photoCount === 1 ? 255 : photoCount === 2 ? 230 : 210;
+      }
+    }
+
+    return Math.max(220, JOURNAL_STANDARD_PAGE_HEIGHT_PX - usedPx);
+  }
+
+  function splitSpotsIntoPages(spots, options = {}) {
     if (!Array.isArray(spots) || spots.length === 0) return [[]];
+    const theme = options.theme || 'japanese';
+    const photoCount = Number(options.photoCount) || 0;
+    const hasWeatherOrMood = Boolean(options.hasWeatherOrMood);
+    const summaryText = String(options.summaryText || '').trim();
+
     const pages = [];
     let current = [];
-    let currentWeight = 0;
+    let currentHeightPx = 0;
 
     for (const spot of spots) {
       const isFirstPage = pages.length === 0;
-      const maxCount = isFirstPage ? (hasPhotos ? 4 : 5) : 5;
-      const maxWeight = isFirstPage ? (hasPhotos ? 3.9 : 5.0) : 5.6;
-      const w = computeSpotVisualWeight(spot);
+      const availablePx = estimatePageAvailableBodyHeightPx({
+        theme,
+        isFirstPage,
+        photoCount,
+        hasWeatherOrMood,
+        summaryText,
+      });
+      const cardHeightPx = estimateSpotCardHeightPx(spot, theme);
 
-      if (current.length > 0 && (current.length >= maxCount || currentWeight + w > maxWeight)) {
+      if (current.length > 0 && currentHeightPx + cardHeightPx > availablePx) {
         pages.push(current);
         current = [spot];
-        currentWeight = w;
+        currentHeightPx = cardHeightPx;
       } else {
         current.push(spot);
-        currentWeight += w;
+        currentHeightPx += cardHeightPx;
       }
     }
     if (current.length > 0) pages.push(current);
@@ -271,6 +364,7 @@
 
   function buildJournalBookPages() {
     const state = app().getState();
+    const theme = state.journal?.theme || 'japanese';
     const totalDays = app().getTripDays();
     const pages = [];
 
@@ -282,8 +376,16 @@
           : (state.itinerary || [])
               .filter((s) => Number(s.day) === d)
               .sort((a, b) => (a.time || '').localeCompare(b.time || ''));
-      const hasPhotos = Array.isArray(dayData.photos) && dayData.photos.length > 0;
-      const chunks = splitSpotsIntoPages(spots, hasPhotos);
+      const photoCount = Array.isArray(dayData.photos) ? dayData.photos.length : 0;
+      const effectiveWeather = getEffectiveJournalWeather(d, dayData);
+      const hasWeatherOrMood = Boolean(WEATHER_OPTIONS[effectiveWeather] || MOOD_OPTIONS[dayData.mood]);
+      const summaryText = (dayData.summary || '').trim();
+      const chunks = splitSpotsIntoPages(spots, {
+        theme,
+        photoCount,
+        hasWeatherOrMood,
+        summaryText,
+      });
 
       chunks.forEach((chunk, subIdx) => {
         pages.push({
@@ -786,9 +888,9 @@
       <span class="washi-tape washi-tape-sage absolute -top-2 -left-6 w-28 h-6 -rotate-[28deg] pointer-events-none"></span>
       <span class="washi-tape washi-tape-rose absolute -top-2 -right-6 w-28 h-6 rotate-[28deg] pointer-events-none"></span>
 
-      <div class="p-7 sm:p-9 flex flex-col flex-1">
+      <div class="journal-page-inner">
         <!-- Header -->
-        <header class="pb-4 border-b-2 border-dashed border-[#DCE3DE] flex items-end justify-between gap-3">
+        <header class="shrink-0 pb-4 border-b-2 border-dashed border-[#DCE3DE] flex items-end justify-between gap-3">
           <div>
             <div class="inline-flex items-center gap-2">
               <span class="journal-hand-accent text-2xl sm:text-3xl font-semibold text-[#6B8E78]">Day ${dayNumPadded}</span>
@@ -802,24 +904,27 @@
           </div>
         </header>
 
-        <!-- Weather, Mood & Daily Summary -->
-        ${metaBlockHtml}
+        <!-- Body -->
+        <div class="journal-page-body">
+          <!-- Weather, Mood & Daily Summary -->
+          ${metaBlockHtml}
 
-        <!-- Polaroid Photos -->
-        ${polaroidHtml}
+          <!-- Polaroid Photos -->
+          ${polaroidHtml}
 
-        <!-- Itinerary Entries -->
-        <div class="flex-1 mt-2">
-          <div class="inline-flex items-center gap-1.5 mb-3">
-            <span class="washi-tape washi-tape-sage px-3 py-0.5 text-xs font-bold text-[#2C3E35] rounded-xs">✦ 今日森林散步筆記</span>
+          <!-- Itinerary Entries -->
+          <div class="mt-2">
+            <div class="inline-flex items-center gap-1.5 mb-3">
+              <span class="washi-tape washi-tape-sage px-3 py-0.5 text-xs font-bold text-[#2C3E35] rounded-xs">✦ 今日森林散步筆記</span>
+            </div>
+            ${spotsHtml}
           </div>
-          ${spotsHtml}
         </div>
 
         <!-- Footer -->
-        <footer class="mt-8 pt-3 border-t border-dashed border-[#DCE3DE] flex items-center justify-between text-[11px] text-[#64756C]">
+        <footer class="journal-page-footer border-t border-dashed border-[#DCE3DE] flex items-center justify-between text-[11px] text-[#64756C]">
           <span class="journal-hand-accent text-sm text-[#6B8E78]">Keep collecting quiet forest moments ✿</span>
-          <span>旅途拾光手帳</span>
+          <span>PAGE ${payload.pageNumPadded} / ${payload.totalPagesPadded}</span>
         </footer>
       </div>
     `;
@@ -870,9 +975,9 @@
         ${getVintagePostmarkSvg(dateLabel || `DAY ${dayNumPadded}`)}
       </div>
 
-      <div class="p-7 sm:p-9 flex flex-col flex-1 relative">
+      <div class="journal-page-inner relative">
         <!-- Header Scrap Card -->
-        <header class="vintage-scrap-card p-4 sm:p-5 rounded-xs max-w-[78%] relative -rotate-[0.6deg] mb-4">
+        <header class="shrink-0 vintage-scrap-card p-4 sm:p-5 rounded-xs max-w-[78%] relative -rotate-[0.6deg] mb-4">
           <span class="washi-tape washi-tape-ochre absolute -top-2.5 left-6 w-16 h-4 rotate-2"></span>
           <div class="text-[10px] font-mono tracking-[0.22em] uppercase text-[#8A6949]">
             TRAVEL LOGBOOK · DAY ${dayNumPadded} ${dateLabel ? `// ${app().escapeHtml(dateLabel)}` : ''}
@@ -882,24 +987,27 @@
           </h3>
         </header>
 
-        <!-- Weather, Mood & Daily Summary -->
-        ${metaBlockHtml}
+        <!-- Body -->
+        <div class="journal-page-body">
+          <!-- Weather, Mood & Daily Summary -->
+          ${metaBlockHtml}
 
-        <!-- Polaroid Photos -->
-        ${polaroidHtml}
+          <!-- Polaroid Photos -->
+          ${polaroidHtml}
 
-        <!-- Scrapbook Itinerary Notes -->
-        <div class="flex-1 mt-2">
-          <div class="flex items-center gap-2 mb-3">
-            <span class="text-[11px] font-mono tracking-[0.2em] uppercase text-[#6D5137] font-semibold">FIELD NOTES</span>
-            <span class="flex-1 h-[1px] bg-[#B89B75]"></span>
+          <!-- Scrapbook Itinerary Notes -->
+          <div class="mt-2">
+            <div class="flex items-center gap-2 mb-3">
+              <span class="text-[11px] font-mono tracking-[0.2em] uppercase text-[#6D5137] font-semibold">FIELD NOTES</span>
+              <span class="flex-1 h-[1px] bg-[#B89B75]"></span>
+            </div>
+            ${spotsHtml}
           </div>
-          ${spotsHtml}
         </div>
 
         <!-- Footer -->
-        <footer class="mt-8 pt-3 border-t border-[#BEA27D] flex items-center justify-between text-[11px] font-mono text-[#6F553C]">
-          <span>ARCHIVE NO. ${payload.pageNumPadded}-${payload.totalPagesPadded}</span>
+        <footer class="journal-page-footer border-t border-[#BEA27D] flex items-center justify-between text-[11px] font-mono text-[#6F553C]">
+          <span>ARCHIVE NO. ${payload.pageNumPadded} / ${payload.totalPagesPadded}</span>
           <span>POSTCARD MEMORIES</span>
         </footer>
       </div>
@@ -944,9 +1052,9 @@
           </div>`;
 
     return `
-      <div class="p-8 sm:p-10 flex flex-col flex-1">
+      <div class="journal-page-inner">
         <!-- Editorial Masthead -->
-        <header class="space-y-4 pb-6 border-b border-[#2C3E35]">
+        <header class="shrink-0 space-y-4 pb-5 border-b border-[#2C3E35]">
           <div class="flex items-center justify-between text-[10px] tracking-[0.25em] uppercase text-[#64756C]">
             <span>VOYAGE EDITORIAL</span>
             <span>ISSUE ${payload.pageNumPadded} / ${payload.totalPagesPadded}</span>
@@ -972,24 +1080,27 @@
           </div>
         </header>
 
-        <!-- Weather, Mood & Daily Summary -->
-        ${metaBlockHtml}
+        <!-- Body -->
+        <div class="journal-page-body">
+          <!-- Weather, Mood & Daily Summary -->
+          ${metaBlockHtml}
 
-        <!-- Polaroid Showcase -->
-        ${polaroidHtml}
+          <!-- Polaroid Showcase -->
+          ${polaroidHtml}
 
-        <!-- Minimalist Editorial Itinerary -->
-        <div class="flex-1 mt-3">
-          <div class="text-[10px] tracking-[0.24em] uppercase text-[#64756C] mb-2.5">
-            ITINERARY &amp; REFLECTIONS
+          <!-- Minimalist Editorial Itinerary -->
+          <div class="mt-3">
+            <div class="text-[10px] tracking-[0.24em] uppercase text-[#64756C] mb-2.5">
+              ITINERARY &amp; REFLECTIONS
+            </div>
+            ${spotsHtml}
           </div>
-          ${spotsHtml}
         </div>
 
         <!-- Editorial Footer -->
-        <footer class="mt-8 pt-3 border-t border-[#DCE3DE] flex items-center justify-between text-[10px] tracking-[0.2em] uppercase text-[#64756C]">
+        <footer class="journal-page-footer border-t border-[#DCE3DE] flex items-center justify-between text-[10px] tracking-[0.2em] uppercase text-[#64756C]">
           <span>CURATED JOURNEY</span>
-          <span>PAGE ${dayNumPadded}</span>
+          <span>PAGE ${payload.pageNumPadded} / ${payload.totalPagesPadded}</span>
         </footer>
       </div>
     `;
@@ -1063,9 +1174,9 @@
         <span style="background-color: #BFAEA0;"></span>
       </div>
 
-      <div class="p-7 sm:p-9 flex flex-col flex-1">
+      <div class="journal-page-inner">
         <!-- Morandi Art Header -->
-        <header class="pb-5 border-b border-[#D8D2C8] flex items-end justify-between gap-4">
+        <header class="shrink-0 pb-5 border-b border-[#D8D2C8] flex items-end justify-between gap-4">
           <div class="space-y-1.5">
             <div class="inline-flex items-center gap-2 text-[10px] tracking-[0.26em] uppercase text-[#8A8279]">
               <span>MORANDI ATELIER</span>
@@ -1091,30 +1202,33 @@
           </div>
         </header>
 
-        <!-- Weather, Mood & Daily Summary -->
-        ${metaBlockHtml}
+        <!-- Body -->
+        <div class="journal-page-body">
+          <!-- Weather, Mood & Daily Summary -->
+          ${metaBlockHtml}
 
-        <!-- Polaroid Showcase -->
-        ${polaroidHtml}
+          <!-- Polaroid Showcase -->
+          ${polaroidHtml}
 
-        <!-- Morandi Palette Itinerary Cards -->
-        <div class="flex-1 mt-2">
-          <div class="flex items-center gap-2.5 mb-3">
-            <span class="inline-flex items-center gap-1">
-              <span class="w-2 h-2 rounded-full bg-[#9EA99F]"></span>
-              <span class="w-2 h-2 rounded-full bg-[#95A3B0]"></span>
-              <span class="w-2 h-2 rounded-full bg-[#C9A9A6]"></span>
-            </span>
-            <span class="text-[11px] tracking-[0.18em] uppercase text-[#7D766F] font-medium">
-              QUIET MOMENTS &amp; NOTES
-            </span>
-            <span class="flex-1 h-[1px] bg-[#DDD7CE]"></span>
+          <!-- Morandi Palette Itinerary Cards -->
+          <div class="mt-2">
+            <div class="flex items-center gap-2.5 mb-3">
+              <span class="inline-flex items-center gap-1">
+                <span class="w-2 h-2 rounded-full bg-[#9EA99F]"></span>
+                <span class="w-2 h-2 rounded-full bg-[#95A3B0]"></span>
+                <span class="w-2 h-2 rounded-full bg-[#C9A9A6]"></span>
+              </span>
+              <span class="text-[11px] tracking-[0.18em] uppercase text-[#7D766F] font-medium">
+                QUIET MOMENTS &amp; NOTES
+              </span>
+              <span class="flex-1 h-[1px] bg-[#DDD7CE]"></span>
+            </div>
+            ${spotsHtml}
           </div>
-          ${spotsHtml}
         </div>
 
         <!-- Calm Art-Book Footer -->
-        <footer class="mt-8 pt-3 border-t border-[#D8D2C8] flex items-center justify-between text-[10px] tracking-[0.2em] uppercase text-[#8A8279]">
+        <footer class="journal-page-footer border-t border-[#D8D2C8] flex items-center justify-between text-[10px] tracking-[0.2em] uppercase text-[#8A8279]">
           <span>STILLNESS &amp; LIGHT</span>
           <span>PAGE ${payload.pageNumPadded} / ${payload.totalPagesPadded}</span>
         </footer>
