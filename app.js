@@ -741,8 +741,20 @@
     /\b(?:CX|NX|BR|CI|JX|JL|NH|SQ|KE|OZ|UO|HX|MU|CA|CZ|HU|FM|TR|MM|GK|IT|AK|FD|TG|VN|MH|PR|QF|UA|AA|DL|BA|LH|AF|KL|EK|QR|3U|ZH|MF|9C|HO|HB|TW|LJ|ZE|7C)\s?\d{2,4}\b/i;
   const RAIL_CODE_RE = /\b[GDCZTK]\d{1,4}\b/i;
 
+  function isAirportTransferSpot(spot) {
+    if (!spot) return false;
+    const text = `${spot.name || ''} ${spot.location || ''}`;
+    // 若標題本身已包含航班號（如 NX127）或跨城箭頭，則屬於航班本身而非接駁項目
+    if (FLIGHT_CODE_RE.test(spot.name || '') || /(?:→|➔|->)/.test(spot.name || '')) return false;
+    return /(?:前往.*(?:機場|机场)|接機|接机|送機|送机|去機場|去机场|機場大巴|机场大巴|機場快線|机场快线|(?:國際機場|国际机场|機場|机场)\s*T[123])/i.test(
+      text
+    );
+  }
+
   function isFlightOrIntercitySpot(spot) {
     if (!spot) return false;
+    // 機場接駁項目（例如「前往南京祿口國際機場T2」）屬於當地交通，不視為跨城航班
+    if (isAirportTransferSpot(spot)) return false;
     const text = `${spot.name || ''} ${spot.location || ''}`;
     if (FLIGHT_CODE_RE.test(text) || RAIL_CODE_RE.test(text)) return true;
     if (/(?:→|➔|->|飛往|飞往|飛回|飞回)/.test(text)) return true;
@@ -750,16 +762,10 @@
     return false;
   }
 
-  function isAirportTransferSpot(spot) {
-    if (!spot) return false;
-    const text = `${spot.name || ''} ${spot.location || ''}`;
-    return /(?:前往.*(?:機場|机场)|接機|接机|送機|送机|去機場|去机场|機場大巴|机场大巴|機場快線|机场快线|(?:國際機場|国际机场|機場|机场)\s*T[123])/i.test(
-      text
-    );
-  }
-
   function isFixedTimeAnchor(spot) {
     if (!spot) return false;
+    // 「前往機場／送機」需依航班起飛時間自動回推，不得被備註中的「起飛／登機」字眼鎖死
+    if (isAirportTransferSpot(spot)) return false;
     const hasExplicitTime = parseTimeToMinutes(spot.time) !== null;
     if (spot.voucherId && hasExplicitTime) return true;
     if (isFlightOrIntercitySpot(spot) && hasExplicitTime) return true;
@@ -799,6 +805,15 @@
   }
 
   function estimateIntracityTravelMinutes(fromSpot, toSpot) {
+    if (isAirportTransferSpot(toSpot)) {
+      if (hasValidCoords(fromSpot) && hasValidCoords(toSpot)) {
+        const km = haversineKm(fromSpot.lat, fromSpot.lon, toSpot.lat, toSpot.lon);
+        if (km <= 120) {
+          return Math.max(45, Math.min(75, Math.round((km / 40) * 60) + 10));
+        }
+      }
+      return 60; // 市區前往機場預設車程 60 分鐘
+    }
     if (hasValidCoords(fromSpot) && hasValidCoords(toSpot) && !shouldSkipIntracityLeg(fromSpot, toSpot)) {
       const km = haversineKm(fromSpot.lat, fromSpot.lon, toSpot.lat, toSpot.lon);
       if (km <= 1.2) {
@@ -806,7 +821,7 @@
       }
       return Math.max(15, Math.min(90, Math.round((km / 20) * 60) + 10));
     }
-    return isAirportTransferSpot(toSpot) ? 45 : 20;
+    return 20;
   }
 
   function extractAirportBufferMinutes(spot) {
@@ -856,7 +871,7 @@
         const flightMins = parseTimeToMinutes(orderedSpots[flightIdx].time);
         const bufferMins = extractAirportBufferMinutes(s);
         const prevSpot = i > 0 ? orderedSpots[i - 1] : null;
-        const travelMins = prevSpot ? estimateIntracityTravelMinutes(prevSpot, s) : 45;
+        const travelMins = prevSpot ? estimateIntracityTravelMinutes(prevSpot, s) : 60;
         const suggestedLeave = roundToNearest5(Math.max(30, flightMins - bufferMins - travelMins));
         // 確保嚴格早於航班起飛時間（至少提前 30 分鐘）
         plannedMins[i] = Math.min(suggestedLeave, roundToNearest5(Math.max(0, flightMins - 30)));
@@ -908,13 +923,30 @@
     }
   }
 
+  /**
+   * 精準區分「跨城飛行／登機」與「當地機場往返市區交通」：
+   * - 機場接駁（市區 ⇄ 機場）屬於當地交通，正常估算市內大眾運輸／車程，不跳過。
+   * - 抵達機場後往市區（若座標皆在同城 120 km 內）亦屬當地交通，正常估算。
+   * - 僅在「前往機場 → 登機起飛」、「兩段跨城航班相接」或「兩點實距 > 120 km」時才跳過市內路線估算。
+   */
   function shouldSkipIntracityLeg(fromSpot, toSpot) {
     if (!fromSpot || !toSpot) return true;
-    if (isFlightOrIntercitySpot(fromSpot) || isFlightOrIntercitySpot(toSpot)) return true;
+    const fromIsFlight = isFlightOrIntercitySpot(fromSpot);
+    const toIsFlight = isFlightOrIntercitySpot(toSpot);
+
+    // 前往機場後緊接登機航班，或兩段皆為航班 → 不算市內公交
+    if (isAirportTransferSpot(fromSpot) && toIsFlight) return true;
+    if (fromIsFlight && toIsFlight) return true;
+
     if (hasValidCoords(fromSpot) && hasValidCoords(toSpot)) {
+      // 只要兩點距離超過 120 km（實質跨城），即跳過市內路線
       if (haversineKm(fromSpot.lat, fromSpot.lon, toSpot.lat, toSpot.lon) > 120) return true;
+      // 兩點皆在 120 km 同城範圍內（例如已抵達南京祿口機場 → 老門東，或市區 → 祿口機場T2）→ 正常算當地交通
+      return false;
     }
-    return false;
+
+    // 若無座標且其中一端是跨城航班，無法估算市內距離則跳過
+    return fromIsFlight || toIsFlight;
   }
 
   async function optimizeActiveDayRoute() {
@@ -1718,7 +1750,7 @@
                   <span data-leg-text>${escapeHtml(formatLegDistanceText(haversineKm(spot.lat, spot.lon, nextSpot.lat, nextSpot.lon)))}</span>
                 </div>
               </div>`
-            : nextSpot && (isFlightOrIntercitySpot(spot) || isFlightOrIntercitySpot(nextSpot))
+            : nextSpot && skipLeg && (isFlightOrIntercitySpot(spot) || isFlightOrIntercitySpot(nextSpot))
             ? `<div class="relative pl-12 pt-3">
                 <div class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-cream-200/80 border border-cream-300 text-[11px] font-medium text-ink-muted">
                   <span>✈️ 跨城／航班銜接（不計算市內交通）</span>
