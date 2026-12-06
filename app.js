@@ -4429,6 +4429,84 @@
     });
   }
 
+  // ==================== CUSTOM JOURNAL FONT SELECTOR (ON-DEMAND + PERSISTENCE) ====================
+  const JOURNAL_FONT_STORAGE_KEY = 'handbook_selected_font';
+  const DEFAULT_JOURNAL_FONT = "'Noto Sans TC', sans-serif";
+
+  function extractPrimaryFontName(fontStack) {
+    const first = String(fontStack || '').split(',')[0] || '';
+    return first.trim().replace(/^['"]|['"]$/g, '');
+  }
+
+  async function ensureActiveJournalFontReady() {
+    if (!document.fonts) return;
+    try {
+      const currentVar =
+        document.documentElement.style.getPropertyValue('--journal-font').trim() ||
+        getComputedStyle(document.documentElement).getPropertyValue('--journal-font').trim();
+      const primaryName = extractPrimaryFontName(currentVar);
+      if (primaryName && primaryName !== 'Noto Sans TC' && primaryName !== 'sans-serif') {
+        await document.fonts.load(`16px "${primaryName}"`);
+      }
+      await document.fonts.ready;
+    } catch {
+      // Ignore font load errors and fall back safely
+    }
+  }
+
+  function applySelectedJournalFont(fontValue, { persist = true, rerender = false } = {}) {
+    const selectEl = document.getElementById('journalFontSelect');
+    const hintEl = document.getElementById('journal-font-loading-hint');
+    const validOptions = selectEl ? Array.from(selectEl.options).map((o) => o.value) : [];
+    const resolvedFont =
+      fontValue && (validOptions.length === 0 || validOptions.includes(fontValue))
+        ? fontValue
+        : DEFAULT_JOURNAL_FONT;
+
+    document.documentElement.style.setProperty('--journal-font', resolvedFont);
+    if (selectEl && selectEl.value !== resolvedFont) {
+      selectEl.value = resolvedFont;
+    }
+    if (persist) {
+      try {
+        localStorage.setItem(JOURNAL_FONT_STORAGE_KEY, resolvedFont);
+      } catch {}
+    }
+
+    const primaryName = extractPrimaryFontName(resolvedFont);
+    if (primaryName && primaryName !== 'Noto Sans TC' && document.fonts) {
+      if (hintEl) hintEl.textContent = '載入自訂字體中，完成後將自動套用...';
+      document.fonts
+        .load(`16px "${primaryName}"`)
+        .then(() => document.fonts.ready)
+        .then(() => {
+          if (hintEl) hintEl.textContent = '已套用自訂手寫字體（支援 PNG / PDF 匯出）';
+          if (rerender) window.TravelJournal?.render?.();
+        })
+        .catch(() => {
+          if (hintEl) hintEl.textContent = '字體載入逾時，已暫時使用預設字體顯示';
+        });
+    } else {
+      if (hintEl) hintEl.textContent = '切換後自動按需載入，不拖慢初始開啟速度';
+      if (rerender) window.TravelJournal?.render?.();
+    }
+  }
+
+  function initJournalFontSelector() {
+    const selectEl = document.getElementById('journalFontSelect');
+    let savedFont = DEFAULT_JOURNAL_FONT;
+    try {
+      const stored = localStorage.getItem(JOURNAL_FONT_STORAGE_KEY);
+      if (stored) savedFont = stored;
+    } catch {}
+
+    applySelectedJournalFont(savedFont, { persist: false, rerender: false });
+
+    selectEl?.addEventListener('change', (e) => {
+      applySelectedJournalFont(e.target.value, { persist: true, rerender: true });
+    });
+  }
+
   // Expose shared bridge for journal.js, advisor.js, vouchers.js, reminders.js, map-ui.js & cloud-sync.js
   window.TravelApp = {
     getState: () => getActiveTrip(),
@@ -4436,6 +4514,7 @@
     getLocalUpdatedAt,
     applyCloudStore,
     prefillExpenseForm,
+    ensureActiveJournalFontReady,
     renderItinerary,
     isFlightOrIntercitySpot,
     shouldSkipIntracityLeg,
@@ -4460,6 +4539,7 @@
   async function init() {
     const trip = getActiveTrip();
     document.getElementById('expense-date').value = trip.startDate || formatDateInput(new Date());
+    initJournalFontSelector();
     bindEvents();
     renderAll();
 

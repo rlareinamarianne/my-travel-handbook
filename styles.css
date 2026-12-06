@@ -1,3 +1,72 @@
+/* ==================== CUSTOM LOCAL JOURNAL FONTS (ON-DEMAND VIA @font-face) ==================== */
+@font-face {
+  font-family: 'HanyiSentyDiary';
+  src: url('./fonts/HanyiSentyDiary.ttf') format('truetype');
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'HYManBuTiF';
+  src: url('./fonts/HYManBuTiF.ttf') format('truetype');
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'JasonHandwriting4';
+  src: url('./fonts/JasonHandwriting4.ttf') format('truetype');
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'NaikaiFont';
+  src: url('./fonts/NaikaiFont-Regular-Lite.ttf') format('truetype');
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'SentyCaramel';
+  src: url('./fonts/SentyCaramel.ttf') format('truetype');
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'SentyCreamPuff';
+  src: url('./fonts/SentyCreamPuff.ttf') format('truetype');
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'SentyMARUKO';
+  src: url('./fonts/SentyMARUKO.ttf') format('truetype');
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'HYYongZiYeZiShu';
+  src: url('./fonts/汉仪永字椰子树繁体.ttf') format('truetype');
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}
+
+:root {
+  --journal-font: 'Noto Sans TC', sans-serif;
+}
+
 /* Subtle oat-milk paper grain texture (#F7F8F5 base) */
 body {
   background-color: #F7F8F5;
@@ -555,38 +624,25 @@ body.is-spot-dragging {
     drop-shadow(0 2px 6px rgba(14, 12, 18, 0.5));
 }
 
-/* ==================== HANDWRITTEN TYPOGRAPHY STACKS (CJK + LATIN + NUMERALS) ==================== */
-.journal-font-pen {
-  --j-font: 'Patrick Hand', 'Klee One', cursive, sans-serif;
-}
-
-.journal-font-wenkai {
-  --j-font: 'Caveat', 'LXGW WenKai TC', cursive, sans-serif;
-}
-
-.journal-font-cute {
-  --j-font: 'Mali', 'Zen Maru Gothic', cursive, sans-serif;
-}
-
-.journal-font-ink {
-  --j-font: 'Shadows Into Light', 'Yuji Syuku', cursive, serif;
-}
-
-.journal-font-sketch {
-  --j-font: 'Architects Daughter', 'Hachi Maru Pop', 'Klee One', cursive, sans-serif;
-}
-
-.journal-page[class*="journal-font-"]:not(.journal-font-default),
-.journal-page[class*="journal-font-"]:not(.journal-font-default) .font-mono,
-.journal-page[class*="journal-font-"]:not(.journal-font-default) .font-serif,
-.journal-page[class*="journal-font-"]:not(.journal-font-default) .font-sans,
-.journal-page[class*="journal-font-"]:not(.journal-font-default) .journal-hand-accent,
-.journal-print-sheet[class*="journal-font-"]:not(.journal-font-default),
-.journal-print-sheet[class*="journal-font-"]:not(.journal-font-default) .font-mono,
-.journal-print-sheet[class*="journal-font-"]:not(.journal-font-default) .font-serif,
-.journal-print-sheet[class*="journal-font-"]:not(.journal-font-default) .font-sans,
-.journal-print-sheet[class*="journal-font-"]:not(.journal-font-default) .journal-hand-accent {
-  font-family: var(--j-font) !important;
+/* ==================== CUSTOM JOURNAL FONT VARIABLE APPLICATION ==================== */
+/* Applies --journal-font across journal canvas, preview cards, headings, body, editable summary & print sheets */
+.journal-page,
+.journal-page .journal-page-inner,
+.journal-page .font-serif,
+.journal-page .font-sans,
+.journal-page .font-mono,
+.journal-page .font-display,
+.journal-page .journal-hand-accent,
+.journal-print-sheet,
+.journal-print-sheet .journal-page-inner,
+.journal-print-sheet .font-serif,
+.journal-print-sheet .font-sans,
+.journal-print-sheet .font-mono,
+.journal-print-sheet .font-display,
+.journal-print-sheet .journal-hand-accent,
+#journal-day-summary-input {
+  font-family: var(--journal-font) !important;
+  font-variant-numeric: tabular-nums;
 }
 
 /* Active pill states for Palette Swatches & Font Switcher */

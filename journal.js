@@ -1227,7 +1227,7 @@
         <button
           type="button"
           data-journal-day="${d}"
-          class="px-3.5 py-2 rounded-2xl text-xs sm:text-sm font-medium border transition-all whitespace-nowrap flex items-center gap-2 ${
+          class="px-2.5 sm:px-3 py-1.5 rounded-xl text-xs font-medium border transition-all whitespace-nowrap flex items-center gap-1.5 ${
             isActive
               ? 'bg-forest-sage text-white border-forest-sage shadow-sm'
               : 'bg-cream-100 text-ink-muted border-cream-300 hover:bg-cream-200 hover:text-ink'
@@ -2434,6 +2434,9 @@
     printContainer.innerHTML = pagesHtml;
     await hydrateImagesInContainer(printContainer);
     await waitForImagesLoaded(printContainer);
+    if (typeof app()?.ensureActiveJournalFontReady === 'function') {
+      await app().ensureActiveJournalFontReady();
+    }
     if (document.fonts && document.fonts.ready) {
       await document.fonts.ready;
     }
@@ -2468,6 +2471,9 @@
     try {
       await hydrateImagesInContainer(canvasEl);
       await waitForImagesLoaded(canvasEl);
+      if (typeof app()?.ensureActiveJournalFontReady === 'function') {
+        await app().ensureActiveJournalFontReady();
+      }
       if (document.fonts && document.fonts.ready) {
         await document.fonts.ready;
       }
@@ -2717,21 +2723,6 @@
       state.journal.customColor = hex;
       app().saveState();
       render();
-    });
-
-    // Handwritten Font Switcher (Default + 5 CJK/Latin/Numeric Handwritten Stacks)
-    document.getElementById('journal-font-switcher')?.addEventListener('click', (e) => {
-      const btn = e.target.closest('[data-journal-font]');
-      if (!btn) return;
-      const font = VALID_FONTS.includes(btn.dataset.journalFont) ? btn.dataset.journalFont : 'default';
-      const state = app().getState();
-      if (!state.journal) state.journal = { theme: 'japanese', palette: 'sage', customColor: '#6B8E78', font, days: {} };
-      state.journal.font = font;
-      app().saveState();
-      render();
-      if (document.fonts && document.fonts.ready) {
-        document.fonts.ready.then(() => render());
-      }
     });
 
     // Sticker Category Filter Tabs (manual override / mix-and-match)

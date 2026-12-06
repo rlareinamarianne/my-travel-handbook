@@ -5,11 +5,11 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>旅途拾光｜旅行管家與手帳生成器</title>
 
-  <!-- Google Fonts: Core Serif/Sans + 5 Handwritten CJK & Latin/Numeric Font Pairs -->
+  <!-- Google Fonts: Core Serif/Sans + 5 Full-TC Harmonious Handwritten Font Stacks -->
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link
-    href="https://fonts.googleapis.com/css2?family=Architects+Daughter&family=Caveat:wght@500;600;700&family=Cormorant+Garamond:ital,wght@0,500;0,600;0,700;1,500&family=Hachi+Maru+Pop&family=Klee+One:wght@400;600&family=LXGW+WenKai+TC:wght@400;700&family=Mali:wght@400;600&family=Noto+Sans+TC:wght@300;400;500;600&family=Noto+Serif+TC:wght@500;600;700&family=Patrick+Hand&family=Shadows+Into+Light&family=Yuji+Syuku&family=Zen+Maru+Gothic:wght@400;500;700&display=swap"
+    href="https://fonts.googleapis.com/css2?family=Cactus+Classical+Serif&family=Caveat:wght@500;600&family=Cormorant+Garamond:ital,wght@0,500;0,600;0,700;1,500&family=Klee+One:wght@400;600&family=LXGW+WenKai+Mono+TC:wght@400;700&family=LXGW+WenKai+TC:wght@400;700&family=Noto+Sans+TC:wght@300;400;500;600&family=Noto+Serif+TC:wght@500;600;700&family=Zen+Maru+Gothic:wght@400;500;700&display=swap"
     rel="stylesheet"
   />
 
@@ -1328,68 +1328,38 @@
             </div>
           </div>
 
-          <!-- Handwritten Typography Selector (Default + 5 CJK/Latin/Numeric Handwritten Font Pairs) -->
-          <div class="space-y-1.5">
-            <div class="text-[11px] font-medium text-ink-muted">手寫字體（繁中・英數同步）</div>
-            <div id="journal-font-switcher" class="flex flex-wrap items-center gap-1.5">
-              <button
-                type="button"
-                data-journal-font="default"
-                class="journal-font-btn px-3 py-1.5 rounded-xl border border-cream-300 bg-cream-50 hover:border-forest-sage text-xs text-ink transition-all"
-                style="font-family: 'Noto Serif TC', 'Noto Sans TC', serif;"
-              >
-                清秀標準體 <span class="opacity-65 text-[11px]">09:30</span>
-              </button>
-              <button
-                type="button"
-                data-journal-font="pen"
-                class="journal-font-btn px-3 py-1.5 rounded-xl border border-cream-300 bg-cream-50 hover:border-forest-sage text-xs text-ink transition-all"
-                style="font-family: 'Patrick Hand', 'Klee One', cursive, sans-serif;"
-              >
-                硬筆鋼筆體 <span class="opacity-75 text-[11px]">09:30</span>
-              </button>
-              <button
-                type="button"
-                data-journal-font="wenkai"
-                class="journal-font-btn px-3 py-1.5 rounded-xl border border-cream-300 bg-cream-50 hover:border-forest-sage text-xs text-ink transition-all"
-                style="font-family: 'Caveat', 'LXGW WenKai TC', cursive, sans-serif;"
-              >
-                文楷隨筆體 <span class="opacity-75 text-[12px]">09:30</span>
-              </button>
-              <button
-                type="button"
-                data-journal-font="cute"
-                class="journal-font-btn px-3 py-1.5 rounded-xl border border-cream-300 bg-cream-50 hover:border-forest-sage text-xs text-ink transition-all"
-                style="font-family: 'Mali', 'Zen Maru Gothic', cursive, sans-serif;"
-              >
-                圓潤可愛體 <span class="opacity-75 text-[11px]">09:30</span>
-              </button>
-              <button
-                type="button"
-                data-journal-font="ink"
-                class="journal-font-btn px-3 py-1.5 rounded-xl border border-cream-300 bg-cream-50 hover:border-forest-sage text-xs text-ink transition-all"
-                style="font-family: 'Shadows Into Light', 'Yuji Syuku', cursive, serif;"
-              >
-                復古墨水體 <span class="opacity-75 text-[11px]">09:30</span>
-              </button>
-              <button
-                type="button"
-                data-journal-font="sketch"
-                class="journal-font-btn px-3 py-1.5 rounded-xl border border-cream-300 bg-cream-50 hover:border-forest-sage text-xs text-ink transition-all"
-                style="font-family: 'Architects Daughter', 'Hachi Maru Pop', 'Klee One', cursive, sans-serif;"
-              >
-                旅行速寫體 <span class="opacity-75 text-[11px]">09:30</span>
-              </button>
-            </div>
+          <!-- Custom Local Journal Font Selector (On-Demand Loading via <select>, No Preload Overhead) -->
+          <div class="flex flex-wrap items-center gap-2.5 pt-0.5">
+            <label for="journalFontSelect" class="text-[11px] font-medium text-ink-muted shrink-0">
+              手帳字體
+            </label>
+            <select
+              id="journalFontSelect"
+              aria-label="選擇手帳字體"
+              class="px-3 py-1.5 rounded-xl border border-cream-300 bg-cream-50 hover:border-forest-sage focus:outline-none focus:border-forest-sage text-xs sm:text-sm text-ink transition-colors min-w-[200px] cursor-pointer"
+            >
+              <option value="'Noto Sans TC', sans-serif">預設黑體（Noto Sans TC）</option>
+              <option value="'JasonHandwriting4', 'Noto Sans TC', sans-serif">清松手寫體 4（清秀自然）</option>
+              <option value="'NaikaiFont', 'Noto Sans TC', sans-serif">內海字體（溫潤手寫楷書）</option>
+              <option value="'HanyiSentyDiary', 'Noto Sans TC', sans-serif">新蒂日記體（日系手寫筆記）</option>
+              <option value="'HYManBuTiF', 'Noto Sans TC', sans-serif">漢儀漫步體（輕鬆圓潤手寫）</option>
+              <option value="'SentyCreamPuff', 'Noto Sans TC', sans-serif">新蒂泡芙體（澎軟可愛圓體）</option>
+              <option value="'SentyMARUKO', 'Noto Sans TC', sans-serif">新蒂小丸子體（活潑童趣）</option>
+              <option value="'HYYongZiYeZiShu', 'Noto Sans TC', sans-serif">椰子樹繁體（俏皮度假手寫）</option>
+              <option value="'SentyCaramel', 'Noto Sans TC', sans-serif">新蒂焦糖體（溫柔甜美手寫）</option>
+            </select>
+            <span id="journal-font-loading-hint" class="text-[11px] text-ink-light">
+              切換後自動按需載入，不拖慢初始開啟速度
+            </span>
           </div>
         </div>
 
-        <!-- Day Selector for Journal -->
+        <!-- Day Selector for Journal (Wraps cleanly so Day 1 ~ Day 7+ never clip) -->
         <div class="flex flex-wrap items-center justify-between gap-2 pt-0.5">
-          <div id="journal-day-tabs" class="flex items-center gap-2 overflow-x-auto pb-1 no-scrollbar">
+          <div id="journal-day-tabs" class="flex flex-wrap items-center gap-1.5 min-w-0 flex-1">
             <!-- Rendered by journal.js -->
           </div>
-          <span id="journal-sync-hint" class="text-[11px] text-ink-light">
+          <span id="journal-sync-hint" class="text-[11px] text-ink-light shrink-0">
             已自動同步旅行管家資料
           </span>
         </div>
