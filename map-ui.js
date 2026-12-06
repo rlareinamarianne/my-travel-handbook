@@ -91,7 +91,11 @@
     } catch {}
   }
 
-  // ==================== SPOTS COLLECTION (WGS-84 ONLY) ====================
+  // ==================== SPOTS COLLECTION (WGS-84 ONLY; FLIGHTS EXCLUDED FROM GROUND NUMBERING) ====================
+  function isFlightSpot(spot) {
+    return Boolean(app()?.isFlightOrIntercitySpot?.(spot));
+  }
+
   function getSpotsForCurrentScope() {
     const trip = app().getState();
     if (!trip) return [];
@@ -101,17 +105,22 @@
       const all = [];
       for (let d = 1; d <= totalDays; d++) {
         const daySpots = app().getSortedDaySpots(d);
-        daySpots.forEach((s, idx) => {
-          all.push({ ...s, _mapBadge: `D${d}` });
+        daySpots.forEach((s) => {
+          all.push({ ...s, _mapBadge: isFlightSpot(s) ? '✈️' : `D${d}` });
         });
       }
       return all;
     }
 
     const activeDay = app().getActiveDay();
+    let groundIdx = 0;
     return app()
       .getSortedDaySpots(activeDay)
-      .map((s, idx) => ({ ...s, _mapBadge: String(idx + 1) }));
+      .map((s) => {
+        if (isFlightSpot(s)) return { ...s, _mapBadge: '✈️' };
+        groundIdx++;
+        return { ...s, _mapBadge: String(groundIdx) };
+      });
   }
 
   // ==================== SUMMARY, BADGES & CONTROLS UI ====================
@@ -120,23 +129,24 @@
     const trip = app().getState();
     const activeDay = app().getActiveDay();
     const daySpots = app().getSortedDaySpots(activeDay);
-    const dayValidCount = daySpots.filter(hasValidWgs84).length;
+    const dayGroundSpots = daySpots.filter((s) => !isFlightSpot(s));
+    const dayValidCount = dayGroundSpots.filter(hasValidWgs84).length;
 
-    // Collapsed lightweight summary & conditional missing-coord rescue button
+    // Collapsed lightweight summary & conditional missing-coord rescue button (flights completely excluded)
     const summaryEl = document.getElementById('map-collapsed-summary');
     const geocodeBtn = document.getElementById('btn-geocode-missing-spots');
     const scopeSpots = mapScope === 'all' ? trip.itinerary || [] : daySpots;
-    const scopeValidCount = mapScope === 'all' ? scopeSpots.filter(hasValidWgs84).length : dayValidCount;
-    const isIntercity = (s) => Boolean(app().isFlightOrIntercitySpot?.(s));
-    const missingCount = scopeSpots.filter(
-      (s) => !hasValidWgs84(s) && !isIntercity(s) && String(s?.name || '').trim()
+    const scopeGroundSpots = scopeSpots.filter((s) => !isFlightSpot(s));
+    const scopeValidCount = scopeGroundSpots.filter(hasValidWgs84).length;
+    const missingCount = scopeGroundSpots.filter(
+      (s) => !hasValidWgs84(s) && String(s?.name || '').trim()
     ).length;
 
     if (summaryEl) {
       if (mapScope === 'all') {
-        summaryEl.textContent = `全程共 ${scopeSpots.length} 個景點，其中 ${scopeValidCount} 個有座標`;
+        summaryEl.textContent = `全程共 ${scopeGroundSpots.length} 個地面站點，其中 ${scopeValidCount} 個有座標`;
       } else {
-        summaryEl.textContent = `Day ${activeDay} 共 ${daySpots.length} 個景點，其中 ${dayValidCount} 個有座標`;
+        summaryEl.textContent = `Day ${activeDay} 共 ${dayGroundSpots.length} 個地面站點，其中 ${dayValidCount} 個有座標`;
       }
     }
     if (geocodeBtn && !isBatchGeocoding) {
@@ -242,12 +252,21 @@
 
     listEl.innerHTML = spots
       .map((s) => {
-        const hasCoord = hasValidWgs84(s);
-        const isIntercity = Boolean(app().isFlightOrIntercitySpot?.(s));
+        const isFlight = isFlightSpot(s);
+        const hasCoord = !isFlight && hasValidWgs84(s);
         const badge = s._mapBadge || '•';
         const isAct = s.id === activeSpotId;
         const safeName = app().escapeHtml(s.name || '未命名景點');
         const safeTime = app().escapeHtml(s.time || '--:--');
+        if (isFlight) {
+          return `
+            <div class="w-full px-2 py-1.5 rounded-xl bg-cream-200/65 border border-cream-300/60 text-[11px] text-ink-muted flex items-center gap-1.5">
+              <span class="w-5 h-5 rounded-full text-[10px] inline-flex items-center justify-center shrink-0 bg-cream-50">✈️</span>
+              <span class="min-w-0 flex-1 truncate">${safeName}</span>
+              <span class="text-[10px] text-ink-light shrink-0">空中航段</span>
+            </div>
+          `;
+        }
         return `
           <button
             type="button"
@@ -264,9 +283,7 @@
               hasCoord ? 'bg-forest-sage text-white' : 'bg-cream-200 text-ink-muted'
             }">${app().escapeHtml(badge)}</span>
             <span class="min-w-0 flex-1 truncate">${safeName}</span>
-            <span class="font-mono text-[10px] text-ink-muted shrink-0">${
-              hasCoord ? safeTime : isIntercity ? '✈️' : '無座標'
-            }</span>
+            <span class="font-mono text-[10px] text-ink-muted shrink-0">${hasCoord ? safeTime : '無座標'}</span>
           </button>
         `;
       })
@@ -392,7 +409,8 @@
     const myToken = ++syncToken;
     const trip = app().getState();
     const allScopeSpots = getSpotsForCurrentScope();
-    const validSpots = allScopeSpots.filter(hasValidWgs84);
+    // 空中航班絕不作為地面地圖標記或 Polyline 節點（地面路線從「抵達機場」開始、至「出發機場」結束）
+    const validSpots = allScopeSpots.filter((s) => !isFlightSpot(s) && hasValidWgs84(s));
 
     if (validSpots.length === 0) {
       core().destroyActiveMap();

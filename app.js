@@ -792,33 +792,252 @@
     }
   }
 
-  // ==================== INTERCITY / FLIGHT ANCHOR DETECTION ====================
+  // ==================== INTERCITY / FLIGHT & AIRPORT GROUND NODE DETECTION ====================
   const FLIGHT_CODE_RE =
     /\b(?:CX|NX|BR|CI|JX|JL|NH|SQ|KE|OZ|UO|HX|MU|CA|CZ|HU|FM|TR|MM|GK|IT|AK|FD|TG|VN|MH|PR|QF|UA|AA|DL|BA|LH|AF|KL|EK|QR|3U|ZH|MF|9C|HO|HB|TW|LJ|ZE|7C)\s?\d{2,4}\b/i;
   const RAIL_CODE_RE = /\b[GDCZTK]\d{1,4}\b/i;
 
+  // Built-in WGS-84 airport directory (offline-ready, zero API latency for major hubs)
+  const KNOWN_AIRPORTS_WGS84 = [
+    { name: '南京祿口國際機場', aliases: ['南京祿口', '南京禄口', '祿口', '禄口', '南京', 'NKG'], lat: 31.742, lon: 118.862 },
+    { name: '澳門國際機場', aliases: ['澳門國際機場', '澳门国际机场', '澳門機場', '澳门机场', '澳門', '澳门', 'MFM'], lat: 22.1496, lon: 113.5915 },
+    { name: '香港國際機場', aliases: ['香港國際機場', '香港国际机场', '香港機場', '赤鱲角', '香港', 'HKG'], lat: 22.308, lon: 113.9185 },
+    { name: '桃園國際機場', aliases: ['桃園國際機場', '桃园国际机场', '桃園機場', '桃園', '台北桃園', 'TPE'], lat: 25.0797, lon: 121.2342 },
+    { name: '台北松山機場', aliases: ['松山機場', '松山机场', '台北松山', 'TSA'], lat: 25.0694, lon: 121.5525 },
+    { name: '高雄國際機場', aliases: ['小港機場', '高雄機場', '高雄', 'KHH'], lat: 22.5771, lon: 120.35 },
+    { name: '東京成田國際機場', aliases: ['成田國際機場', '成田機場', '成田', 'NRT'], lat: 35.772, lon: 140.3929 },
+    { name: '東京羽田國際機場', aliases: ['羽田國際機場', '羽田機場', '羽田', '東京', 'HND'], lat: 35.5494, lon: 139.7798 },
+    { name: '大阪關西國際機場', aliases: ['關西國際機場', '关西国际机场', '關西機場', '關西', '大阪', 'KIX'], lat: 34.4347, lon: 135.2441 },
+    { name: '首爾仁川國際機場', aliases: ['仁川國際機場', '仁川機場', '仁川', '首爾', '首尔', 'ICN'], lat: 37.4602, lon: 126.4407 },
+    { name: '首爾金浦國際機場', aliases: ['金浦國際機場', '金浦機場', '金浦', 'GMP'], lat: 37.5583, lon: 126.7906 },
+    { name: '上海浦東國際機場', aliases: ['浦東國際機場', '浦东国际机场', '浦東機場', '浦東', '浦东', '上海', 'PVG'], lat: 31.1443, lon: 121.8083 },
+    { name: '上海虹橋國際機場', aliases: ['虹橋國際機場', '虹桥国际机场', '虹橋機場', '虹橋', '虹桥', 'SHA'], lat: 31.1979, lon: 121.3363 },
+    { name: '北京首都國際機場', aliases: ['首都國際機場', '首都機場', '北京首都', '北京', 'PEK'], lat: 40.0799, lon: 116.6031 },
+    { name: '北京大興國際機場', aliases: ['大興國際機場', '大兴国际机场', '大興機場', '大興', '大兴', 'PKX'], lat: 39.5098, lon: 116.4105 },
+    { name: '廣州白雲國際機場', aliases: ['白雲國際機場', '白云国际机场', '白雲機場', '廣州', '广州', 'CAN'], lat: 23.3924, lon: 113.2988 },
+    { name: '深圳寶安國際機場', aliases: ['寶安國際機場', '宝安国际机场', '寶安機場', '深圳', 'SZX'], lat: 22.6393, lon: 113.8107 },
+    { name: '成都天府國際機場', aliases: ['天府國際機場', '天府機場', '成都天府', '成都', 'TFU'], lat: 30.3125, lon: 104.4413 },
+    { name: '成都雙流國際機場', aliases: ['雙流國際機場', '双流国际机场', '雙流機場', 'CTU'], lat: 30.5785, lon: 103.9471 },
+    { name: '杭州蕭山國際機場', aliases: ['蕭山國際機場', '萧山国际机场', '蕭山機場', '杭州', 'HGH'], lat: 30.2295, lon: 120.4344 },
+    { name: '廈門高崎國際機場', aliases: ['高崎國際機場', '高崎機場', '廈門', '厦门', 'XMN'], lat: 24.544, lon: 118.1277 },
+    { name: '新加坡樟宜機場', aliases: ['樟宜機場', '樟宜', '新加坡', 'SIN'], lat: 1.3644, lon: 103.9915 },
+    { name: '曼谷素萬那普機場', aliases: ['素萬那普', '曼谷', 'BKK'], lat: 13.69, lon: 100.7501 },
+    { name: '福岡機場', aliases: ['福岡機場', '福冈机场', '福岡', '福冈', 'FUK'], lat: 33.5859, lon: 130.4511 },
+    { name: '札幌新千歲機場', aliases: ['新千歲機場', '新千岁机场', '新千歲', '札幌', 'CTS'], lat: 42.7752, lon: 141.6923 },
+    { name: '沖繩那霸機場', aliases: ['那霸機場', '那霸', '沖繩', '冲绳', 'OKA'], lat: 26.1958, lon: 127.6459 },
+  ];
+
+  function lookupKnownAirport(queryText) {
+    const raw = String(queryText || '').trim();
+    if (!raw) return null;
+    const upper = raw.toUpperCase();
+    for (const ap of KNOWN_AIRPORTS_WGS84) {
+      for (const alias of ap.aliases) {
+        if (raw.includes(alias) || upper.includes(alias.toUpperCase())) {
+          return ap;
+        }
+      }
+    }
+    return null;
+  }
+
+  function parseFlightEndpoints(spot) {
+    const raw = `${spot?.name || ''} ${spot?.location || ''}`
+      .replace(/[✈️✈🛫🛬]/g, ' ')
+      .replace(FLIGHT_CODE_RE, ' ')
+      .trim();
+    const m = raw.match(/([^\s→➔\-<>()（）]{2,16})\s*(?:→|➔|->|飛往|飞往|飛回|飞回)\s*([^\s→➔\-<>()（）]{2,16})/);
+    if (!m) return { origin: '', destination: '' };
+    return { origin: m[1].trim(), destination: m[2].trim() };
+  }
+
+  function isArrivalAirportSpot(spot) {
+    if (!spot) return false;
+    if (spot.airportRole === 'arrival') return true;
+    const name = String(spot.name || '');
+    if (FLIGHT_CODE_RE.test(name) || /(?:→|➔|->)/.test(name)) return false;
+    return /(?:🛬|抵達.*(?:機場|机场)|抵达.*(?:機場|机场)|落地.*(?:機場|机场))/.test(name);
+  }
+
+  function isDepartureAirportSpot(spot) {
+    if (!spot) return false;
+    if (spot.airportRole === 'departure') return true;
+    const name = String(spot.name || '');
+    if (FLIGHT_CODE_RE.test(name) || /(?:→|➔|->)/.test(name)) return false;
+    return /(?:🛫|前往.*(?:機場|机场)|去機場|去机场|送機|送机)/.test(name);
+  }
+
   function isAirportTransferSpot(spot) {
     if (!spot) return false;
-    const text = `${spot.name || ''} ${spot.location || ''}`;
+    if (spot.airportRole === 'arrival' || spot.airportRole === 'departure') return true;
+    const name = String(spot.name || '');
+    const text = `${name} ${spot.location || ''}`;
     // 若標題本身已包含航班號（如 NX127）或跨城箭頭，則屬於航班本身而非接駁項目
-    if (FLIGHT_CODE_RE.test(spot.name || '') || /(?:→|➔|->)/.test(spot.name || '')) return false;
-    return /(?:前往.*(?:機場|机场)|接機|接机|送機|送机|去機場|去机场|機場大巴|机场大巴|機場快線|机场快线|(?:國際機場|国际机场|機場|机场)\s*T[123])/i.test(
+    if (FLIGHT_CODE_RE.test(name) || /(?:→|➔|->)/.test(name)) return false;
+    return /(?:🛬|🛫|前往.*(?:機場|机场)|抵達.*(?:機場|机场)|抵达.*(?:機場|机场)|接機|接机|送機|送机|去機場|去机场|機場大巴|机场大巴|機場快線|机场快线|(?:國際機場|国际机场|機場|机场)\s*T[123])/i.test(
       text
     );
   }
 
   function isFlightOrIntercitySpot(spot) {
     if (!spot) return false;
-    // 機場接駁項目（例如「前往南京祿口國際機場T2」）屬於當地交通，不視為跨城航班
+    // 機場接駁地面節點（如「🛬 抵達：南京祿口國際機場」、「🛫 前往：澳門國際機場」）屬於當地地面交通，不視為空中航班
     if (isAirportTransferSpot(spot)) return false;
     const nameText = String(spot.name || '');
     const text = `${nameText} ${spot.location || ''}`;
+    if (/[✈️✈]/.test(nameText)) return true;
     if (FLIGHT_CODE_RE.test(text) || RAIL_CODE_RE.test(text)) return true;
     if (/(?:→|➔|->|飛往|飞往|飛回|飞回)/.test(text)) return true;
     // 單純的車站／高鐵站等具體設施（未帶車次或跨城箭頭）視為市內目的地，保留地圖導航
     if (/(?:高鐵站|高铁站|火車站|火车站)/.test(nameText)) return false;
     if (/(?:航班|起飛|起飞|降落|登機|登机|值機|值机|高鐵|高铁|動車|动车)/.test(text)) return true;
     return false;
+  }
+
+  /**
+   * 同步單日航班對應的「抵達機場」與「出發機場」地面接駁節點（冪等、不重複建立）：
+   * - 去程抵達航班後方若無抵達機場節點 → 自動補上「🛬 抵達：<機場名>」並填入 WGS-84 機場座標
+   * - 回程離境航班（或家出發→機場情境）前方若無出發機場節點 → 自動補上「🛫 前往：<機場名>」並填入 WGS-84 機場座標
+   * - 既有缺座標的機場地面節點 → 自動以內建機場座標表補齊 WGS-84
+   */
+  function syncAirportGroundNodesForDay(trip, dayNum) {
+    if (!trip || !Array.isArray(trip.itinerary)) return { added: 0, geocoded: 0 };
+    const daySpots = getSortedDaySpots(dayNum, trip);
+    if (daySpots.length === 0) return { added: 0, geocoded: 0 };
+
+    let added = 0;
+    let geocoded = 0;
+
+    // 1. 先補齊既有地面機場節點的 WGS-84 座標
+    for (const s of daySpots) {
+      if (isAirportTransferSpot(s) && !hasValidCoords(s)) {
+        const ap = lookupKnownAirport(`${s.name || ''} ${s.location || ''}`);
+        if (ap) {
+          s.lat = ap.lat;
+          s.lon = ap.lon;
+          if (!s.location) s.location = ap.name;
+          geocoded++;
+        }
+      }
+    }
+
+    const destCity = String(trip.destinationCity || '').trim();
+    const totalDays = getTripDays();
+    const newSpots = [];
+
+    for (let i = 0; i < daySpots.length; i++) {
+      const s = daySpots[i];
+      if (!isFlightOrIntercitySpot(s)) continue;
+      const { origin, destination } = parseFlightEndpoints(s);
+      if (!origin && !destination) continue;
+
+      const destMatchesTrip = Boolean(destCity && destination && (destination.includes(destCity) || destCity.includes(destination)));
+      const originMatchesTrip = Boolean(destCity && origin && (origin.includes(destCity) || destCity.includes(origin)));
+      const isArrivingHere = destMatchesTrip || (!originMatchesTrip && dayNum === 1);
+      const isDepartingHere = originMatchesTrip || (!destMatchesTrip && dayNum === totalDays && totalDays > 1);
+      const hasPrecedingSpots = i > 0;
+
+      // 情境 A：去程抵達目的地航班 → 確保後方有「🛬 抵達：<機場>」作為市區路線第 1 站
+      if (isArrivingHere && destination) {
+        const alreadyHasArrival = daySpots.some(
+          (other, j) => j > i && (isArrivalAirportSpot(other) || (isAirportTransferSpot(other) && !isDepartureAirportSpot(other)))
+        );
+        if (!alreadyHasArrival) {
+          const ap = lookupKnownAirport(destination);
+          const airportName = ap ? ap.name : destination.includes('機場') || destination.includes('机场') ? destination : `${destination}國際機場`;
+          const arrMins = extractFlightArrivalMinutes(s);
+          const depMins = parseTimeToMinutes(s.time);
+          const nodeMins = arrMins !== null ? arrMins : depMins !== null ? roundToNearest5(depMins + 120) : 14 * 60;
+          const arrSpot = {
+            id: uid('spot'),
+            day: dayNum,
+            time: formatMinutesToTime(nodeMins),
+            name: `🛬 抵達：${airportName}`,
+            category: '交通',
+            location: airportName,
+            notes: '抵達機場並辦理入境／領取行李，由此開始市區地面路線（建議預留 30 分鐘）',
+            airportRole: 'arrival',
+            order: (Number(s.order) || i) + 0.25,
+          };
+          if (ap) {
+            arrSpot.lat = ap.lat;
+            arrSpot.lon = ap.lon;
+          }
+          newSpots.push(arrSpot);
+          added++;
+        }
+
+        // 若起飛前已有「從家出發／市區」項目，也補上「🛫 前往：<出發機場>」讓家→機場路線完整
+        if (hasPrecedingSpots && origin) {
+          const alreadyHasDep = daySpots.some((other, j) => j < i && isAirportTransferSpot(other));
+          if (!alreadyHasDep) {
+            const apOrigin = lookupKnownAirport(origin);
+            const originAirportName = apOrigin
+              ? apOrigin.name
+              : origin.includes('機場') || origin.includes('机场')
+              ? origin
+              : `${origin}國際機場`;
+            const depMins = parseTimeToMinutes(s.time);
+            const leaveMins = depMins !== null ? roundToNearest5(Math.max(30, depMins - 150)) : 8 * 60;
+            const depSpot = {
+              id: uid('spot'),
+              day: dayNum,
+              time: formatMinutesToTime(leaveMins),
+              name: `🛫 前往：${originAirportName}`,
+              category: '交通',
+              location: originAirportName,
+              notes: '出發前往機場辦理值機與安檢（建議起飛前 120 分鐘抵達）',
+              airportRole: 'departure',
+              order: Math.max(0, (Number(s.order) || i) - 0.25),
+            };
+            if (apOrigin) {
+              depSpot.lat = apOrigin.lat;
+              depSpot.lon = apOrigin.lon;
+            }
+            newSpots.push(depSpot);
+            added++;
+          }
+        }
+      }
+
+      // 情境 B：回程／離境航班 → 確保前方有「🛫 前往：<出發機場>」作為市區地面路線終點
+      if (isDepartingHere && origin) {
+        const alreadyHasDeparture = daySpots.some((other, j) => j < i && isAirportTransferSpot(other));
+        if (!alreadyHasDeparture) {
+          const ap = lookupKnownAirport(origin);
+          const airportName = ap ? ap.name : origin.includes('機場') || origin.includes('机场') ? origin : `${origin}國際機場`;
+          const depMins = parseTimeToMinutes(s.time);
+          const leaveMins = depMins !== null ? roundToNearest5(Math.max(30, depMins - 165)) : 12 * 60;
+          const depSpot = {
+            id: uid('spot'),
+            day: dayNum,
+            time: formatMinutesToTime(leaveMins),
+            name: `🛫 前往：${airportName}`,
+            category: '交通',
+            location: airportName,
+            notes: '提前出發前往機場辦理登機與安檢（建議起飛前 120 分鐘抵達機場）',
+            airportRole: 'departure',
+            order: Math.max(0, (Number(s.order) || i) - 0.25),
+          };
+          if (ap) {
+            depSpot.lat = ap.lat;
+            depSpot.lon = ap.lon;
+          }
+          newSpots.push(depSpot);
+          added++;
+        }
+      }
+    }
+
+    if (newSpots.length > 0) {
+      trip.itinerary.push(...newSpots);
+      const reordered = getSortedDaySpots(dayNum, trip);
+      reordered.forEach((sp, idx) => {
+        sp.order = idx;
+      });
+    }
+
+    return { added, geocoded };
   }
 
   function isLocationRedundantWithTitle(title, location) {
@@ -986,10 +1205,10 @@
       }
     }
 
-    // 步驟 2：針對「前往機場／送機」項目，依後方最近航班起飛時間回推出發時間
+    // 步驟 2：針對「前往機場／送機」（出發機場接駁）項目，依後方最近航班起飛時間回推出發時間（不含抵達機場）
     for (let i = 0; i < daySpots.length; i++) {
       const s = daySpots[i];
-      if (lockedFlags[i] || !isAirportTransferSpot(s)) continue;
+      if (lockedFlags[i] || isArrivalAirportSpot(s) || !isAirportTransferSpot(s)) continue;
 
       let flightIdx = -1;
       for (let j = i + 1; j < daySpots.length; j++) {
@@ -1032,11 +1251,10 @@
         const prevSpot = daySpots[i - 1];
         const prevFlightArrival = extractFlightArrivalMinutes(prevSpot);
         if (prevFlightArrival !== null) {
-          // 跨城抵達航班：以「預計抵達時間＋30 分鐘出關／取行李緩衝」作為下一站最早起算點
-          const readyAtAirport = prevFlightArrival + 30;
-          targetMins = isAirportTransferSpot(s)
-            ? roundToNearest5(readyAtAirport)
-            : roundToNearest5(readyAtAirport + estimateIntracityTravelMinutes(prevSpot, s));
+          // 跨城抵達航班：若下一站是「抵達機場」地面節點則緊接落地時間；若是市區景點則加 30 分鐘出關緩衝＋車程
+          targetMins = isArrivalAirportSpot(s)
+            ? roundToNearest5(prevFlightArrival)
+            : roundToNearest5(prevFlightArrival + 30 + estimateIntracityTravelMinutes(prevSpot, s));
         } else {
           const prevMins =
             plannedMins[i - 1] !== null ? plannedMins[i - 1] : parseTimeToMinutes(prevSpot.time) ?? 9 * 60;
@@ -1067,8 +1285,11 @@
     const trip = getActiveTrip();
     const totalDays = getTripDays();
     let calibratedDays = 0;
+    let airportNodesAdded = 0;
 
     for (let d = 1; d <= totalDays; d++) {
+      const syncRes = syncAirportGroundNodesForDay(trip, d);
+      airportNodesAdded += syncRes.added;
       const daySpots = getSortedDaySpots(d, trip);
       if (daySpots.length < 2) continue;
       recalculateDayTimeline(daySpots, trip);
@@ -1086,7 +1307,12 @@
     saveState();
     renderAll();
     window.TravelMapUI?.refresh?.();
-    showToast(`⏱️ 已完成全旅程共 ${calibratedDays} 天的時間校準（依停留時長、路程與航班錨點更新）`, 'success');
+    showToast(
+      airportNodesAdded > 0
+        ? `⏱️ 已完成全旅程 ${calibratedDays} 天時間校準，並自動補齊 ${airportNodesAdded} 個機場地面接駁節點`
+        : `⏱️ 已完成全旅程共 ${calibratedDays} 天的時間校準（依停留時長、路程與航班錨點更新）`,
+      'success'
+    );
   }
 
   // ==================== HOTEL DEPART / RETURN & CHECK-IN / CHECK-OUT SCHEDULER ====================
@@ -1341,7 +1567,10 @@
     const trip = getActiveTrip();
     const btn = document.getElementById('btn-optimize-route');
 
-    // 先嚴格依明確時間（HH:MM）排序；若同時間遇「前往機場」與「航班」，確保前往機場排在航班之前
+    // 自動補齊當日航班對應的抵達／出發機場地面節點（含內建機場 WGS-84 座標），確保地面路線完整
+    syncAirportGroundNodesForDay(trip, uiState.activeDay);
+
+    // 先嚴格依明確時間（HH:MM）排序；同時間時維持「出發機場 → 航班 → 抵達機場」正確順序
     const daySpots = trip.itinerary
       .filter((s) => Number(s.day) === uiState.activeDay)
       .sort((a, b) => {
@@ -1350,6 +1579,10 @@
         if (ta !== null && tb !== null && ta !== tb) return ta - tb;
         if (ta !== null && tb === null) return -1;
         if (ta === null && tb !== null) return 1;
+        if (isDepartureAirportSpot(a) && isFlightOrIntercitySpot(b)) return -1;
+        if (isFlightOrIntercitySpot(a) && isDepartureAirportSpot(b)) return 1;
+        if (isArrivalAirportSpot(a) && isFlightOrIntercitySpot(b)) return 1;
+        if (isFlightOrIntercitySpot(a) && isArrivalAirportSpot(b)) return -1;
         if (isAirportTransferSpot(a) && isFlightOrIntercitySpot(b)) return -1;
         if (isFlightOrIntercitySpot(a) && isAirportTransferSpot(b)) return 1;
         return 0;
@@ -4215,8 +4448,12 @@
       }
 
       uiState.activeDay = spotData.day;
+      if (isFlightOrIntercitySpot(spotData)) {
+        syncAirportGroundNodesForDay(trip, spotData.day);
+      }
       saveState();
       renderAll();
+      window.TravelMapUI?.refresh?.();
       closeSpotModal();
     });
 
