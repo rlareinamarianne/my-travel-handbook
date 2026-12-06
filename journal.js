@@ -18,10 +18,268 @@
     touched: { icon: '✨', label: '感動' },
   };
 
-  // ==================== CURATED SVG TRAVEL STICKERS (SAGE & FOREST) ====================
+  // ==================== CURATED SVG TRAVEL STICKERS (THEME-LINKED + CLASSIC) ====================
+  const THEME_TO_STICKER_CATEGORY = {
+    starlight: 'film',
+    terracotta: 'stationery',
+    skycloud: 'island',
+    iceblue: 'architecture',
+  };
+
+  const STICKER_CATEGORY_META = [
+    { id: 'recommended', label: '專屬推薦' },
+    { id: 'all', label: '全部' },
+    { id: 'film', label: '膠片與夜景', linkedThemeName: '星夜微光' },
+    { id: 'stationery', label: '日系方眼', linkedThemeName: '暖陽陶土' },
+    { id: 'island', label: '海島度假', linkedThemeName: '晴空雲朵' },
+    { id: 'architecture', label: '建築旅途', linkedThemeName: '雪花冰藍' },
+    { id: 'classic', label: '森林經典', linkedThemeName: '森林手繪' },
+  ];
+
   const STICKER_LIBRARY = [
+    // ---------- 1. 膠片與夜景（↔ 星夜微光 #D9B69A / #F9F5C8 / #BCBECA / #665A74） ----------
+    {
+      id: 'film_frame',
+      category: 'film',
+      label: '底片框',
+      svg: `<svg viewBox="0 0 64 64" fill="none" xmlns="http://www.w3.org/2000/svg">
+        <rect x="8" y="13" width="48" height="38" rx="4" fill="#403D38" stroke="#D9B69A" stroke-width="2.2"/>
+        <rect x="16" y="19" width="32" height="26" rx="2" fill="#665A74" stroke="#F9F5C8" stroke-width="1.6"/>
+        <rect x="10.5" y="17" width="3" height="4" rx="0.8" fill="#F9F5C8"/>
+        <rect x="10.5" y="25" width="3" height="4" rx="0.8" fill="#F9F5C8"/>
+        <rect x="10.5" y="33" width="3" height="4" rx="0.8" fill="#F9F5C8"/>
+        <rect x="10.5" y="41" width="3" height="4" rx="0.8" fill="#F9F5C8"/>
+        <rect x="50.5" y="17" width="3" height="4" rx="0.8" fill="#F9F5C8"/>
+        <rect x="50.5" y="25" width="3" height="4" rx="0.8" fill="#F9F5C8"/>
+        <rect x="50.5" y="33" width="3" height="4" rx="0.8" fill="#F9F5C8"/>
+        <rect x="50.5" y="41" width="3" height="4" rx="0.8" fill="#F9F5C8"/>
+        <path d="M22 39L29 30L35 36L40 31L45 39H22Z" fill="#D9B69A" fill-opacity="0.85"/>
+        <circle cx="38" cy="25" r="2.6" fill="#F9F5C8"/>
+      </svg>`,
+    },
+    {
+      id: 'film_roll',
+      category: 'film',
+      label: '底片捲',
+      svg: `<svg viewBox="0 0 64 64" fill="none" xmlns="http://www.w3.org/2000/svg">
+        <rect x="14" y="15" width="22" height="35" rx="3" fill="#665A74" stroke="#D9B69A" stroke-width="2.2"/>
+        <rect x="19" y="10" width="12" height="5" rx="1.5" fill="#D9B69A" stroke="#F9F5C8" stroke-width="1.4"/>
+        <rect x="14" y="22" width="22" height="16" fill="#403D38" stroke="#BCBECA" stroke-width="1.4"/>
+        <text x="25" y="33" text-anchor="middle" fill="#F9F5C8" font-size="8" font-family="monospace" font-weight="bold">400</text>
+        <path d="M36 22H52C53.5 22 54.5 23 54.5 24.5V41.5C54.5 43 53.5 44 52 44H36V22Z" fill="#D9B69A" fill-opacity="0.9" stroke="#F9F5C8" stroke-width="1.8"/>
+        <rect x="40" y="25" width="4" height="3" rx="0.6" fill="#403D38"/>
+        <rect x="47" y="25" width="4" height="3" rx="0.6" fill="#403D38"/>
+        <rect x="40" y="38" width="4" height="3" rx="0.6" fill="#403D38"/>
+        <rect x="47" y="38" width="4" height="3" rx="0.6" fill="#403D38"/>
+      </svg>`,
+    },
+    {
+      id: 'night_flash',
+      category: 'film',
+      label: '閃光燈',
+      svg: `<svg viewBox="0 0 64 64" fill="none" xmlns="http://www.w3.org/2000/svg">
+        <path d="M34 9L17 34H31L27 55L47 28H33L34 9Z" fill="#F9F5C8" stroke="#D9B69A" stroke-width="2.2" stroke-linejoin="round"/>
+        <path d="M12 18L17 21M49 16L45 20M52 38L47 36M14 45L19 42" stroke="#BCBECA" stroke-width="2" stroke-linecap="round"/>
+        <circle cx="48" cy="48" r="2.2" fill="#D9B69A"/>
+        <circle cx="15" cy="12" r="2" fill="#F9F5C8"/>
+      </svg>`,
+    },
+    {
+      id: 'star_sparkle',
+      category: 'film',
+      label: '星芒光點',
+      svg: `<svg viewBox="0 0 64 64" fill="none" xmlns="http://www.w3.org/2000/svg">
+        <path d="M27 14C20 17 16 25 18 34C20 43 29 49 38 47C43 46 47 43 49 39C42 41 34 38 30 32C26 26 25 19 27 14Z" fill="#F9F5C8" stroke="#D9B69A" stroke-width="2" stroke-linejoin="round"/>
+        <path d="M44 12L46.4 19.6L54 22L46.4 24.4L44 32L41.6 24.4L34 22L41.6 19.6L44 12Z" fill="#D9B69A" stroke="#F9F5C8" stroke-width="1.4" stroke-linejoin="round"/>
+        <circle cx="15" cy="18" r="2.3" fill="#BCBECA"/>
+        <circle cx="51" cy="48" r="2" fill="#F9F5C8"/>
+        <circle cx="21" cy="51" r="1.8" fill="#D9B69A"/>
+      </svg>`,
+    },
+
+    // ---------- 2. 日系方眼與文具（↔ 暖陽陶土 #C6825E / #D8B89A / #EFDEB6 / #CFBAA7） ----------
+    {
+      id: 'washi_tape',
+      category: 'stationery',
+      label: '紙膠帶',
+      svg: `<svg viewBox="0 0 64 64" fill="none" xmlns="http://www.w3.org/2000/svg">
+        <g transform="rotate(-14 32 32)">
+          <path d="M9 22L12 25L9 28L12 31L9 34L12 37L9 40H55L52 37L55 34L52 31L55 28L52 25L55 22H9Z" fill="#EFDEB6" stroke="#C6825E" stroke-width="2" stroke-linejoin="round"/>
+          <path d="M18 22L14 40M28 22L24 40M38 22L34 40M48 22L44 40" stroke="#D8B89A" stroke-width="3" stroke-linecap="round"/>
+          <circle cx="21" cy="31" r="2" fill="#C6825E"/>
+          <circle cx="31" cy="31" r="2" fill="#C6825E"/>
+          <circle cx="41" cy="31" r="2" fill="#C6825E"/>
+        </g>
+      </svg>`,
+    },
+    {
+      id: 'index_tab',
+      category: 'stationery',
+      label: '索引標籤',
+      svg: `<svg viewBox="0 0 64 64" fill="none" xmlns="http://www.w3.org/2000/svg">
+        <rect x="11" y="16" width="42" height="36" rx="4" fill="#FAF6F0" stroke="#C6825E" stroke-width="2.2"/>
+        <path d="M18 16V11C18 9.8 19 9 20.2 9H33.8C35 9 36 9.8 36 11V16" fill="#C6825E" stroke="#C6825E" stroke-width="1.8"/>
+        <path d="M19 25H45M19 33H45M19 41H38" stroke="#CFBAA7" stroke-width="1.6" stroke-linecap="round"/>
+        <path d="M27 21V46M37 21V46" stroke="#EFDEB6" stroke-width="1.4" stroke-dasharray="2 2"/>
+        <circle cx="44" cy="43" r="3.2" fill="#D8B89A" stroke="#C6825E" stroke-width="1.4"/>
+      </svg>`,
+    },
+    {
+      id: 'fountain_pen',
+      category: 'stationery',
+      label: '書寫筆',
+      svg: `<svg viewBox="0 0 64 64" fill="none" xmlns="http://www.w3.org/2000/svg">
+        <path d="M47 11L53 17L26 44L16 48L20 38L47 11Z" fill="#C6825E" stroke="#5C4030" stroke-width="2" stroke-linejoin="round"/>
+        <path d="M20 38L26 44L16 48L20 38Z" fill="#EFDEB6" stroke="#5C4030" stroke-width="1.8" stroke-linejoin="round"/>
+        <path d="M40 18L46 24" stroke="#EFDEB6" stroke-width="2.4" stroke-linecap="round"/>
+        <path d="M35 16L43 8" stroke="#D8B89A" stroke-width="2.2" stroke-linecap="round"/>
+        <path d="M13 52C20 50 28 54 37 51C43 49 47 51 51 52" stroke="#D8B89A" stroke-width="2.2" stroke-linecap="round"/>
+      </svg>`,
+    },
+    {
+      id: 'bento_cutlery',
+      category: 'stationery',
+      label: '餐具便當',
+      svg: `<svg viewBox="0 0 64 64" fill="none" xmlns="http://www.w3.org/2000/svg">
+        <rect x="11" y="19" width="42" height="30" rx="7" fill="#D8B89A" stroke="#5C4030" stroke-width="2.2"/>
+        <rect x="16" y="24" width="16" height="20" rx="3" fill="#EFDEB6" stroke="#C6825E" stroke-width="1.6"/>
+        <rect x="35" y="24" width="13" height="9" rx="2.5" fill="#C6825E"/>
+        <rect x="35" y="35" width="13" height="9" rx="2.5" fill="#FAF6F0" stroke="#C6825E" stroke-width="1.5"/>
+        <circle cx="24" cy="34" r="3.2" fill="#C6825E"/>
+        <path d="M20 12H44" stroke="#C6825E" stroke-width="2.4" stroke-linecap="round"/>
+        <path d="M24 9V15M40 9V15" stroke="#5C4030" stroke-width="1.8" stroke-linecap="round"/>
+      </svg>`,
+    },
+
+    // ---------- 3. 海島與度假（↔ 晴空雲朵 #546F89 / #7597BA / #A2C0C8 / #D9CDBF） ----------
+    {
+      id: 'ocean_wave',
+      category: 'island',
+      label: '海浪',
+      svg: `<svg viewBox="0 0 64 64" fill="none" xmlns="http://www.w3.org/2000/svg">
+        <circle cx="46" cy="18" r="6" fill="#D9CDBF"/>
+        <path d="M9 36C15 26 24 23 31 28C35 31 35 36 31 37C27 38 25 34 27 31" stroke="#546F89" stroke-width="2.6" stroke-linecap="round"/>
+        <path d="M8 42C15 37 22 37 29 42C36 47 43 47 56 40V51H8V42Z" fill="#7597BA" fill-opacity="0.88" stroke="#546F89" stroke-width="2" stroke-linejoin="round"/>
+        <path d="M12 47C19 44 25 45 32 48C39 51 46 50 54 47" stroke="#D1E1EE" stroke-width="2" stroke-linecap="round"/>
+        <circle cx="19" cy="24" r="2" fill="#A2C0C8"/>
+        <circle cx="37" cy="24" r="1.8" fill="#A2C0C8"/>
+      </svg>`,
+    },
+    {
+      id: 'palm_leaf',
+      category: 'island',
+      label: '棕櫚葉',
+      svg: `<svg viewBox="0 0 64 64" fill="none" xmlns="http://www.w3.org/2000/svg">
+        <path d="M16 53C22 40 33 27 49 14" stroke="#546F89" stroke-width="2.4" stroke-linecap="round"/>
+        <path d="M49 14C39 14 31 18 25 26L33 27L22 33C29 33 36 30 41 26L35 33L46 28C48 23 49 18 49 14Z" fill="#A2C0C8" stroke="#546F89" stroke-width="1.8" stroke-linejoin="round"/>
+        <path d="M29 38C36 39 44 37 50 32C44 30 37 31 31 35" fill="#7597BA" fill-opacity="0.7" stroke="#546F89" stroke-width="1.8" stroke-linejoin="round"/>
+        <path d="M24 27C20 22 18 17 19 12C24 15 28 19 30 24" fill="#D1E1EE" stroke="#546F89" stroke-width="1.8" stroke-linejoin="round"/>
+      </svg>`,
+    },
+    {
+      id: 'sunglasses',
+      category: 'island',
+      label: '太陽眼鏡',
+      svg: `<svg viewBox="0 0 64 64" fill="none" xmlns="http://www.w3.org/2000/svg">
+        <path d="M10 27H54" stroke="#546F89" stroke-width="2.4" stroke-linecap="round"/>
+        <path d="M12 27H28V35C28 39.5 24.4 43 20 43C15.6 43 12 39.5 12 35V27Z" fill="#7597BA" stroke="#546F89" stroke-width="2.2"/>
+        <path d="M36 27H52V35C52 39.5 48.4 43 44 43C39.6 43 36 39.5 36 35V27Z" fill="#7597BA" stroke="#546F89" stroke-width="2.2"/>
+        <path d="M28 30C30 28.5 34 28.5 36 30" stroke="#D9CDBF" stroke-width="2.4" stroke-linecap="round"/>
+        <path d="M15 32L20 37M39 32L44 37" stroke="#D1E1EE" stroke-width="2" stroke-linecap="round"/>
+        <path d="M12 27L16 19M52 27L48 19" stroke="#546F89" stroke-width="2" stroke-linecap="round"/>
+      </svg>`,
+    },
+    {
+      id: 'seashell',
+      category: 'island',
+      label: '貝殼',
+      svg: `<svg viewBox="0 0 64 64" fill="none" xmlns="http://www.w3.org/2000/svg">
+        <path d="M12 36C12 23 21 15 32 15C43 15 52 23 52 36C52 43 46 47 39 48H25C18 47 12 43 12 36Z" fill="#D9CDBF" stroke="#546F89" stroke-width="2.2" stroke-linejoin="round"/>
+        <path d="M24 48L22 52H42L40 48" fill="#A2C0C8" stroke="#546F89" stroke-width="2" stroke-linejoin="round"/>
+        <path d="M32 16V47M24 18L29 47M40 18L35 47M17 24L26 47M47 24L38 47" stroke="#546F89" stroke-width="1.6" stroke-linecap="round"/>
+        <circle cx="32" cy="40" r="3" fill="#D1E1EE" stroke="#546F89" stroke-width="1.4"/>
+      </svg>`,
+    },
+    {
+      id: 'anchor',
+      category: 'island',
+      label: '船錨',
+      svg: `<svg viewBox="0 0 64 64" fill="none" xmlns="http://www.w3.org/2000/svg">
+        <circle cx="32" cy="15" r="4.5" fill="#D9CDBF" stroke="#546F89" stroke-width="2.2"/>
+        <path d="M32 20V51M22 26H42" stroke="#546F89" stroke-width="2.6" stroke-linecap="round"/>
+        <path d="M15 37C16 46 23 52 32 52C41 52 48 46 49 37" stroke="#7597BA" stroke-width="2.8" stroke-linecap="round"/>
+        <path d="M12 39L15 35L19 39M45 39L49 35L52 39" stroke="#546F89" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
+        <circle cx="32" cy="26" r="2.2" fill="#A2C0C8"/>
+      </svg>`,
+    },
+
+    // ---------- 4. 建築與旅途（↔ 雪花冰藍 #1E5492 / #708CB4 / #86BBF6 / #CBE3EF / #DED3BA） ----------
+    {
+      id: 'arch_landmark',
+      category: 'architecture',
+      label: '拱門地標',
+      svg: `<svg viewBox="0 0 64 64" fill="none" xmlns="http://www.w3.org/2000/svg">
+        <path d="M10 52H54" stroke="#1E5492" stroke-width="2.4" stroke-linecap="round"/>
+        <path d="M14 52V20H50V52H40V37C40 32.6 36.4 29 32 29C27.6 29 24 32.6 24 37V52H14Z" fill="#CBE3EF" stroke="#1E5492" stroke-width="2.2" stroke-linejoin="round"/>
+        <rect x="11" y="14" width="42" height="6" rx="1.5" fill="#708CB4" stroke="#1E5492" stroke-width="2"/>
+        <path d="M24 20V25M40 20V25" stroke="#1E5492" stroke-width="1.6"/>
+        <circle cx="32" cy="23.5" r="2" fill="#86BBF6"/>
+        <path d="M19 32V46M45 32V46" stroke="#708CB4" stroke-width="1.6" stroke-linecap="round"/>
+      </svg>`,
+    },
+    {
+      id: 'ice_compass',
+      category: 'architecture',
+      label: '冰藍指南針',
+      svg: `<svg viewBox="0 0 64 64" fill="none" xmlns="http://www.w3.org/2000/svg">
+        <circle cx="32" cy="32" r="21" fill="#CBE3EF" stroke="#1E5492" stroke-width="2.2"/>
+        <circle cx="32" cy="32" r="16" stroke="#708CB4" stroke-width="1.5" stroke-dasharray="2 3"/>
+        <path d="M41 23L35 35L23 41L29 29L41 23Z" fill="#FFFFFF" stroke="#1E5492" stroke-width="1.8" stroke-linejoin="round"/>
+        <path d="M41 23L35 35L29 29L41 23Z" fill="#86BBF6"/>
+        <circle cx="32" cy="32" r="2.5" fill="#1E5492"/>
+        <circle cx="32" cy="14" r="1.5" fill="#DED3BA"/>
+      </svg>`,
+    },
+    {
+      id: 'highspeed_rail',
+      category: 'architecture',
+      label: '高鐵地鐵',
+      svg: `<svg viewBox="0 0 64 64" fill="none" xmlns="http://www.w3.org/2000/svg">
+        <rect x="16" y="12" width="32" height="35" rx="9" fill="#CBE3EF" stroke="#1E5492" stroke-width="2.2"/>
+        <rect x="21" y="18" width="22" height="12" rx="3" fill="#708CB4" stroke="#1E5492" stroke-width="1.8"/>
+        <path d="M16 35H48" stroke="#1E5492" stroke-width="2.2"/>
+        <circle cx="23" cy="41" r="2.2" fill="#86BBF6" stroke="#1E5492" stroke-width="1.3"/>
+        <circle cx="41" cy="41" r="2.2" fill="#86BBF6" stroke="#1E5492" stroke-width="1.3"/>
+        <path d="M22 47L17 55M42 47L47 55M20 52H44" stroke="#1E5492" stroke-width="2" stroke-linecap="round"/>
+      </svg>`,
+    },
+    {
+      id: 'shopping_bag',
+      category: 'architecture',
+      label: '購物袋',
+      svg: `<svg viewBox="0 0 64 64" fill="none" xmlns="http://www.w3.org/2000/svg">
+        <path d="M23 23V18C23 13 27 10 32 10C37 10 41 13 41 18V23" stroke="#1E5492" stroke-width="2.2" stroke-linecap="round"/>
+        <path d="M15 23H49L52 52H12L15 23Z" fill="#708CB4" stroke="#1E5492" stroke-width="2.2" stroke-linejoin="round"/>
+        <rect x="21" y="30" width="22" height="14" rx="2.5" fill="#CBE3EF" stroke="#1E5492" stroke-width="1.5"/>
+        <path d="M32 33L34 37L38 37.5L35 40L35.8 43.5L32 41.6L28.2 43.5L29 40L26 37.5L30 37L32 33Z" fill="#DED3BA" stroke="#1E5492" stroke-width="1.2" stroke-linejoin="round"/>
+      </svg>`,
+    },
+    {
+      id: 'heart_postmark',
+      category: 'architecture',
+      label: '愛心郵戳',
+      svg: `<svg viewBox="0 0 64 64" fill="none" xmlns="http://www.w3.org/2000/svg">
+        <circle cx="32" cy="32" r="21" fill="#CBE3EF" fill-opacity="0.72" stroke="#1E5492" stroke-width="2.2" stroke-dasharray="4 3"/>
+        <circle cx="32" cy="32" r="15.5" stroke="#708CB4" stroke-width="1.5"/>
+        <path d="M32 41C32 41 22 34.8 22 28.5C22 25.4 24.4 23 27.3 23C29.3 23 31 24.1 32 25.8C33 24.1 34.7 23 36.7 23C39.6 23 42 25.4 42 28.5C42 34.8 32 41 32 41Z" fill="#86BBF6" stroke="#1E5492" stroke-width="1.8" stroke-linejoin="round"/>
+        <path d="M12 22H20M44 42H52" stroke="#1E5492" stroke-width="1.6" stroke-linecap="round"/>
+      </svg>`,
+    },
+
+    // ---------- 5. 森林經典（既有 12 款，完整相容既有手帳資料） ----------
     {
       id: 'leaf',
+      category: 'classic',
       label: '植物葉片',
       svg: `<svg viewBox="0 0 64 64" fill="none" xmlns="http://www.w3.org/2000/svg">
         <path d="M14 52C20 42 30 30 48 16" stroke="#2C3E35" stroke-width="2.2" stroke-linecap="round"/>
@@ -32,6 +290,7 @@
     },
     {
       id: 'camp',
+      category: 'classic',
       label: '露營帳篷',
       svg: `<svg viewBox="0 0 64 64" fill="none" xmlns="http://www.w3.org/2000/svg">
         <path d="M12 49H52" stroke="#64756C" stroke-width="2.2" stroke-linecap="round"/>
@@ -44,6 +303,7 @@
     },
     {
       id: 'mountain',
+      category: 'classic',
       label: '山脈',
       svg: `<svg viewBox="0 0 64 64" fill="none" xmlns="http://www.w3.org/2000/svg">
         <circle cx="46" cy="18" r="6" fill="#D98A6C" fill-opacity="0.85"/>
@@ -54,6 +314,7 @@
     },
     {
       id: 'compass',
+      category: 'classic',
       label: '指南針',
       svg: `<svg viewBox="0 0 64 64" fill="none" xmlns="http://www.w3.org/2000/svg">
         <circle cx="32" cy="32" r="21" fill="#F7F8F5" stroke="#2C3E35" stroke-width="2.2"/>
@@ -65,6 +326,7 @@
     },
     {
       id: 'sun',
+      category: 'classic',
       label: '太陽',
       svg: `<svg viewBox="0 0 64 64" fill="none" xmlns="http://www.w3.org/2000/svg">
         <circle cx="32" cy="32" r="13" fill="#F4C7A6" stroke="#C27355" stroke-width="2.2"/>
@@ -76,6 +338,7 @@
     },
     {
       id: 'plane',
+      category: 'classic',
       label: '飛機',
       svg: `<svg viewBox="0 0 64 64" fill="none" xmlns="http://www.w3.org/2000/svg">
         <path d="M10 48C16 44 20 40 24 36" stroke="#6B8E78" stroke-width="2" stroke-dasharray="3 4" stroke-linecap="round"/>
@@ -85,6 +348,7 @@
     },
     {
       id: 'food',
+      category: 'classic',
       label: '美食',
       svg: `<svg viewBox="0 0 64 64" fill="none" xmlns="http://www.w3.org/2000/svg">
         <path d="M12 31H52C52 43 43.5 51 32 51C20.5 51 12 43 12 31Z" fill="#E6EDE8" stroke="#2C3E35" stroke-width="2.2" stroke-linejoin="round"/>
@@ -95,6 +359,7 @@
     },
     {
       id: 'pin',
+      category: 'classic',
       label: '地圖座標',
       svg: `<svg viewBox="0 0 64 64" fill="none" xmlns="http://www.w3.org/2000/svg">
         <ellipse cx="32" cy="54" rx="12" ry="3.5" fill="#6B8E78" fill-opacity="0.3"/>
@@ -104,6 +369,7 @@
     },
     {
       id: 'camera',
+      category: 'classic',
       label: '相機',
       svg: `<svg viewBox="0 0 64 64" fill="none" xmlns="http://www.w3.org/2000/svg">
         <rect x="10" y="20" width="44" height="30" rx="6" fill="#E6EDE8" stroke="#2C3E35" stroke-width="2.2"/>
@@ -115,6 +381,7 @@
     },
     {
       id: 'coffee',
+      category: 'classic',
       label: '咖啡',
       svg: `<svg viewBox="0 0 64 64" fill="none" xmlns="http://www.w3.org/2000/svg">
         <path d="M16 26H43V40C43 46 38 50 29.5 50C21 50 16 46 16 40V26Z" fill="#F7F8F5" stroke="#2C3E35" stroke-width="2.2" stroke-linejoin="round"/>
@@ -125,6 +392,7 @@
     },
     {
       id: 'suitcase',
+      category: 'classic',
       label: '行李箱',
       svg: `<svg viewBox="0 0 64 64" fill="none" xmlns="http://www.w3.org/2000/svg">
         <path d="M24 20V14C24 12.3 25.3 11 27 11H37C38.7 11 40 12.3 40 14V20" stroke="#2C3E35" stroke-width="2.2"/>
@@ -138,6 +406,7 @@
     },
     {
       id: 'sparkle',
+      category: 'classic',
       label: '星芒',
       svg: `<svg viewBox="0 0 64 64" fill="none" xmlns="http://www.w3.org/2000/svg">
         <path d="M32 10L36.2 25.8L52 30L36.2 34.2L32 50L27.8 34.2L12 30L27.8 25.8L32 10Z" fill="#E6EDE8" stroke="#6B8E78" stroke-width="2" stroke-linejoin="round"/>
@@ -171,6 +440,7 @@
   let activeJournalDay = 1;
   let activeSubPageIndex = 0;
   let selectedStickerId = null;
+  let activeStickerCategory = 'recommended'; // 'recommended' | 'all' | 'film' | 'stationery' | 'island' | 'architecture' | 'classic'
 
   function app() {
     return window.TravelApp;
@@ -238,6 +508,171 @@
 
   // ==================== AUTO PAGINATION ENGINE ====================
   const JOURNAL_STANDARD_PAGE_HEIGHT_PX = 980;
+  const THEME_STYLE_ALIAS_CLASSES = {
+    skycloud: 'theme-cloud',
+    terracotta: 'theme-sunshine',
+    iceblue: 'theme-snowflake',
+    starlight: 'theme-moonstars',
+  };
+  const ALL_JOURNAL_THEME_CLASSES = [
+    'journal-theme-japanese',
+    'journal-theme-vintage',
+    'journal-theme-magazine',
+    'journal-theme-morandi',
+    'journal-theme-skycloud',
+    'journal-theme-terracotta',
+    'journal-theme-iceblue',
+    'journal-theme-starlight',
+    'theme-cloud',
+    'theme-sunshine',
+    'theme-snowflake',
+    'theme-moonstars',
+  ];
+
+  function getThemeCanvasClasses(theme) {
+    const classes = [`journal-theme-${theme}`];
+    if (THEME_STYLE_ALIAS_CLASSES[theme]) classes.push(THEME_STYLE_ALIAS_CLASSES[theme]);
+    return classes;
+  }
+
+  const PALETTE_THEME_CONFIGS = {
+    skycloud: {
+      cardClass: 'cloud-note-card',
+      topBar: ['#546F89', '#7597BA', '#A2C0C8', '#D9CDBF'],
+      kicker: 'SKY & CLOUD JOURNAL',
+      sectionTitle: 'DAILY NOTES & BREEZE',
+      footerLeft: 'DRIFTING CLOUDS & BREEZE',
+      emptyHint: '今日晴空尚留白，回到「旅行管家」加入景點後將以晴空雲朵配色呈現 ✦',
+      headerBorder: '#C4D4E4',
+      kickerColor: '#546F89',
+      titleColor: '#2B3B4B',
+      dayAccentColor: '#546F89',
+      datePillBg: '#D1E1EE',
+      datePillText: '#2B445E',
+      sectionTextColor: '#546F89',
+      sectionDividerColor: '#C4D4E4',
+      cardTitleColor: '#2B3B4B',
+      cardLocationColor: '#546F89',
+      cardNotesColor: '#36495B',
+      cardNotesBorder: '#D1E1EE',
+      footerBorder: '#C4D4E4',
+      footerTextColor: '#546F89',
+      metaBadgeBg: '#D1E1EE',
+      metaBadgeText: '#2B445E',
+      summaryBorderColor: '#7597BA',
+      summaryTextColor: '#36495B',
+      tapeClasses: ['washi-tape-sky-blue', 'washi-tape-sky-mist', 'washi-tape-sky-sand'],
+      captionColor: '#546F89',
+      cardPalette: [
+        { bar: '#546F89', pillBg: '#E6EFF6', pillText: '#334C66' },
+        { bar: '#7597BA', pillBg: '#EAF2F9', pillText: '#3A5878' },
+        { bar: '#A2C0C8', pillBg: '#EBF4F6', pillText: '#3A5C66' },
+        { bar: '#D9CDBF', pillBg: '#F4EFE8', pillText: '#5C5042' },
+      ],
+    },
+    terracotta: {
+      cardClass: 'sunshine-collage-card',
+      topBar: ['#C6825E', '#D8B89A', '#EFDEB6', '#C0D5E0'],
+      kicker: 'WARM SUN & TERRACOTTA',
+      sectionTitle: 'SUNLIT MOMENTS & FLAVORS',
+      footerLeft: 'SUNLIT FLAVORS & WARMTH',
+      emptyHint: '今日暖陽尚留白，回到「旅行管家」加入景點後將以暖陽陶土配色呈現 ✦',
+      headerBorder: '#DFCDBB',
+      kickerColor: '#A16241',
+      titleColor: '#3E2E24',
+      dayAccentColor: '#C6825E',
+      datePillBg: '#EFDEB6',
+      datePillText: '#6B492A',
+      sectionTextColor: '#8C5B3E',
+      sectionDividerColor: '#DFCDBB',
+      cardTitleColor: '#3E2E24',
+      cardLocationColor: '#7A5B47',
+      cardNotesColor: '#4A382D',
+      cardNotesBorder: '#EDE0CE',
+      footerBorder: '#DFCDBB',
+      footerTextColor: '#8C5B3E',
+      metaBadgeBg: '#EFDEB6',
+      metaBadgeText: '#6B492A',
+      summaryBorderColor: '#C6825E',
+      summaryTextColor: '#4A382D',
+      tapeClasses: ['washi-tape-terra-clay', 'washi-tape-terra-sand', 'washi-tape-terra-mist'],
+      captionColor: '#7A5B47',
+      cardPalette: [
+        { bar: '#C6825E', pillBg: '#F8EAE2', pillText: '#8A4B2B' },
+        { bar: '#D8B89A', pillBg: '#F7EFE4', pillText: '#755336' },
+        { bar: '#C0D5E0', pillBg: '#ECF3F7', pillText: '#3E5E70' },
+        { bar: '#CFBAA7', pillBg: '#F4ECE4', pillText: '#695341' },
+      ],
+    },
+    iceblue: {
+      cardClass: 'snowflake-wire-card',
+      topBar: ['#1E5492', '#708CB4', '#86BBF6', '#DED3BA'],
+      kicker: 'WINTER FROST & ICE BLUE',
+      sectionTitle: 'CRISP WINTER LOGBOOK',
+      footerLeft: 'CLEAR SKIES & WINTER LIGHT',
+      emptyHint: '今日雪頁尚留白，回到「旅行管家」加入景點後將以雪花冰藍配色呈現 ✦',
+      headerBorder: '#C1D7E8',
+      kickerColor: '#1E5492',
+      titleColor: '#1C314A',
+      dayAccentColor: '#1E5492',
+      datePillBg: '#CBE3EF',
+      datePillText: '#1E4C80',
+      sectionTextColor: '#3B5E86',
+      sectionDividerColor: '#C1D7E8',
+      cardTitleColor: '#1C314A',
+      cardLocationColor: '#48678A',
+      cardNotesColor: '#2B425C',
+      cardNotesBorder: '#D5E7F2',
+      footerBorder: '#C1D7E8',
+      footerTextColor: '#48678A',
+      metaBadgeBg: '#CBE3EF',
+      metaBadgeText: '#1E4C80',
+      summaryBorderColor: '#708CB4',
+      summaryTextColor: '#2B425C',
+      tapeClasses: ['washi-tape-ice-deep', 'washi-tape-ice-sky', 'washi-tape-ice-warm'],
+      captionColor: '#48678A',
+      cardPalette: [
+        { bar: '#1E5492', pillBg: '#E6EFF9', pillText: '#1E5492' },
+        { bar: '#708CB4', pillBg: '#EAF1F8', pillText: '#37547B' },
+        { bar: '#86BBF6', pillBg: '#E8F3FE', pillText: '#235B96' },
+        { bar: '#DED3BA', pillBg: '#F5F0E4', pillText: '#665A40' },
+      ],
+    },
+    starlight: {
+      cardClass: 'moonstars-night-card',
+      topBar: ['#665A74', '#D9B69A', '#F9F5C8', '#BCBECA'],
+      kicker: 'STARLIGHT & TWILIGHT',
+      sectionTitle: 'NIGHTFALL NOTES & GLOW',
+      footerLeft: 'QUIET STARS & NIGHT GLOW',
+      emptyHint: '今日星夜尚留白，回到「旅行管家」加入景點後將以星夜微光配色呈現 ✦',
+      headerBorder: 'rgba(188, 190, 202, 0.32)',
+      kickerColor: '#D9B69A',
+      titleColor: '#FAF7F0',
+      dayAccentColor: '#F9F5C8',
+      datePillBg: 'rgba(102, 90, 116, 0.72)',
+      datePillText: '#F9F5C8',
+      sectionTextColor: '#BCBECA',
+      sectionDividerColor: 'rgba(188, 190, 202, 0.28)',
+      cardTitleColor: '#FAF7F0',
+      cardLocationColor: '#BCBECA',
+      cardNotesColor: '#EAE6DF',
+      cardNotesBorder: 'rgba(188, 190, 202, 0.22)',
+      footerBorder: 'rgba(188, 190, 202, 0.32)',
+      footerTextColor: '#BCBECA',
+      metaBadgeBg: 'rgba(102, 90, 116, 0.72)',
+      metaBadgeText: '#F9F5C8',
+      summaryBorderColor: '#D9B69A',
+      summaryTextColor: '#F3EFE6',
+      tapeClasses: ['washi-tape-star-plum', 'washi-tape-star-gold', 'washi-tape-star-silver'],
+      captionColor: '#4A4640', // dark ink on white Polaroid paper
+      cardPalette: [
+        { bar: '#D9B69A', pillBg: 'rgba(217, 182, 154, 0.22)', pillText: '#F9F5C8' },
+        { bar: '#F9F5C8', pillBg: 'rgba(249, 245, 200, 0.18)', pillText: '#FAF7DC' },
+        { bar: '#BCBECA', pillBg: 'rgba(188, 190, 202, 0.22)', pillText: '#EEF0F7' },
+        { bar: '#8A7B9C', pillBg: 'rgba(102, 90, 116, 0.55)', pillText: '#F2E8FF' },
+      ],
+    },
+  };
 
   function estimateEffectiveCharUnits(str) {
     let units = 0;
@@ -261,30 +696,34 @@
   }
 
   function estimateSpotCardHeightPx(spot, theme = 'japanese') {
-    // Base card chrome + vertical spacing between cards
+    // Base card chrome + vertical spacing between cards (conservative to prevent any footer crowding)
     const baseByTheme = {
-      japanese: 58,
-      vintage: 72,
-      magazine: 64,
-      morandi: 72,
+      japanese: 66,
+      vintage: 82,
+      magazine: 72,
+      morandi: 82,
+      skycloud: 82,
+      terracotta: 82,
+      iceblue: 82,
+      starlight: 82,
     };
-    let h = baseByTheme[theme] || 66;
+    let h = baseByTheme[theme] || 76;
 
-    // Title wrapping (titles longer than ~18 CJK units wrap onto extra lines)
-    const nameLines = Math.max(1, Math.ceil(estimateEffectiveCharUnits(spot?.name || '') / 18));
-    if (nameLines > 1) h += (nameLines - 1) * 24;
+    // Title wrapping (titles longer than ~16 CJK units wrap onto extra lines)
+    const nameLines = Math.max(1, Math.ceil(estimateEffectiveCharUnits(spot?.name || '') / 16));
+    if (nameLines > 1) h += (nameLines - 1) * 25;
 
     // Location row
     const loc = String(spot?.location || '').trim();
     if (loc) {
-      const locLines = Math.max(1, Math.ceil(estimateEffectiveCharUnits(loc) / 32));
-      h += 6 + locLines * 18;
+      const locLines = Math.max(1, Math.ceil(estimateEffectiveCharUnits(loc) / 28));
+      h += 8 + locLines * 19;
     }
 
     // Notes block (explicit line breaks + conservative wrapped line count)
-    const notesLines = estimateWrappedLines(spot?.notes || '', theme === 'magazine' ? 24 : 25);
+    const notesLines = estimateWrappedLines(spot?.notes || '', theme === 'magazine' ? 21 : 22);
     if (notesLines > 0) {
-      h += 28 + notesLines * 23;
+      h += 32 + notesLines * 24;
     }
 
     return h;
@@ -298,33 +737,144 @@
     summaryText = '',
   } = {}) {
     const headerByTheme = {
-      japanese: 96,
-      vintage: 116,
-      magazine: 142,
-      morandi: 116, // includes 6px top palette bar
+      japanese: 102,
+      vintage: 122,
+      magazine: 148,
+      morandi: 122, // includes 6px top palette bar
+      skycloud: 122,
+      terracotta: 122,
+      iceblue: 122,
+      starlight: 122,
     };
-    const paddingVerticalPx = 58; // 32px top + 26px bottom
-    const footerPx = 54; // margin-top + border + padding + text
-    const sectionTitlePx = 38;
-    const safetyBufferPx = 42; // extra breathing room so cards never touch footer
+    const paddingVerticalPx = 58; // 30px top + 28px bottom
+    const footerPx = 58; // margin-top + border + padding + text
+    const sectionTitlePx = 40;
+    const safetyBufferPx = 56; // generous breathing room so cards never touch footer
 
     let usedPx =
-      paddingVerticalPx + (headerByTheme[theme] || 110) + footerPx + sectionTitlePx + safetyBufferPx;
+      paddingVerticalPx + (headerByTheme[theme] || 118) + footerPx + sectionTitlePx + safetyBufferPx;
 
     if (isFirstPage) {
       if (hasWeatherOrMood || summaryText) {
-        usedPx += hasWeatherOrMood ? 46 : 16;
+        usedPx += hasWeatherOrMood ? 48 : 18;
         if (summaryText) {
-          const summaryLines = estimateWrappedLines(summaryText, 28);
-          usedPx += 30 + summaryLines * 22;
+          const summaryLines = estimateWrappedLines(summaryText, 24);
+          usedPx += 32 + summaryLines * 23;
         }
       }
       if (photoCount > 0) {
-        usedPx += photoCount === 1 ? 255 : photoCount === 2 ? 230 : 210;
+        usedPx += photoCount === 1 ? 260 : photoCount === 2 ? 236 : 216;
       }
     }
 
-    return Math.max(220, JOURNAL_STANDARD_PAGE_HEIGHT_PX - usedPx);
+    return Math.max(200, JOURNAL_STANDARD_PAGE_HEIGHT_PX - usedPx);
+  }
+
+  // Real DOM height measurement for exact pixel-accurate pagination when canvas is visible
+  function measureDaySpotsIntoPagesDom(dayNum, spots, theme, options = {}) {
+    if (!Array.isArray(spots) || spots.length === 0) return [[]];
+    const liveCanvas = document.getElementById('journal-page-canvas');
+    const measuredWidth = liveCanvas?.clientWidth || 0;
+    if (measuredWidth < 320 || !document.body) return null;
+
+    const probe = document.createElement('article');
+    probe.className = `journal-page ${getThemeCanvasClasses(theme).join(' ')} relative overflow-hidden rounded-xl`;
+    probe.style.position = 'fixed';
+    probe.style.left = '-99999px';
+    probe.style.top = '0';
+    probe.style.width = `${measuredWidth}px`;
+    probe.style.height = `${JOURNAL_STANDARD_PAGE_HEIGHT_PX}px`;
+    probe.style.minHeight = `${JOURNAL_STANDARD_PAGE_HEIGHT_PX}px`;
+    probe.style.visibility = 'hidden';
+    probe.style.pointerEvents = 'none';
+    probe.style.zIndex = '-1';
+
+    try {
+      const dummyFirst = {
+        dayNum,
+        subPageIndex: 0,
+        subPageCount: 1,
+        globalPage: 1,
+        totalBookPages: 1,
+        spots,
+        showPolaroids: true,
+        showMeta: true,
+      };
+      probe.innerHTML = `<div class="relative z-10 flex-1 flex flex-col min-h-0">${buildJournalPageInnerHtml(dummyFirst, theme)}</div>`;
+      document.body.appendChild(probe);
+
+      const inner = probe.querySelector('.journal-page-inner');
+      const header = probe.querySelector('header');
+      const footer = probe.querySelector('footer');
+      const body = probe.querySelector('.journal-page-body');
+      if (!inner || !header || !footer || !body) return null;
+
+      const innerStyle = window.getComputedStyle(inner);
+      const padTop = parseFloat(innerStyle.paddingTop) || 30;
+      const padBottom = parseFloat(innerStyle.paddingBottom) || 28;
+      const topBarEl = probe.querySelector(':scope > div > div.grid.h-1\\.5');
+      const topBarH = topBarEl ? topBarEl.offsetHeight : 0;
+      const cloudFrameEl = probe.querySelector('.theme-cloud-frame');
+      const frameExtraH = cloudFrameEl ? 28 : 0; // 12px*2 margin + 2px*2 dotted border
+      const footerStyle = window.getComputedStyle(footer);
+      const footerTotalH =
+        footer.offsetHeight + (parseFloat(footerStyle.marginTop) || 14) + (parseFloat(footerStyle.marginBottom) || 0);
+      const headerTotalH = header.offsetHeight + (parseFloat(window.getComputedStyle(header).marginBottom) || 0);
+
+      // Measure first-page extras (meta + polaroids) and section heading
+      const bodyChildren = Array.from(body.children);
+      const entriesWrap = bodyChildren[bodyChildren.length - 1];
+      let firstPageExtrasH = 0;
+      for (let i = 0; i < bodyChildren.length - 1; i++) {
+        const st = window.getComputedStyle(bodyChildren[i]);
+        firstPageExtrasH +=
+          bodyChildren[i].offsetHeight + (parseFloat(st.marginTop) || 0) + (parseFloat(st.marginBottom) || 0);
+      }
+
+      const sectionHeadingEl = entriesWrap ? entriesWrap.firstElementChild : null;
+      const sectionHeadingH = sectionHeadingEl
+        ? sectionHeadingEl.offsetHeight +
+          (parseFloat(window.getComputedStyle(sectionHeadingEl).marginBottom) || 12) +
+          (parseFloat(window.getComputedStyle(entriesWrap).marginTop) || 8)
+        : 40;
+
+      const listContainer = entriesWrap ? entriesWrap.lastElementChild : null;
+      const cardEls = listContainer ? Array.from(listContainer.children) : [];
+      if (cardEls.length !== spots.length) return null;
+
+      const cardHeights = cardEls.map((el) => el.offsetHeight || 80);
+      const cardGapPx = theme === 'magazine' ? 2 : 14;
+      const safetyPx = 22;
+
+      const baseBodyBudget =
+        JOURNAL_STANDARD_PAGE_HEIGHT_PX - topBarH - frameExtraH - padTop - padBottom - headerTotalH - footerTotalH - sectionHeadingH - safetyPx;
+      const firstPageBudget = Math.max(180, baseBodyBudget - firstPageExtrasH);
+      const contPageBudget = Math.max(240, baseBodyBudget);
+
+      const pages = [];
+      let current = [];
+      let currentH = 0;
+
+      for (let i = 0; i < spots.length; i++) {
+        const budget = pages.length === 0 ? firstPageBudget : contPageBudget;
+        const itemH = cardHeights[i] + (current.length > 0 ? cardGapPx : 0);
+
+        if (current.length > 0 && currentH + itemH > budget) {
+          pages.push(current);
+          current = [spots[i]];
+          currentH = cardHeights[i];
+        } else {
+          current.push(spots[i]);
+          currentH += itemH;
+        }
+      }
+      if (current.length > 0) pages.push(current);
+      return pages;
+    } catch {
+      return null;
+    } finally {
+      probe.remove();
+    }
   }
 
   function splitSpotsIntoPages(spots, options = {}) {
@@ -380,12 +930,15 @@
       const effectiveWeather = getEffectiveJournalWeather(d, dayData);
       const hasWeatherOrMood = Boolean(WEATHER_OPTIONS[effectiveWeather] || MOOD_OPTIONS[dayData.mood]);
       const summaryText = (dayData.summary || '').trim();
-      const chunks = splitSpotsIntoPages(spots, {
+      const splitOptions = {
         theme,
         photoCount,
         hasWeatherOrMood,
         summaryText,
-      });
+      };
+      const chunks =
+        measureDaySpotsIntoPagesDom(d, spots, theme, splitOptions) ||
+        splitSpotsIntoPages(spots, splitOptions);
 
       chunks.forEach((chunk, subIdx) => {
         pages.push({
@@ -645,23 +1198,74 @@
     hydrateImagesInContainer(managerEl, journalRenderVersion);
   }
 
+  function getRecommendedStickerCategoryForTheme(theme) {
+    return THEME_TO_STICKER_CATEGORY[theme] || 'classic';
+  }
+
   function renderStickerPalette() {
     const paletteEl = document.getElementById('journal-sticker-palette');
+    const categoriesEl = document.getElementById('journal-sticker-categories');
+    const hintEl = document.getElementById('journal-sticker-link-hint');
     if (!paletteEl) return;
 
-    paletteEl.innerHTML = STICKER_LIBRARY.map(
-      (st) => `
-        <button
-          type="button"
-          data-add-sticker="${st.id}"
-          title="加入「${st.label}」貼紙"
-          class="group flex flex-col items-center justify-center gap-1 p-2 rounded-2xl bg-cream-100 hover:bg-cream-200 border border-cream-200 hover:border-forest-sage/50 transition-all"
-        >
-          <span class="w-9 h-9 block transition-transform group-hover:scale-110">${st.svg}</span>
-          <span class="text-[10px] text-ink-muted">${st.label}</span>
-        </button>
-      `
-    ).join('');
+    const currentTheme = app()?.getState?.()?.journal?.theme || 'japanese';
+    const recCat = getRecommendedStickerCategoryForTheme(currentTheme);
+    const recMeta = STICKER_CATEGORY_META.find((c) => c.id === recCat);
+
+    if (hintEl) {
+      if (THEME_TO_STICKER_CATEGORY[currentTheme] && recMeta) {
+        hintEl.textContent = `已為「${recMeta.linkedThemeName}」聯動「${recMeta.label}」專屬色票，亦可自由混搭`;
+      } else {
+        hintEl.textContent = '點擊加入手帳，並可自由切換分類、拖曳與旋轉';
+      }
+    }
+
+    if (categoriesEl) {
+      categoriesEl.innerHTML = STICKER_CATEGORY_META.map((cat) => {
+        const isActive = activeStickerCategory === cat.id;
+        const isLinkedRec = cat.id === recCat && Boolean(THEME_TO_STICKER_CATEGORY[currentTheme]);
+        return `
+          <button
+            type="button"
+            data-sticker-category="${cat.id}"
+            class="px-2.5 py-1 rounded-full text-[11px] font-medium transition-colors ${
+              isActive
+                ? 'bg-forest-sage text-white shadow-xs'
+                : 'bg-cream-100 hover:bg-forest-sage-soft text-ink-muted hover:text-forest-sage-dark border border-cream-300/80'
+            }"
+          >
+            ${cat.label}${isLinkedRec ? ' ✦' : ''}
+          </button>
+        `;
+      }).join('');
+    }
+
+    const effectiveCat = activeStickerCategory === 'recommended' ? recCat : activeStickerCategory;
+    const filteredStickers =
+      effectiveCat === 'all'
+        ? STICKER_LIBRARY
+        : STICKER_LIBRARY.filter((st) => st.category === effectiveCat);
+
+    paletteEl.innerHTML = filteredStickers
+      .map((st) => {
+        const useDarkTile = st.category === 'film';
+        return `
+          <button
+            type="button"
+            data-add-sticker="${st.id}"
+            title="加入「${st.label}」貼紙"
+            class="group flex flex-col items-center justify-center gap-1 p-2 rounded-2xl border transition-all ${
+              useDarkTile
+                ? 'bg-[#403D38] hover:bg-[#4C4742] border-[#665A74] hover:border-[#D9B69A]'
+                : 'bg-cream-100 hover:bg-cream-200 border-cream-200 hover:border-forest-sage/50'
+            }"
+          >
+            <span class="w-9 h-9 block transition-transform group-hover:scale-110">${st.svg}</span>
+            <span class="text-[10px] truncate max-w-full ${useDarkTile ? 'text-[#F9F5C8]' : 'text-ink-muted'}">${st.label}</span>
+          </button>
+        `;
+      })
+      .join('');
   }
 
   function buildPolaroidGalleryHtml(photos, theme) {
@@ -680,6 +1284,7 @@
       'washi-tape-morandi-blue',
       'washi-tape-morandi-rose',
     ];
+    const paletteCfg = PALETTE_THEME_CONFIGS[theme] || null;
 
     return `
       <div class="my-5 grid ${gridCols} items-center">
@@ -693,6 +1298,8 @@
                 ? `<span class="washi-tape washi-tape-ochre absolute -top-2.5 left-1/2 -translate-x-1/2 w-12 h-3.5 rotate-2 opacity-75"></span>`
                 : theme === 'morandi'
                 ? `<span class="washi-tape ${morandiTapeClasses[idx % 3]} absolute -top-2.5 left-1/2 -translate-x-1/2 w-14 h-3.5 -rotate-1 opacity-85"></span>`
+                : paletteCfg
+                ? `<span class="washi-tape ${paletteCfg.tapeClasses[idx % 3]} absolute -top-2.5 left-1/2 -translate-x-1/2 w-14 h-3.5 -rotate-1 opacity-85"></span>`
                 : '';
 
             const captionFont =
@@ -702,7 +1309,10 @@
                 ? 'font-serif italic text-[11px] text-[#6B543E]'
                 : theme === 'morandi'
                 ? 'font-serif italic text-[11px] text-[#7D766F]'
+                : paletteCfg
+                ? `font-serif italic text-[11px]`
                 : 'font-sans text-[10px] tracking-wider uppercase text-ink-muted';
+            const captionStyle = paletteCfg ? `style="color: ${paletteCfg.captionColor};"` : '';
 
             const imgToneClass =
               theme === 'vintage'
@@ -726,7 +1336,7 @@
                     class="w-full h-full object-cover transition-opacity duration-200 ${imgToneClass} ${needsAsync ? 'opacity-0' : ''}"
                   />
                 </div>
-                <figcaption class="mt-2 text-center truncate px-1 min-h-[16px] ${captionFont}">
+                <figcaption class="mt-2 text-center truncate px-1 min-h-[16px] ${captionFont}" ${captionStyle}>
                   ${app().escapeHtml(photo.caption || `Moment #0${idx + 1}`)}
                 </figcaption>
               </figure>
@@ -771,6 +1381,10 @@
     if (theme === 'japanese') return renderJapaneseLayout(payload);
     if (theme === 'vintage') return renderVintageLayout(payload);
     if (theme === 'morandi') return renderMorandiLayout(payload);
+    if (theme === 'skycloud') return renderCloudLayout(payload);
+    if (theme === 'terracotta') return renderSunshineLayout(payload);
+    if (theme === 'iceblue') return renderSnowflakeLayout(payload);
+    if (theme === 'starlight') return renderMoonstarsLayout(payload);
     return renderMagazineLayout(payload);
   }
 
@@ -784,14 +1398,9 @@
     const state = app().getState();
     const theme = state.journal?.theme || 'japanese';
 
-    // Sync theme class on canvas
-    canvas.classList.remove(
-      'journal-theme-japanese',
-      'journal-theme-vintage',
-      'journal-theme-magazine',
-      'journal-theme-morandi'
-    );
-    canvas.classList.add(`journal-theme-${theme}`);
+    // Sync theme classes (including theme-cloud / theme-sunshine / theme-snowflake / theme-moonstars)
+    canvas.classList.remove(...ALL_JOURNAL_THEME_CLASSES);
+    canvas.classList.add(...getThemeCanvasClasses(theme));
 
     journalRenderVersion++;
     const currentVersion = journalRenderVersion;
@@ -817,6 +1426,10 @@
         if (theme === 'morandi') {
           return `<span class="px-2.5 py-0.5 rounded-full bg-[#E6EBE6] text-[11px] text-[#58665A]">${text}</span>`;
         }
+        if (PALETTE_THEME_CONFIGS[theme]) {
+          const cfg = PALETTE_THEME_CONFIGS[theme];
+          return `<span class="px-2.5 py-0.5 rounded-full text-[11px]" style="background-color: ${cfg.metaBadgeBg}; color: ${cfg.metaBadgeText};">${text}</span>`;
+        }
         return `<span class="px-2.5 py-0.5 rounded-full bg-[#E6EDE8] text-[11px] text-[#2C3E35]">${text}</span>`;
       })
       .join('');
@@ -830,6 +1443,9 @@
         summaryHtml = `<blockquote class="pl-3.5 border-l-2 border-[#2C3E35] font-serif italic text-xs sm:text-sm text-[#2C3E35] leading-relaxed">“${escaped}”</blockquote>`;
       } else if (theme === 'morandi') {
         summaryHtml = `<blockquote class="morandi-art-card rounded-xl px-4 py-2.5 text-xs sm:text-sm italic text-[#5E5954] border-l-4 border-l-[#C9A9A6] leading-relaxed">「${escaped}」</blockquote>`;
+      } else if (PALETTE_THEME_CONFIGS[theme]) {
+        const cfg = PALETTE_THEME_CONFIGS[theme];
+        summaryHtml = `<blockquote class="${cfg.cardClass} rounded-xl px-4 py-2.5 text-xs sm:text-sm italic border-l-4 leading-relaxed" style="border-left-color: ${cfg.summaryBorderColor}; color: ${cfg.summaryTextColor};">「${escaped}」</blockquote>`;
       } else {
         summaryHtml = `<blockquote class="bg-[#FFFFFF]/85 border border-dashed border-[#6B8E78]/50 rounded-2xl px-4 py-2.5 text-xs sm:text-sm text-[#2C3E35] leading-relaxed">✎「${escaped}」</blockquote>`;
       }
@@ -1167,7 +1783,7 @@
 
     return `
       <!-- Top Subtle Morandi Color Palette Bar -->
-      <div class="grid grid-cols-4 h-1.5 w-full pointer-events-none">
+      <div class="grid grid-cols-4 h-1.5 w-full pointer-events-none shrink-0">
         <span style="background-color: #9EA99F;"></span>
         <span style="background-color: #95A3B0;"></span>
         <span style="background-color: #C9A9A6;"></span>
@@ -1236,6 +1852,420 @@
     `;
   }
 
+  // -------------------- LAYOUT E: 晴空雲朵 (theme-cloud — 橫線筆記＋點線內框＋手繪雙層雲朵) --------------------
+  function renderCloudLayout(payload) {
+    const { tripTitle, dayNumPadded, dateLabel, spots, polaroidHtml } = payload;
+    const metaBlockHtml = buildDailyMetaAndSummaryHtml(payload, 'skycloud');
+
+    const cloudStampSvg = `
+      <svg class="w-16 h-11 shrink-0 pointer-events-none select-none" viewBox="0 0 88 56" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+        <path d="M24 44H66C73.2 44 79 38.6 79 32C79 25.8 74 20.8 67.6 20.2C65.4 13.4 59 8.5 51.4 8.5C43.2 8.5 36.4 14.2 34.8 21.8C33.4 21.2 31.8 21 30.2 21C22.4 21 16 26.8 16 34C16 39.6 19.6 44 24 44Z" fill="#D1E1EE" stroke="#7597BA" stroke-width="1.8" stroke-linejoin="round"/>
+        <path d="M16 49H56C62 49 67 44.5 67 39C67 33.8 62.8 29.6 57.4 29.2C55.4 23.6 50 19.6 43.6 19.6C36.8 19.6 31.2 24.4 29.8 30.6C28.6 30.2 27.3 30 26 30C19.6 30 14.5 34.8 14.5 40.6C14.5 45.2 15.2 49 16 49Z" fill="#FFFFFF" stroke="#546F89" stroke-width="2" stroke-linejoin="round"/>
+        <circle cx="72" cy="12" r="2.2" fill="#D9CDBF"/>
+        <circle cx="11" cy="22" r="1.8" fill="#A2C0C8"/>
+      </svg>
+    `;
+
+    const spotsHtml =
+      spots.length === 0
+        ? `<div class="cloud-note-card py-10 px-5 text-center text-sm text-[#546F89]">
+            今日晴空尚留白，回到「旅行管家」加入景點後將以晴空筆記呈現 ☁️
+          </div>`
+        : `<div class="space-y-3.5">
+            ${spots
+              .map(
+                (spot) => `
+                <div class="cloud-note-card p-3.5 sm:p-4">
+                  <div class="flex flex-wrap items-center justify-between gap-2">
+                    <div class="flex flex-wrap items-center gap-2 min-w-0">
+                      <span class="font-mono text-xs font-semibold px-2.5 py-0.5 rounded-full bg-[#D1E1EE] text-[#2B445E]">
+                        ${app().escapeHtml(spot.time || '--:--')}
+                      </span>
+                      <h4 class="text-base font-bold text-[#2B3B4B]">${app().escapeHtml(spot.name)}</h4>
+                    </div>
+                    <span class="text-[10px] px-2.5 py-0.5 rounded-full bg-[#F2ECE3] text-[#5C5042] border border-[#D9CDBF] shrink-0">
+                      ${app().escapeHtml(spot.category || '景點')}
+                    </span>
+                  </div>
+                  ${
+                    spot.location
+                      ? `<div class="text-xs text-[#546F89] mt-1 flex items-center gap-1">
+                          <span>☁</span><span>${app().escapeHtml(spot.location)}</span>
+                        </div>`
+                      : ''
+                  }
+                  ${
+                    spot.notes
+                      ? `<p class="mt-2 pt-1.5 border-t border-dotted border-[#C4D4E4] text-xs sm:text-sm leading-relaxed text-[#36495B] whitespace-pre-line">
+                          ${app().escapeHtml(spot.notes)}
+                        </p>`
+                      : ''
+                  }
+                </div>
+              `
+              )
+              .join('')}
+          </div>`;
+
+    return `
+      <div class="theme-cloud-frame">
+        <div class="journal-page-inner">
+          <!-- Cloud Capsule Header -->
+          <header class="shrink-0 pb-4 border-b-2 border-dotted border-[#A2C0C8] flex items-center justify-between gap-3">
+            <div class="space-y-2 min-w-0">
+              <div class="flex flex-wrap items-center gap-2">
+                <span class="inline-flex items-center px-3.5 py-1 rounded-full bg-white/95 border border-[#7597BA] text-sm font-bold text-[#546F89] shadow-xs">
+                  Day ${dayNumPadded}
+                </span>
+                ${
+                  dateLabel
+                    ? `<span class="inline-flex items-center px-3 py-1 rounded-full bg-white/95 border border-[#C4D4E4] text-xs font-medium text-[#546F89]">
+                        ${app().escapeHtml(dateLabel)}
+                      </span>`
+                    : ''
+                }
+              </div>
+              <div class="inline-block max-w-full px-4 py-1.5 rounded-full bg-white/95 border border-[#C4D4E4] shadow-xs">
+                <h3 class="text-base sm:text-lg font-bold text-[#2B3B4B] truncate">
+                  ${app().escapeHtml(tripTitle)}
+                </h3>
+              </div>
+            </div>
+            ${cloudStampSvg}
+          </header>
+
+          <!-- Body -->
+          <div class="journal-page-body">
+            ${metaBlockHtml}
+            ${polaroidHtml}
+            <div class="mt-2">
+              <div class="inline-flex items-center gap-1.5 px-3 py-0.5 rounded-full bg-[#D1E1EE]/80 text-[11px] font-semibold text-[#334C66] mb-3">
+                <span>☁</span><span>SKY &amp; CLOUD NOTES</span>
+              </div>
+              ${spotsHtml}
+            </div>
+          </div>
+
+          <!-- Fixed Bottom Footer -->
+          <footer class="journal-page-footer border-t-2 border-dotted border-[#A2C0C8] flex items-center justify-between text-[10px] tracking-[0.2em] uppercase text-[#546F89]">
+            <span>STILLNESS &amp; LIGHT</span>
+            <span>PAGE ${payload.pageNumPadded} / ${payload.totalPagesPadded}</span>
+          </footer>
+        </div>
+      </div>
+    `;
+  }
+
+  // -------------------- LAYOUT F: 暖陽陶土 (theme-sunshine — 20px 方格紋＋斜貼紙膠帶拼貼卡) --------------------
+  function renderSunshineLayout(payload) {
+    const { tripTitle, dayNumPadded, dateLabel, spots, polaroidHtml } = payload;
+    const metaBlockHtml = buildDailyMetaAndSummaryHtml(payload, 'terracotta');
+
+    const spotsHtml =
+      spots.length === 0
+        ? `<div class="sunshine-collage-card py-10 px-5 text-center text-sm text-[#7A5B47]">
+            今日方格頁尚留白，回到「旅行管家」加入景點後將以暖陽拼貼呈現 ✦
+          </div>`
+        : `<div class="space-y-4">
+            ${spots
+              .map(
+                (spot) => `
+                <div class="sunshine-collage-card p-3.5 sm:p-4">
+                  <div class="flex flex-wrap items-center justify-between gap-2 pr-12">
+                    <div class="flex flex-wrap items-center gap-2 min-w-0">
+                      <span class="font-mono text-xs font-semibold px-2 py-0.5 rounded-xs bg-[#EFDEB6] text-[#6B492A] border border-[#D8B89A]">
+                        ${app().escapeHtml(spot.time || '--:--')}
+                      </span>
+                      <h4 class="font-serif text-base font-semibold text-[#3E2E24]">${app().escapeHtml(spot.name)}</h4>
+                    </div>
+                    <span class="text-[10px] px-2 py-0.5 rounded-xs bg-[#F5E8DC] text-[#8A4B2B] shrink-0">
+                      ${app().escapeHtml(spot.category || '景點')}
+                    </span>
+                  </div>
+                  ${
+                    spot.location
+                      ? `<div class="text-xs text-[#7A5B47] mt-1.5 flex items-center gap-1">
+                          <span class="text-[#C6825E]">▪</span><span>${app().escapeHtml(spot.location)}</span>
+                        </div>`
+                      : ''
+                  }
+                  ${
+                    spot.notes
+                      ? `<p class="mt-2 pt-1.5 border-t border-dashed border-[#DFCDBB] text-xs sm:text-sm leading-relaxed text-[#4A382D] whitespace-pre-line">
+                          ${app().escapeHtml(spot.notes)}
+                        </p>`
+                      : ''
+                  }
+                </div>
+              `
+              )
+              .join('')}
+          </div>`;
+
+    return `
+      <div class="journal-page-inner">
+        <!-- Grid Stationery Header -->
+        <header class="shrink-0 pb-4 border-b-2 border-[#C6825E]/60 flex items-end justify-between gap-3">
+          <div class="space-y-1.5 min-w-0">
+            <div class="inline-flex items-center gap-2">
+              <span class="px-2.5 py-0.5 bg-[#C6825E] text-[#FFFDF8] text-[10px] font-mono tracking-[0.2em] uppercase rounded-xs">
+                SUNSHINE GRID · DAY ${dayNumPadded}
+              </span>
+              ${
+                dateLabel
+                  ? `<span class="text-xs font-mono text-[#7A5B47] bg-[#EFDEB6]/80 px-2 py-0.5 rounded-xs">${app().escapeHtml(dateLabel)}</span>`
+                  : ''
+              }
+            </div>
+            <h3 class="font-serif text-xl sm:text-2xl font-bold text-[#3E2E24] tracking-wide">
+              ${app().escapeHtml(tripTitle)}
+            </h3>
+          </div>
+          <div class="shrink-0 text-right">
+            <span class="inline-block w-14 h-3.5 bg-[#D8B89A]/65 -rotate-3 border-x border-dashed border-[#C6825E]/50"></span>
+            <div class="text-[10px] font-mono tracking-widest text-[#8C5B3E] mt-1">NO.${payload.pageNumPadded}</div>
+          </div>
+        </header>
+
+        <!-- Body -->
+        <div class="journal-page-body">
+          ${metaBlockHtml}
+          ${polaroidHtml}
+          <div class="mt-3">
+            <div class="flex items-center gap-2 mb-3.5">
+              <span class="w-2.5 h-2.5 bg-[#C6825E] rotate-45 inline-block"></span>
+              <span class="text-[11px] font-mono tracking-[0.18em] uppercase text-[#8C5B3E] font-semibold">
+                WARM SUN COLLAGE NOTES
+              </span>
+              <span class="flex-1 h-[1px] bg-[#D8B89A]"></span>
+            </div>
+            ${spotsHtml}
+          </div>
+        </div>
+
+        <!-- Fixed Bottom Footer -->
+        <footer class="journal-page-footer border-t border-[#D8B89A] flex items-center justify-between text-[10px] tracking-[0.2em] uppercase text-[#8C5B3E]">
+          <span>STILLNESS &amp; LIGHT</span>
+          <span>PAGE ${payload.pageNumPadded} / ${payload.totalPagesPadded}</span>
+        </footer>
+      </div>
+    `;
+  }
+
+  // -------------------- LAYOUT G: 雪花冰藍 (theme-snowflake — 16px 點陣＋雙線冰晶外框＋幾何雪花＋無陰影細線卡) --------------------
+  function renderSnowflakeLayout(payload) {
+    const { tripTitle, dayNumPadded, dateLabel, spots, polaroidHtml } = payload;
+    const metaBlockHtml = buildDailyMetaAndSummaryHtml(payload, 'iceblue');
+
+    const snowflakeSvg = `
+      <svg class="w-12 h-12 shrink-0 pointer-events-none select-none" viewBox="0 0 64 64" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+        <g stroke="#1E5492" stroke-width="1.8" stroke-linecap="round">
+          <line x1="32" y1="6" x2="32" y2="58"/>
+          <line x1="9.5" y1="19" x2="54.5" y2="45"/>
+          <line x1="54.5" y1="19" x2="9.5" y2="45"/>
+          <path d="M27 12L32 17L37 12M27 52L32 47L37 52"/>
+          <path d="M13 26L19 24.5L17.5 18.5M51 38L45 39.5L46.5 45.5"/>
+          <path d="M46.5 18.5L45 24.5L51 26M17.5 45.5L19 39.5L13 38"/>
+        </g>
+        <polygon points="32,23 39.8,27.5 39.8,36.5 32,41 24.2,36.5 24.2,27.5" fill="#CBE3EF" stroke="#708CB4" stroke-width="1.6"/>
+        <circle cx="32" cy="32" r="2.8" fill="#86BBF6"/>
+      </svg>
+    `;
+
+    const spotsHtml =
+      spots.length === 0
+        ? `<div class="snowflake-wire-card py-10 px-5 text-center text-sm text-[#48678A]">
+            今日冰藍點陣尚留白，回到「旅行管家」加入景點後將以冬日線框呈現 ❄
+          </div>`
+        : `<div class="space-y-3">
+            ${spots
+              .map(
+                (spot) => `
+                <div class="snowflake-wire-card p-3.5 sm:p-4">
+                  <div class="flex flex-wrap items-center justify-between gap-2">
+                    <div class="flex flex-wrap items-center gap-2 min-w-0">
+                      <span class="font-mono text-xs font-semibold px-2.5 py-0.5 rounded-full bg-[#1E5492] text-white">
+                        ${app().escapeHtml(spot.time || '--:--')}
+                      </span>
+                      <h4 class="text-base font-semibold text-[#1C314A]">${app().escapeHtml(spot.name)}</h4>
+                    </div>
+                    <span class="text-[10px] px-2 py-0.5 rounded-sm border border-[#96B7D4] bg-[#CBE3EF]/55 text-[#1E5492] shrink-0">
+                      ${app().escapeHtml(spot.category || '景點')}
+                    </span>
+                  </div>
+                  ${
+                    spot.location
+                      ? `<div class="text-xs text-[#48678A] mt-1.5 flex items-center gap-1">
+                          <span class="text-[#708CB4]">◇</span><span>${app().escapeHtml(spot.location)}</span>
+                        </div>`
+                      : ''
+                  }
+                  ${
+                    spot.notes
+                      ? `<p class="mt-2 pt-1.5 border-t border-[#CBE3EF] text-xs sm:text-sm leading-relaxed text-[#2B425C] whitespace-pre-line">
+                          ${app().escapeHtml(spot.notes)}
+                        </p>`
+                      : ''
+                  }
+                </div>
+              `
+              )
+              .join('')}
+          </div>`;
+
+    return `
+      <div class="journal-page-inner">
+        <!-- Geometric Snowflake Crystal Header -->
+        <header class="shrink-0 pb-4 border-b border-[#708CB4] flex items-center justify-between gap-3">
+          <div class="flex items-center gap-3 min-w-0">
+            ${snowflakeSvg}
+            <div class="min-w-0 space-y-1">
+              <div class="text-[10px] font-mono tracking-[0.24em] uppercase text-[#708CB4]">
+                WINTER CRYSTAL · DAY ${dayNumPadded}
+              </div>
+              <h3 class="text-lg sm:text-xl font-bold text-[#1C314A] tracking-wide truncate">
+                ${app().escapeHtml(tripTitle)}
+              </h3>
+            </div>
+          </div>
+          ${
+            dateLabel
+              ? `<span class="shrink-0 px-3 py-1 rounded-full bg-[#1E5492] text-white text-[11px] font-mono">
+                  ${app().escapeHtml(dateLabel)}
+                </span>`
+              : ''
+          }
+        </header>
+
+        <!-- Body -->
+        <div class="journal-page-body">
+          ${metaBlockHtml}
+          ${polaroidHtml}
+          <div class="mt-2.5">
+            <div class="flex items-center gap-2 mb-3">
+              <span class="text-[#1E5492] text-xs">❄</span>
+              <span class="text-[11px] font-mono tracking-[0.2em] uppercase text-[#3B5E86] font-semibold">
+                ICE BLUE DOT LOG
+              </span>
+              <span class="flex-1 h-[1px] bg-[#96B7D4]"></span>
+            </div>
+            ${spotsHtml}
+          </div>
+        </div>
+
+        <!-- Fixed Bottom Footer -->
+        <footer class="journal-page-footer border-t border-[#708CB4] flex items-center justify-between text-[10px] tracking-[0.2em] uppercase text-[#48678A]">
+          <span>STILLNESS &amp; LIGHT</span>
+          <span>PAGE ${payload.pageNumPadded} / ${payload.totalPagesPadded}</span>
+        </footer>
+      </div>
+    `;
+  }
+
+  // -------------------- LAYOUT H: 星夜微光 (theme-moonstars — 深炭夜幕 #2E2B2A ＋彎月三星金線＋高對比暗色卡片) --------------------
+  function renderMoonstarsLayout(payload) {
+    const { tripTitle, dayNumPadded, dateLabel, spots, polaroidHtml } = payload;
+    const metaBlockHtml = buildDailyMetaAndSummaryHtml(payload, 'starlight');
+
+    const moonStarsSvg = `
+      <svg class="w-14 h-12 shrink-0 pointer-events-none select-none" viewBox="0 0 72 56" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+        <path d="M29 10C21.2 12.6 16.5 21 18.6 29.6C20.7 38.2 29.2 43.8 38 41.8C42.2 40.8 45.6 38.2 47.6 34.8C41.2 36.4 34.2 33.4 30.8 27.6C27.4 21.8 26.8 15.2 29 10Z" stroke="#F9F5C8" stroke-width="1.8" stroke-linejoin="round" fill="rgba(249,245,200,0.12)"/>
+        <path d="M51 10L52.6 15.4L58 17L52.6 18.6L51 24L49.4 18.6L44 17L49.4 15.4L51 10Z" stroke="#D9B69A" stroke-width="1.3" fill="#F9F5C8"/>
+        <path d="M61 25L62 28L65 29L62 30L61 33L60 30L57 29L60 28L61 25Z" fill="#D9B69A"/>
+        <path d="M12 16L13 18.8L15.8 19.8L13 20.8L12 23.6L11 20.8L8.2 19.8L11 18.8L12 16Z" fill="#BCBECA"/>
+      </svg>
+    `;
+
+    const spotsHtml =
+      spots.length === 0
+        ? `<div class="moonstars-night-card py-10 px-5 text-center text-sm text-[#BCBECA]">
+            今日星夜尚留白，回到「旅行管家」加入景點後將以星月金線呈現 ✦
+          </div>`
+        : `<div class="space-y-3.5">
+            ${spots
+              .map(
+                (spot) => `
+                <div class="moonstars-night-card p-3.5 sm:p-4">
+                  <div class="flex flex-wrap items-center justify-between gap-2">
+                    <div class="flex flex-wrap items-center gap-2 min-w-0">
+                      <span class="font-mono text-xs font-semibold px-2.5 py-0.5 rounded-md bg-[#2E2B2A]/85 border border-[#D9B69A]/45 text-[#F9F5C8]">
+                        ${app().escapeHtml(spot.time || '--:--')}
+                      </span>
+                      <h4 class="font-serif text-base font-semibold text-[#F5F2EB]">${app().escapeHtml(spot.name)}</h4>
+                    </div>
+                    <span class="text-[10px] px-2 py-0.5 rounded-full bg-[#665A74]/65 border border-[#BCBECA]/35 text-[#F9F5C8] shrink-0">
+                      ${app().escapeHtml(spot.category || '景點')}
+                    </span>
+                  </div>
+                  ${
+                    spot.location
+                      ? `<div class="text-xs text-[#D9B69A] mt-1.5 flex items-center gap-1">
+                          <span>✦</span><span>${app().escapeHtml(spot.location)}</span>
+                        </div>`
+                      : ''
+                  }
+                  ${
+                    spot.notes
+                      ? `<p class="mt-2 pt-1.5 border-t border-[#D9B69A]/30 text-xs sm:text-sm leading-relaxed text-[#F5F2EB] whitespace-pre-line">
+                          ${app().escapeHtml(spot.notes)}
+                        </p>`
+                      : ''
+                  }
+                </div>
+              `
+              )
+              .join('')}
+          </div>`;
+
+    return `
+      <div class="journal-page-inner">
+        <!-- Crescent Moon & Three Stars Gold-Line Header -->
+        <header class="shrink-0 pb-4 border-b border-[#F9F5C8]/65 flex items-center justify-between gap-3">
+          <div class="space-y-1.5 min-w-0">
+            <div class="inline-flex items-center gap-2 text-[10px] tracking-[0.26em] uppercase text-[#D9B69A]">
+              <span>MOON &amp; STARS</span>
+              <span>·</span>
+              <span>DAY ${dayNumPadded}</span>
+            </div>
+            <h3 class="font-serif text-xl sm:text-2xl font-semibold tracking-wide text-[#F5F2EB]">
+              ${app().escapeHtml(tripTitle)}
+            </h3>
+            ${
+              dateLabel
+                ? `<span class="inline-block text-[11px] px-2.5 py-0.5 rounded-full bg-[#665A74]/70 border border-[#D9B69A]/40 text-[#F9F5C8]">
+                    ${app().escapeHtml(dateLabel)}
+                  </span>`
+                : ''
+            }
+          </div>
+          ${moonStarsSvg}
+        </header>
+
+        <!-- Body -->
+        <div class="journal-page-body">
+          ${metaBlockHtml}
+          ${polaroidHtml}
+          <div class="mt-2.5">
+            <div class="flex items-center gap-2 mb-3">
+              <span class="text-[#F9F5C8] text-xs">✦</span>
+              <span class="text-[11px] tracking-[0.2em] uppercase text-[#D9B69A] font-medium">
+                STARLIGHT CHRONICLE
+              </span>
+              <span class="flex-1 h-[1px] bg-[#F9F5C8]/45"></span>
+            </div>
+            ${spotsHtml}
+          </div>
+        </div>
+
+        <!-- Fixed Bottom Footer (Starlight Yellow & Warm Gold) -->
+        <footer class="journal-page-footer border-t border-[#F9F5C8]/60 flex items-center justify-between text-[10px] tracking-[0.2em] uppercase text-[#F9F5C8]">
+          <span class="text-[#D9B69A]">STILLNESS &amp; LIGHT</span>
+          <span>PAGE ${payload.pageNumPadded} / ${payload.totalPagesPadded}</span>
+        </footer>
+      </div>
+    `;
+  }
+
   // ==================== STICKERS LAYER & DRAG INTERACTION ====================
   function buildPlacedStickersHtml(dayNum, interactive = true, subPageIndex = 0) {
     const dayData = ensureDayJournalData(dayNum);
@@ -1296,7 +2326,7 @@
     let pagesHtml = '';
     for (const pageEntry of bookPages) {
       pagesHtml += `
-        <article class="journal-print-sheet journal-theme-${theme} relative flex flex-col">
+        <article class="journal-print-sheet ${getThemeCanvasClasses(theme).join(' ')} relative flex flex-col">
           <div class="relative z-10 h-full flex flex-col flex-1">
             ${buildJournalPageInnerHtml(pageEntry, theme)}
           </div>
@@ -1552,7 +2582,7 @@
       renderJournalPage();
     });
 
-    // Theme Switcher
+    // Theme Switcher (auto-links sticker category for the 4 palette themes)
     document.getElementById('journal-theme-switcher')?.addEventListener('click', (e) => {
       const btn = e.target.closest('[data-journal-theme]');
       if (!btn) return;
@@ -1560,8 +2590,19 @@
       const state = app().getState();
       if (!state.journal) state.journal = { theme, days: {} };
       state.journal.theme = theme;
+      if (THEME_TO_STICKER_CATEGORY[theme]) {
+        activeStickerCategory = THEME_TO_STICKER_CATEGORY[theme];
+      }
       app().saveState();
       render();
+    });
+
+    // Sticker Category Filter Tabs (manual override / mix-and-match)
+    document.getElementById('journal-sticker-categories')?.addEventListener('click', (e) => {
+      const btn = e.target.closest('[data-sticker-category]');
+      if (!btn) return;
+      activeStickerCategory = btn.dataset.stickerCategory || 'all';
+      renderStickerPalette();
     });
 
     // Day Switcher (jumps to page 1 of selected day)
@@ -1720,7 +2761,9 @@
   // ==================== INIT ====================
   function resetForTrip() {
     activeJournalDay = 1;
+    activeSubPageIndex = 0;
     selectedStickerId = null;
+    activeStickerCategory = 'recommended';
   }
 
   window.TravelJournal = { render, resetForTrip };

@@ -1191,7 +1191,7 @@
           </div>
         </div>
 
-        <!-- Style Switcher (4 Themes: 2x2 compact grid on mobile/tablet, 4-col on desktop) -->
+        <!-- Style Switcher (8 Themes: 2-col on mobile/tablet, 4-col x 2 rows on desktop) -->
         <div class="space-y-2">
           <div class="text-[11px] font-medium text-ink-muted">手帳視覺風格</div>
           <div id="journal-theme-switcher" class="grid grid-cols-2 lg:grid-cols-4 gap-2 sm:gap-3">
@@ -1255,6 +1255,74 @@
               <div class="min-w-0">
                 <div class="text-xs sm:text-sm font-semibold text-ink truncate">莫蘭迪色系</div>
                 <div class="text-[10px] sm:text-[11px] text-ink-muted truncate">低飽和・霧粉灰藍</div>
+              </div>
+            </button>
+
+            <button
+              type="button"
+              data-journal-theme="skycloud"
+              class="theme-option-btn text-left p-2.5 sm:p-3 rounded-2xl border transition-all flex items-center gap-2.5"
+            >
+              <span class="w-9 h-9 rounded-xl shrink-0 border border-[#C4D4E4] bg-[#F5F8FB] p-1 grid grid-cols-2 gap-0.5 overflow-hidden">
+                <span class="rounded-[3px] bg-[#546F89]"></span>
+                <span class="rounded-[3px] bg-[#7597BA]"></span>
+                <span class="rounded-[3px] bg-[#A2C0C8]"></span>
+                <span class="rounded-[3px] bg-[#D9CDBF]"></span>
+              </span>
+              <div class="min-w-0">
+                <div class="text-xs sm:text-sm font-semibold text-ink truncate">晴空雲朵</div>
+                <div class="text-[10px] sm:text-[11px] text-ink-muted truncate">清爽藍灰・日常旅遊</div>
+              </div>
+            </button>
+
+            <button
+              type="button"
+              data-journal-theme="terracotta"
+              class="theme-option-btn text-left p-2.5 sm:p-3 rounded-2xl border transition-all flex items-center gap-2.5"
+            >
+              <span class="w-9 h-9 rounded-xl shrink-0 border border-[#DFCDBB] bg-[#FAF6F0] p-1 grid grid-cols-2 gap-0.5 overflow-hidden">
+                <span class="rounded-[3px] bg-[#C6825E]"></span>
+                <span class="rounded-[3px] bg-[#D8B89A]"></span>
+                <span class="rounded-[3px] bg-[#EFDEB6]"></span>
+                <span class="rounded-[3px] bg-[#C0D5E0]"></span>
+              </span>
+              <div class="min-w-0">
+                <div class="text-xs sm:text-sm font-semibold text-ink truncate">暖陽陶土</div>
+                <div class="text-[10px] sm:text-[11px] text-ink-muted truncate">陶橘暖杏・美食散步</div>
+              </div>
+            </button>
+
+            <button
+              type="button"
+              data-journal-theme="iceblue"
+              class="theme-option-btn text-left p-2.5 sm:p-3 rounded-2xl border transition-all flex items-center gap-2.5"
+            >
+              <span class="w-9 h-9 rounded-xl shrink-0 border border-[#C1D7E8] bg-[#F4F8FC] p-1 grid grid-cols-2 gap-0.5 overflow-hidden">
+                <span class="rounded-[3px] bg-[#1E5492]"></span>
+                <span class="rounded-[3px] bg-[#708CB4]"></span>
+                <span class="rounded-[3px] bg-[#86BBF6]"></span>
+                <span class="rounded-[3px] bg-[#DED3BA]"></span>
+              </span>
+              <div class="min-w-0">
+                <div class="text-xs sm:text-sm font-semibold text-ink truncate">雪花冰藍</div>
+                <div class="text-[10px] sm:text-[11px] text-ink-muted truncate">清冽冰藍・冬季旅途</div>
+              </div>
+            </button>
+
+            <button
+              type="button"
+              data-journal-theme="starlight"
+              class="theme-option-btn text-left p-2.5 sm:p-3 rounded-2xl border transition-all flex items-center gap-2.5"
+            >
+              <span class="w-9 h-9 rounded-xl shrink-0 border border-[#665A74] bg-[#403D38] p-1 grid grid-cols-2 gap-0.5 overflow-hidden">
+                <span class="rounded-[3px] bg-[#665A74]"></span>
+                <span class="rounded-[3px] bg-[#D9B69A]"></span>
+                <span class="rounded-[3px] bg-[#F9F5C8]"></span>
+                <span class="rounded-[3px] bg-[#BCBECA]"></span>
+              </span>
+              <div class="min-w-0">
+                <div class="text-xs sm:text-sm font-semibold text-ink truncate">星夜微光</div>
+                <div class="text-[10px] sm:text-[11px] text-ink-muted truncate">深邃夜幕・暖金微光</div>
               </div>
             </button>
           </div>
@@ -1370,7 +1438,7 @@
             <div class="flex items-center justify-between">
               <div>
                 <h3 class="font-serif text-base font-semibold text-ink">SVG 旅遊裝飾貼紙</h3>
-                <p class="text-[11px] text-ink-muted mt-0.5">點擊加入手帳，並可自由拖曳與旋轉</p>
+                <p id="journal-sticker-link-hint" class="text-[11px] text-ink-muted mt-0.5">點擊加入手帳，並可自由拖曳與旋轉</p>
               </div>
               <button
                 id="btn-clear-day-stickers"
@@ -1379,6 +1447,11 @@
               >
                 清除本頁貼紙
               </button>
+            </div>
+
+            <!-- Sticker Category Tabs (Auto-synced with Theme, Manual Mix-and-Match Supported) -->
+            <div id="journal-sticker-categories" class="flex flex-wrap items-center gap-1.5">
+              <!-- Rendered by journal.js -->
             </div>
 
             <div id="journal-sticker-palette" class="grid grid-cols-4 gap-2">

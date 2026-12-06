@@ -1501,7 +1501,16 @@
         notifiedKeys: Array.isArray(raw.reminders?.notifiedKeys) ? raw.reminders.notifiedKeys : [],
       },
       journal: {
-        theme: ['japanese', 'vintage', 'magazine', 'morandi'].includes(raw.journal?.theme)
+        theme: [
+          'japanese',
+          'vintage',
+          'magazine',
+          'morandi',
+          'skycloud',
+          'terracotta',
+          'iceblue',
+          'starlight',
+        ].includes(raw.journal?.theme)
           ? raw.journal.theme
           : 'japanese',
         days:
