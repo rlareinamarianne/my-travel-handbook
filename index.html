@@ -5,11 +5,11 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>旅途拾光｜旅行管家與手帳生成器</title>
 
-  <!-- Google Fonts: Core Serif/Sans + 5 Full-TC Harmonious Handwritten Font Stacks -->
+  <!-- Google Fonts: Core Serif/Sans + 5 Handwritten Latin/Numeric & CJK Font Stacks -->
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link
-    href="https://fonts.googleapis.com/css2?family=Cactus+Classical+Serif&family=Caveat:wght@500;600&family=Cormorant+Garamond:ital,wght@0,500;0,600;0,700;1,500&family=Klee+One:wght@400;600&family=LXGW+WenKai+Mono+TC:wght@400;700&family=LXGW+WenKai+TC:wght@400;700&family=Noto+Sans+TC:wght@300;400;500;600&family=Noto+Serif+TC:wght@500;600;700&family=Zen+Maru+Gothic:wght@400;500;700&display=swap"
+    href="https://fonts.googleapis.com/css2?family=Architects+Daughter&family=Caveat:wght@500;600;700&family=Cormorant+Garamond:ital,wght@0,500;0,600;0,700;1,500&family=Hachi+Maru+Pop&family=Klee+One:wght@400;600&family=LXGW+WenKai+TC:wght@400;700&family=Mali:wght@400;600&family=Noto+Sans+TC:wght@300;400;500;600&family=Noto+Serif+TC:wght@500;600;700&family=Patrick+Hand&family=Plus+Jakarta+Sans:wght@400;500;600;700&family=Shadows+Into+Light&family=Yuji+Syuku&family=Zen+Maru+Gothic:wght@400;500;700&display=swap"
     rel="stylesheet"
   />
 
@@ -1328,29 +1328,76 @@
             </div>
           </div>
 
-          <!-- Custom Local Journal Font Selector (On-Demand Loading via <select>, No Preload Overhead) -->
-          <div class="flex flex-wrap items-center gap-2.5 pt-0.5">
-            <label for="journalFontSelect" class="text-[11px] font-medium text-ink-muted shrink-0">
-              手帳字體
-            </label>
-            <select
-              id="journalFontSelect"
-              aria-label="選擇手帳字體"
-              class="px-3 py-1.5 rounded-xl border border-cream-300 bg-cream-50 hover:border-forest-sage focus:outline-none focus:border-forest-sage text-xs sm:text-sm text-ink transition-colors min-w-[200px] cursor-pointer"
-            >
-              <option value="'Noto Sans TC', sans-serif">預設黑體（Noto Sans TC）</option>
-              <option value="'JasonHandwriting4', 'Noto Sans TC', sans-serif">清松手寫體 4（清秀自然）</option>
-              <option value="'NaikaiFont', 'Noto Sans TC', sans-serif">內海字體（溫潤手寫楷書）</option>
-              <option value="'HanyiSentyDiary', 'Noto Sans TC', sans-serif">新蒂日記體（日系手寫筆記）</option>
-              <option value="'HYManBuTiF', 'Noto Sans TC', sans-serif">漢儀漫步體（輕鬆圓潤手寫）</option>
-              <option value="'SentyCreamPuff', 'Noto Sans TC', sans-serif">新蒂泡芙體（澎軟可愛圓體）</option>
-              <option value="'SentyMARUKO', 'Noto Sans TC', sans-serif">新蒂小丸子體（活潑童趣）</option>
-              <option value="'HYYongZiYeZiShu', 'Noto Sans TC', sans-serif">椰子樹繁體（俏皮度假手寫）</option>
-              <option value="'SentyCaramel', 'Noto Sans TC', sans-serif">新蒂焦糖體（溫柔甜美手寫）</option>
-            </select>
-            <span id="journal-font-loading-hint" class="text-[11px] text-ink-light">
-              切換後自動按需載入，不拖慢初始開啟速度
-            </span>
+          <!-- Handwritten Font Selector (Default + 5 CJK/Latin/Numeric Handwritten Styles with Live Stroke Preview) -->
+          <div class="space-y-1.5 pt-0.5">
+            <div class="text-[11px] font-medium text-ink-muted">手寫字體（繁中・英文・數字即時筆觸預覽）</div>
+            <div id="journal-handwriting-switcher" class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2">
+              <button
+                type="button"
+                data-font-id="default"
+                aria-pressed="true"
+                class="journal-font-btn text-left px-3 py-2 rounded-2xl border border-cream-300 bg-cream-50 hover:border-forest-sage transition-all"
+                style="font-family: 'Plus Jakarta Sans', 'Noto Sans TC', sans-serif;"
+              >
+                <div class="text-xs font-semibold text-ink truncate">清秀標準體</div>
+                <div class="text-[11px] text-ink-muted truncate mt-0.5">Day 1 · 09:30 / 12.06</div>
+              </button>
+
+              <button
+                type="button"
+                data-font-id="pen"
+                aria-pressed="false"
+                class="journal-font-btn text-left px-3 py-2 rounded-2xl border border-cream-300 bg-cream-50 hover:border-forest-sage transition-all"
+                style="font-family: 'Patrick Hand', 'Klee One', 'LXGW WenKai TC', sans-serif;"
+              >
+                <div class="text-xs font-semibold text-ink truncate">硬筆鋼筆體</div>
+                <div class="text-[11px] text-ink-muted truncate mt-0.5">Day 1 · 09:30 / 12.06</div>
+              </button>
+
+              <button
+                type="button"
+                data-font-id="wenkai"
+                aria-pressed="false"
+                class="journal-font-btn text-left px-3 py-2 rounded-2xl border border-cream-300 bg-cream-50 hover:border-forest-sage transition-all"
+                style="font-family: 'Caveat', 'LXGW WenKai TC', 'Noto Serif TC', cursive, serif;"
+              >
+                <div class="text-xs font-semibold text-ink truncate">文楷隨筆體</div>
+                <div class="text-[12px] text-ink-muted truncate mt-0.5">Day 1 · 09:30 / 12.06</div>
+              </button>
+
+              <button
+                type="button"
+                data-font-id="cute"
+                aria-pressed="false"
+                class="journal-font-btn text-left px-3 py-2 rounded-2xl border border-cream-300 bg-cream-50 hover:border-forest-sage transition-all"
+                style="font-family: 'Mali', 'Zen Maru Gothic', 'LXGW WenKai TC', sans-serif;"
+              >
+                <div class="text-xs font-semibold text-ink truncate">圓潤可愛體</div>
+                <div class="text-[11px] text-ink-muted truncate mt-0.5">Day 1 · 09:30 / 12.06</div>
+              </button>
+
+              <button
+                type="button"
+                data-font-id="ink"
+                aria-pressed="false"
+                class="journal-font-btn text-left px-3 py-2 rounded-2xl border border-cream-300 bg-cream-50 hover:border-forest-sage transition-all"
+                style="font-family: 'Shadows Into Light', 'Yuji Syuku', 'LXGW WenKai TC', serif;"
+              >
+                <div class="text-xs font-semibold text-ink truncate">復古墨水體</div>
+                <div class="text-[11px] text-ink-muted truncate mt-0.5">Day 1 · 09:30 / 12.06</div>
+              </button>
+
+              <button
+                type="button"
+                data-font-id="sketch"
+                aria-pressed="false"
+                class="journal-font-btn text-left px-3 py-2 rounded-2xl border border-cream-300 bg-cream-50 hover:border-forest-sage transition-all"
+                style="font-family: 'Architects Daughter', 'Hachi Maru Pop', 'Klee One', 'LXGW WenKai TC', sans-serif;"
+              >
+                <div class="text-xs font-semibold text-ink truncate">旅行速寫體</div>
+                <div class="text-[11px] text-ink-muted truncate mt-0.5">Day 1 · 09:30 / 12.06</div>
+              </button>
+            </div>
           </div>
         </div>
 

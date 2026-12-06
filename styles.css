@@ -1,70 +1,8 @@
-/* ==================== CUSTOM LOCAL JOURNAL FONTS (ON-DEMAND VIA @font-face) ==================== */
-@font-face {
-  font-family: 'HanyiSentyDiary';
-  src: url('./fonts/HanyiSentyDiary.ttf') format('truetype');
-  font-weight: 400;
-  font-style: normal;
-  font-display: swap;
-}
-
-@font-face {
-  font-family: 'HYManBuTiF';
-  src: url('./fonts/HYManBuTiF.ttf') format('truetype');
-  font-weight: 400;
-  font-style: normal;
-  font-display: swap;
-}
-
-@font-face {
-  font-family: 'JasonHandwriting4';
-  src: url('./fonts/JasonHandwriting4.ttf') format('truetype');
-  font-weight: 400;
-  font-style: normal;
-  font-display: swap;
-}
-
-@font-face {
-  font-family: 'NaikaiFont';
-  src: url('./fonts/NaikaiFont-Regular-Lite.ttf') format('truetype');
-  font-weight: 400;
-  font-style: normal;
-  font-display: swap;
-}
-
-@font-face {
-  font-family: 'SentyCaramel';
-  src: url('./fonts/SentyCaramel.ttf') format('truetype');
-  font-weight: 400;
-  font-style: normal;
-  font-display: swap;
-}
-
-@font-face {
-  font-family: 'SentyCreamPuff';
-  src: url('./fonts/SentyCreamPuff.ttf') format('truetype');
-  font-weight: 400;
-  font-style: normal;
-  font-display: swap;
-}
-
-@font-face {
-  font-family: 'SentyMARUKO';
-  src: url('./fonts/SentyMARUKO.ttf') format('truetype');
-  font-weight: 400;
-  font-style: normal;
-  font-display: swap;
-}
-
-@font-face {
-  font-family: 'HYYongZiYeZiShu';
-  src: url('./fonts/汉仪永字椰子树繁体.ttf') format('truetype');
-  font-weight: 400;
-  font-style: normal;
-  font-display: swap;
-}
-
 :root {
-  --journal-font: 'Noto Sans TC', sans-serif;
+  --handwriting-latin-num: 'Plus Jakarta Sans';
+  --handwriting-cjk: 'Noto Sans TC';
+  --journal-font: var(--handwriting-latin-num), var(--handwriting-cjk), sans-serif;
+  --journal-line-height: 1.6;
 }
 
 /* Subtle oat-milk paper grain texture (#F7F8F5 base) */
@@ -624,8 +562,8 @@ body.is-spot-dragging {
     drop-shadow(0 2px 6px rgba(14, 12, 18, 0.5));
 }
 
-/* ==================== CUSTOM JOURNAL FONT VARIABLE APPLICATION ==================== */
-/* Applies --journal-font across journal canvas, preview cards, headings, body, editable summary & print sheets */
+/* ==================== HANDWRITTEN FONT VARIABLE SYSTEM (STABLE LINE-HEIGHT FOR PAGINATION) ==================== */
+/* Applies --journal-font (Latin/Numeric + CJK stack) consistently without disturbing page pagination height */
 .journal-page,
 .journal-page .journal-page-inner,
 .journal-page .font-serif,
@@ -643,6 +581,11 @@ body.is-spot-dragging {
 #journal-day-summary-input {
   font-family: var(--journal-font) !important;
   font-variant-numeric: tabular-nums;
+}
+
+.journal-page .journal-page-body p,
+.journal-print-sheet .journal-page-body p {
+  line-height: var(--journal-line-height, 1.6);
 }
 
 /* Active pill states for Palette Swatches & Font Switcher */

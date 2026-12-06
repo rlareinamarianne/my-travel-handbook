@@ -4429,81 +4429,121 @@
     });
   }
 
-  // ==================== CUSTOM JOURNAL FONT SELECTOR (ON-DEMAND + PERSISTENCE) ====================
-  const JOURNAL_FONT_STORAGE_KEY = 'handbook_selected_font';
-  const DEFAULT_JOURNAL_FONT = "'Noto Sans TC', sans-serif";
-
-  function extractPrimaryFontName(fontStack) {
-    const first = String(fontStack || '').split(',')[0] || '';
-    return first.trim().replace(/^['"]|['"]$/g, '');
-  }
+  // ==================== HANDWRITING FONT SELECTOR (DEFAULT + 5 GOOGLE FONTS STACKS) ====================
+  const JOURNAL_HANDWRITING_STORAGE_KEY = 'journal_handwriting_font';
+  const JOURNAL_HANDWRITING_FONTS = {
+    default: {
+      label: '清秀標準體',
+      latinNum: "'Plus Jakarta Sans'",
+      cjk: "'Noto Sans TC'",
+      stack: "'Plus Jakarta Sans', 'Noto Sans TC', system-ui, sans-serif",
+      lineHeight: '1.6',
+    },
+    pen: {
+      label: '硬筆鋼筆體',
+      latinNum: "'Patrick Hand'",
+      cjk: "'Klee One'",
+      stack: "'Patrick Hand', 'Klee One', 'LXGW WenKai TC', sans-serif",
+      lineHeight: '1.62',
+    },
+    wenkai: {
+      label: '文楷隨筆體',
+      latinNum: "'Caveat'",
+      cjk: "'LXGW WenKai TC'",
+      stack: "'Caveat', 'LXGW WenKai TC', 'Noto Serif TC', cursive, serif",
+      lineHeight: '1.62',
+    },
+    cute: {
+      label: '圓潤可愛體',
+      latinNum: "'Mali'",
+      cjk: "'Zen Maru Gothic'",
+      stack: "'Mali', 'Zen Maru Gothic', 'LXGW WenKai TC', sans-serif",
+      lineHeight: '1.6',
+    },
+    ink: {
+      label: '復古墨水體',
+      latinNum: "'Shadows Into Light'",
+      cjk: "'Yuji Syuku'",
+      stack: "'Shadows Into Light', 'Yuji Syuku', 'LXGW WenKai TC', serif",
+      lineHeight: '1.62',
+    },
+    sketch: {
+      label: '旅行速寫體',
+      latinNum: "'Architects Daughter'",
+      cjk: "'Hachi Maru Pop'",
+      stack: "'Architects Daughter', 'Hachi Maru Pop', 'Klee One', 'LXGW WenKai TC', sans-serif",
+      lineHeight: '1.6',
+    },
+  };
 
   async function ensureActiveJournalFontReady() {
     if (!document.fonts) return;
     try {
-      const currentVar =
-        document.documentElement.style.getPropertyValue('--journal-font').trim() ||
-        getComputedStyle(document.documentElement).getPropertyValue('--journal-font').trim();
-      const primaryName = extractPrimaryFontName(currentVar);
-      if (primaryName && primaryName !== 'Noto Sans TC' && primaryName !== 'sans-serif') {
-        await document.fonts.load(`16px "${primaryName}"`);
-      }
       await document.fonts.ready;
     } catch {
       // Ignore font load errors and fall back safely
     }
   }
 
-  function applySelectedJournalFont(fontValue, { persist = true, rerender = false } = {}) {
-    const selectEl = document.getElementById('journalFontSelect');
-    const hintEl = document.getElementById('journal-font-loading-hint');
-    const validOptions = selectEl ? Array.from(selectEl.options).map((o) => o.value) : [];
-    const resolvedFont =
-      fontValue && (validOptions.length === 0 || validOptions.includes(fontValue))
-        ? fontValue
-        : DEFAULT_JOURNAL_FONT;
+  function applyHandwritingFont(fontId, { persist = true, rerender = false } = {}) {
+    const resolvedId = JOURNAL_HANDWRITING_FONTS[fontId] ? fontId : 'default';
+    const spec = JOURNAL_HANDWRITING_FONTS[resolvedId];
+    const rootStyle = document.documentElement.style;
+    rootStyle.setProperty('--handwriting-latin-num', spec.latinNum);
+    rootStyle.setProperty('--handwriting-cjk', spec.cjk);
+    rootStyle.setProperty('--journal-font', spec.stack);
+    rootStyle.setProperty('--journal-line-height', spec.lineHeight);
 
-    document.documentElement.style.setProperty('--journal-font', resolvedFont);
-    if (selectEl && selectEl.value !== resolvedFont) {
-      selectEl.value = resolvedFont;
-    }
+    document.querySelectorAll('#journal-handwriting-switcher [data-font-id]').forEach((btn) => {
+      const isAct = btn.dataset.fontId === resolvedId;
+      btn.classList.toggle('active', isAct);
+      btn.setAttribute('aria-pressed', isAct ? 'true' : 'false');
+    });
+
     if (persist) {
       try {
-        localStorage.setItem(JOURNAL_FONT_STORAGE_KEY, resolvedFont);
+        localStorage.setItem(JOURNAL_HANDWRITING_STORAGE_KEY, resolvedId);
       } catch {}
+      const trip = getActiveTrip();
+      if (trip?.journal) {
+        trip.journal.font = resolvedId;
+        saveState();
+      }
     }
 
-    const primaryName = extractPrimaryFontName(resolvedFont);
-    if (primaryName && primaryName !== 'Noto Sans TC' && document.fonts) {
-      if (hintEl) hintEl.textContent = '載入自訂字體中，完成後將自動套用...';
-      document.fonts
-        .load(`16px "${primaryName}"`)
-        .then(() => document.fonts.ready)
-        .then(() => {
-          if (hintEl) hintEl.textContent = '已套用自訂手寫字體（支援 PNG / PDF 匯出）';
-          if (rerender) window.TravelJournal?.render?.();
-        })
-        .catch(() => {
-          if (hintEl) hintEl.textContent = '字體載入逾時，已暫時使用預設字體顯示';
-        });
-    } else {
-      if (hintEl) hintEl.textContent = '切換後自動按需載入，不拖慢初始開啟速度';
-      if (rerender) window.TravelJournal?.render?.();
+    if (rerender) {
+      window.TravelJournal?.render?.();
+      if (document.fonts && document.fonts.ready) {
+        document.fonts.ready.then(() => window.TravelJournal?.render?.());
+      }
     }
   }
 
   function initJournalFontSelector() {
-    const selectEl = document.getElementById('journalFontSelect');
-    let savedFont = DEFAULT_JOURNAL_FONT;
+    // Clean up obsolete local-font storage key if present
     try {
-      const stored = localStorage.getItem(JOURNAL_FONT_STORAGE_KEY);
-      if (stored) savedFont = stored;
+      localStorage.removeItem('handbook_selected_font');
     } catch {}
 
-    applySelectedJournalFont(savedFont, { persist: false, rerender: false });
+    let savedFontId = 'default';
+    try {
+      const stored = localStorage.getItem(JOURNAL_HANDWRITING_STORAGE_KEY);
+      if (stored && JOURNAL_HANDWRITING_FONTS[stored]) {
+        savedFontId = stored;
+      } else {
+        const tripFont = getActiveTrip()?.journal?.font;
+        if (tripFont && JOURNAL_HANDWRITING_FONTS[tripFont]) {
+          savedFontId = tripFont;
+        }
+      }
+    } catch {}
 
-    selectEl?.addEventListener('change', (e) => {
-      applySelectedJournalFont(e.target.value, { persist: true, rerender: true });
+    applyHandwritingFont(savedFontId, { persist: false, rerender: false });
+
+    document.getElementById('journal-handwriting-switcher')?.addEventListener('click', (e) => {
+      const btn = e.target.closest('[data-font-id]');
+      if (!btn) return;
+      applyHandwritingFont(btn.dataset.fontId, { persist: true, rerender: true });
     });
   }
 
