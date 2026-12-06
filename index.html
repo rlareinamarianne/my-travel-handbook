@@ -388,7 +388,16 @@
             <!-- Day pills injected by JS -->
           </div>
 
-          <div class="flex items-center gap-2 shrink-0">
+          <div class="flex flex-wrap items-center gap-2 shrink-0">
+            <button
+              id="btn-calibrate-all-times"
+              type="button"
+              title="依備註停留時長、兩點路程與航班錨點，一鍵校準整趟旅程（Day 1 至最後一天）的行程時間"
+              class="inline-flex items-center justify-center gap-1 px-3 py-2 rounded-2xl text-xs font-medium bg-cream-50 hover:bg-cream-200 text-ink-muted hover:text-ink border border-cream-300/90 transition-colors shrink-0 whitespace-nowrap"
+            >
+              <span>⏱️ 校準全旅程時間</span>
+            </button>
+
             <button
               id="btn-optimize-route"
               type="button"
@@ -1321,9 +1330,32 @@
           </div>
         </aside>
 
-        <!-- Right Stage: Vertical A5/A4 Proportioned Journal Page -->
+        <!-- Right Stage: Vertical A5/A4 Proportioned Journal Page with Auto Pagination Controls -->
         <div class="lg:col-span-8 flex justify-center">
-          <div class="w-full max-w-[620px]">
+          <div class="w-full max-w-[620px] space-y-3">
+            <!-- Top Pagination Bar -->
+            <div class="journal-no-print flex flex-wrap items-center justify-between gap-2 px-3.5 py-2 rounded-2xl bg-cream-50 border border-cream-300/85 shadow-xs text-xs">
+              <button
+                id="btn-journal-prev-top"
+                type="button"
+                class="inline-flex items-center gap-1 px-2.5 py-1 rounded-xl font-medium bg-cream-100 hover:bg-forest-sage-soft text-ink hover:text-forest-sage-dark border border-cream-300/80 transition-colors disabled:opacity-40 disabled:pointer-events-none"
+              >
+                <span>← 上一頁</span>
+              </button>
+
+              <div id="journal-page-indicator-top" class="flex flex-wrap items-center justify-center gap-1 text-ink-muted font-medium">
+                <span>第 1 / 1 頁</span>
+              </div>
+
+              <button
+                id="btn-journal-next-top"
+                type="button"
+                class="inline-flex items-center gap-1 px-2.5 py-1 rounded-xl font-medium bg-cream-100 hover:bg-forest-sage-soft text-ink hover:text-forest-sage-dark border border-cream-300/80 transition-colors disabled:opacity-40 disabled:pointer-events-none"
+              >
+                <span>下一頁 →</span>
+              </button>
+            </div>
+
             <article
               id="journal-page-canvas"
               class="journal-page journal-theme-japanese relative w-full overflow-hidden rounded-xl transition-all duration-300"
@@ -1336,8 +1368,31 @@
               <div id="journal-stickers-layer" class="absolute inset-0 z-20 pointer-events-none"></div>
             </article>
 
-            <p class="journal-no-print text-center text-[11px] text-ink-light mt-3">
-              提示：點擊手帳上的貼紙可旋轉、縮放或移除；按住即可拖曳到任意角落。
+            <!-- Bottom Pagination & Multi-Page Guidance Bar -->
+            <div class="journal-no-print flex flex-wrap items-center justify-between gap-2 px-3.5 py-2.5 rounded-2xl bg-cream-50 border border-cream-300/85 shadow-xs text-xs">
+              <button
+                id="btn-journal-prev-bottom"
+                type="button"
+                class="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl font-medium bg-cream-100 hover:bg-forest-sage-soft text-ink hover:text-forest-sage-dark border border-cream-300/80 transition-colors disabled:opacity-40 disabled:pointer-events-none"
+              >
+                <span>← 上一頁</span>
+              </button>
+
+              <div id="journal-page-pills-bottom" class="flex flex-wrap items-center justify-center gap-1">
+                <!-- Page number pills rendered by journal.js -->
+              </div>
+
+              <button
+                id="btn-journal-next-bottom"
+                type="button"
+                class="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl font-medium bg-forest-sage hover:bg-forest-sage-dark text-white transition-colors disabled:opacity-40 disabled:pointer-events-none"
+              >
+                <span>下一頁 →</span>
+              </button>
+            </div>
+
+            <p class="journal-no-print text-center text-[11px] text-ink-light">
+              提示：點擊手帳上的貼紙可旋轉、縮放或移除；單日行程較多時會自動開新頁。
             </p>
           </div>
         </div>

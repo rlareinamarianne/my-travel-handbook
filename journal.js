@@ -169,6 +169,7 @@
 
   // ==================== JOURNAL UI STATE ====================
   let activeJournalDay = 1;
+  let activeSubPageIndex = 0;
   let selectedStickerId = null;
 
   function app() {
@@ -235,19 +236,181 @@
     );
   }
 
+  // ==================== AUTO PAGINATION ENGINE ====================
+  function computeSpotVisualWeight(spot) {
+    const notesLen = String(spot?.notes || '').trim().length;
+    if (notesLen > 90) return 1.5;
+    if (notesLen > 30) return 1.25;
+    return 1.0;
+  }
+
+  function splitSpotsIntoPages(spots, hasPhotos) {
+    if (!Array.isArray(spots) || spots.length === 0) return [[]];
+    const pages = [];
+    let current = [];
+    let currentWeight = 0;
+
+    for (const spot of spots) {
+      const isFirstPage = pages.length === 0;
+      const maxCount = isFirstPage ? (hasPhotos ? 4 : 5) : 5;
+      const maxWeight = isFirstPage ? (hasPhotos ? 3.9 : 5.0) : 5.6;
+      const w = computeSpotVisualWeight(spot);
+
+      if (current.length > 0 && (current.length >= maxCount || currentWeight + w > maxWeight)) {
+        pages.push(current);
+        current = [spot];
+        currentWeight = w;
+      } else {
+        current.push(spot);
+        currentWeight += w;
+      }
+    }
+    if (current.length > 0) pages.push(current);
+    return pages;
+  }
+
+  function buildJournalBookPages() {
+    const state = app().getState();
+    const totalDays = app().getTripDays();
+    const pages = [];
+
+    for (let d = 1; d <= totalDays; d++) {
+      const dayData = ensureDayJournalData(d);
+      const spots =
+        typeof app().getSortedDaySpots === 'function'
+          ? app().getSortedDaySpots(d)
+          : (state.itinerary || [])
+              .filter((s) => Number(s.day) === d)
+              .sort((a, b) => (a.time || '').localeCompare(b.time || ''));
+      const hasPhotos = Array.isArray(dayData.photos) && dayData.photos.length > 0;
+      const chunks = splitSpotsIntoPages(spots, hasPhotos);
+
+      chunks.forEach((chunk, subIdx) => {
+        pages.push({
+          globalPage: pages.length + 1,
+          totalBookPages: 0,
+          dayNum: d,
+          subPageIndex: subIdx,
+          subPageCount: chunks.length,
+          spots: chunk,
+          showPolaroids: subIdx === 0,
+          showMeta: subIdx === 0,
+        });
+      });
+    }
+
+    const total = pages.length || 1;
+    pages.forEach((p) => {
+      p.totalBookPages = total;
+    });
+    return pages;
+  }
+
+  function getActiveBookPage(bookPages) {
+    const dayPages = bookPages.filter((p) => p.dayNum === activeJournalDay);
+    if (dayPages.length === 0) {
+      activeJournalDay = 1;
+      activeSubPageIndex = 0;
+      return bookPages[0];
+    }
+    if (activeSubPageIndex >= dayPages.length) {
+      activeSubPageIndex = dayPages.length - 1;
+    }
+    if (activeSubPageIndex < 0) activeSubPageIndex = 0;
+    return dayPages[activeSubPageIndex];
+  }
+
+  function goToBookPage(globalPageNum, scrollToTop = false) {
+    const bookPages = buildJournalBookPages();
+    const target = bookPages.find((p) => p.globalPage === globalPageNum);
+    if (!target) return;
+    activeJournalDay = target.dayNum;
+    activeSubPageIndex = target.subPageIndex;
+    selectedStickerId = null;
+    render();
+    if (scrollToTop) {
+      document.getElementById('journal-page-canvas')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }
+  }
+
+  function renderPaginationControls(bookPages, currentPage) {
+    const prevTop = document.getElementById('btn-journal-prev-top');
+    const nextTop = document.getElementById('btn-journal-next-top');
+    const prevBottom = document.getElementById('btn-journal-prev-bottom');
+    const nextBottom = document.getElementById('btn-journal-next-bottom');
+    const indicatorTop = document.getElementById('journal-page-indicator-top');
+    const pillsBottom = document.getElementById('journal-page-pills-bottom');
+
+    const idx = currentPage.globalPage;
+    const total = currentPage.totalBookPages;
+    const isFirst = idx <= 1;
+    const isLast = idx >= total;
+
+    [prevTop, prevBottom].forEach((b) => {
+      if (b) b.disabled = isFirst;
+    });
+    [nextTop, nextBottom].forEach((b) => {
+      if (b) b.disabled = isLast;
+    });
+
+    if (indicatorTop) {
+      const subTag =
+        currentPage.subPageCount > 1
+          ? `（Day ${currentPage.dayNum} 第 ${currentPage.subPageIndex + 1}/${currentPage.subPageCount} 頁）`
+          : `（Day ${currentPage.dayNum}）`;
+      indicatorTop.textContent = `第 ${idx} / ${total} 頁 ${subTag}`;
+    }
+
+    if (pillsBottom) {
+      pillsBottom.innerHTML = bookPages
+        .map((p) => {
+          const isAct = p.globalPage === idx;
+          const tip =
+            p.subPageCount > 1
+              ? `Day ${p.dayNum}（第 ${p.subPageIndex + 1}/${p.subPageCount} 頁）`
+              : `Day ${p.dayNum}`;
+          return `
+            <button
+              type="button"
+              data-journal-go-page="${p.globalPage}"
+              title="${tip}"
+              class="min-w-[28px] h-7 px-2 rounded-lg text-xs font-mono font-medium transition-colors ${
+                isAct
+                  ? 'bg-forest-sage text-white shadow-xs'
+                  : 'bg-cream-100 text-ink-muted hover:bg-forest-sage-soft hover:text-forest-sage-dark border border-cream-300/80'
+              }"
+            >
+              ${p.globalPage}
+            </button>
+          `;
+        })
+        .join('');
+    }
+  }
+
   // ==================== RENDERING ====================
   function render() {
     if (!app()) return;
     const totalDays = app().getTripDays();
-    if (activeJournalDay > totalDays) activeJournalDay = totalDays;
-    if (activeJournalDay < 1) activeJournalDay = 1;
+    if (activeJournalDay > totalDays) {
+      activeJournalDay = totalDays;
+      activeSubPageIndex = 0;
+    }
+    if (activeJournalDay < 1) {
+      activeJournalDay = 1;
+      activeSubPageIndex = 0;
+    }
+
+    const bookPages = buildJournalBookPages();
+    const currentPage = getActiveBookPage(bookPages);
 
     renderThemeButtons();
-    renderDayTabs();
+    renderDayTabs(bookPages);
     renderDayMetaControls();
     renderPhotoManager();
     renderStickerPalette();
-    renderJournalPage();
+    renderJournalPage(currentPage);
+    renderPaginationControls(bookPages, currentPage);
     renderPlacedStickers();
   }
 
@@ -279,9 +442,10 @@
     });
   }
 
-  function renderDayTabs() {
+  function renderDayTabs(bookPages = null) {
     const container = document.getElementById('journal-day-tabs');
     if (!container) return;
+    const pages = bookPages || buildJournalBookPages();
     const totalDays = app().getTripDays();
     const state = app().getState();
     let html = '';
@@ -290,6 +454,7 @@
       const isActive = d === activeJournalDay;
       const dateStr = app().getDateForDay(d);
       const photoCount = (state.journal?.days?.[String(d)]?.photos || []).length;
+      const dayPageCount = pages.filter((p) => p.dayNum === d).length;
       html += `
         <button
           type="button"
@@ -302,6 +467,7 @@
         >
           <span>Day ${d}</span>
           ${dateStr ? `<span class="text-[11px] ${isActive ? 'text-white/85' : 'text-ink-light'}">${app().escapeHtml(dateStr)}</span>` : ''}
+          ${dayPageCount > 1 ? `<span class="text-[10px] px-1.5 py-0.5 rounded-full ${isActive ? 'bg-white/25 text-white' : 'bg-forest-sage-soft text-forest-sage-dark'}">${dayPageCount}頁</span>` : ''}
           ${photoCount > 0 ? `<span class="text-[10px] px-1.5 py-0.5 rounded-full ${isActive ? 'bg-white/25 text-white' : 'bg-cream-200 text-ink-muted'}">📷 ${photoCount}</span>` : ''}
         </button>
       `;
@@ -469,33 +635,31 @@
     `;
   }
 
-  function buildJournalPageInnerHtml(dayNum, theme) {
+  function buildJournalPageInnerHtml(pageEntry, theme) {
     const state = app().getState();
+    const dayNum = pageEntry.dayNum;
     const dayData = ensureDayJournalData(dayNum);
-    const totalDays = app().getTripDays();
     const dateLabel = app().getDateForDay(dayNum);
     const tripTitle = state.title || state.trip?.title || '我的旅行手帳';
 
-    const spots =
-      typeof app().getSortedDaySpots === 'function'
-        ? app().getSortedDaySpots(dayNum)
-        : state.itinerary
-            .filter((s) => Number(s.day) === dayNum)
-            .sort((a, b) => (a.time || '').localeCompare(b.time || ''));
-
-    const polaroidHtml = buildPolaroidGalleryHtml(dayData.photos, theme);
-    const dayNumPadded = String(dayNum).padStart(2, '0');
-    const resolvedWeather = getEffectiveJournalWeather(dayNum, dayData);
+    const polaroidHtml = pageEntry.showPolaroids ? buildPolaroidGalleryHtml(dayData.photos, theme) : '';
+    const dayBasePadded = String(dayNum).padStart(2, '0');
+    const dayNumPadded = pageEntry.subPageIndex > 0 ? `${dayBasePadded}（續）` : dayBasePadded;
+    const pageNumPadded = String(pageEntry.globalPage).padStart(2, '0');
+    const totalPagesPadded = String(pageEntry.totalBookPages).padStart(2, '0');
+    const resolvedWeather = pageEntry.showMeta ? getEffectiveJournalWeather(dayNum, dayData) : '';
     const weatherMeta = WEATHER_OPTIONS[resolvedWeather] || null;
-    const moodMeta = MOOD_OPTIONS[dayData.mood] || null;
-    const summaryText = (dayData.summary || '').trim();
+    const moodMeta = pageEntry.showMeta ? MOOD_OPTIONS[dayData.mood] || null : null;
+    const summaryText = pageEntry.showMeta ? (dayData.summary || '').trim() : '';
 
     const payload = {
       tripTitle,
       dayNumPadded,
+      pageNumPadded,
+      totalPagesPadded,
       dateLabel,
-      totalDays,
-      spots,
+      totalDays: pageEntry.totalBookPages,
+      spots: pageEntry.spots,
       polaroidHtml,
       weatherMeta,
       moodMeta,
@@ -508,11 +672,13 @@
     return renderMagazineLayout(payload);
   }
 
-  function renderJournalPage() {
+  function renderJournalPage(pageEntry = null) {
     const canvas = document.getElementById('journal-page-canvas');
     const contentEl = document.getElementById('journal-page-content');
     if (!canvas || !contentEl) return;
 
+    const bookPages = buildJournalBookPages();
+    const activePage = pageEntry || getActiveBookPage(bookPages);
     const state = app().getState();
     const theme = state.journal?.theme || 'japanese';
 
@@ -527,7 +693,7 @@
 
     journalRenderVersion++;
     const currentVersion = journalRenderVersion;
-    contentEl.innerHTML = buildJournalPageInnerHtml(activeJournalDay, theme);
+    contentEl.innerHTML = buildJournalPageInnerHtml(activePage, theme);
     hydrateImagesInContainer(contentEl, currentVersion);
   }
 
@@ -632,7 +798,7 @@
           </div>
           <div class="text-right shrink-0">
             <span class="journal-hand-accent text-sm text-[#D98A6C] block">Forest Journal</span>
-            <span class="text-[11px] text-[#64756C]">p.${dayNumPadded} / ${String(totalDays).padStart(2, '0')}</span>
+            <span class="text-[11px] text-[#64756C]">p.${payload.pageNumPadded} / ${payload.totalPagesPadded}</span>
           </div>
         </header>
 
@@ -733,7 +899,7 @@
 
         <!-- Footer -->
         <footer class="mt-8 pt-3 border-t border-[#BEA27D] flex items-center justify-between text-[11px] font-mono text-[#6F553C]">
-          <span>ARCHIVE NO. ${dayNumPadded}-${String(totalDays).padStart(2, '0')}</span>
+          <span>ARCHIVE NO. ${payload.pageNumPadded}-${payload.totalPagesPadded}</span>
           <span>POSTCARD MEMORIES</span>
         </footer>
       </div>
@@ -783,7 +949,7 @@
         <header class="space-y-4 pb-6 border-b border-[#2C3E35]">
           <div class="flex items-center justify-between text-[10px] tracking-[0.25em] uppercase text-[#64756C]">
             <span>VOYAGE EDITORIAL</span>
-            <span>ISSUE ${dayNumPadded} / ${String(totalDays).padStart(2, '0')}</span>
+            <span>ISSUE ${payload.pageNumPadded} / ${payload.totalPagesPadded}</span>
           </div>
 
           <div class="flex items-end justify-between gap-4 pt-1">
@@ -950,16 +1116,17 @@
         <!-- Calm Art-Book Footer -->
         <footer class="mt-8 pt-3 border-t border-[#D8D2C8] flex items-center justify-between text-[10px] tracking-[0.2em] uppercase text-[#8A8279]">
           <span>STILLNESS &amp; LIGHT</span>
-          <span>PAGE ${dayNumPadded} / ${String(totalDays).padStart(2, '0')}</span>
+          <span>PAGE ${payload.pageNumPadded} / ${payload.totalPagesPadded}</span>
         </footer>
       </div>
     `;
   }
 
   // ==================== STICKERS LAYER & DRAG INTERACTION ====================
-  function buildPlacedStickersHtml(dayNum, interactive = true) {
+  function buildPlacedStickersHtml(dayNum, interactive = true, subPageIndex = 0) {
     const dayData = ensureDayJournalData(dayNum);
     return dayData.stickers
+      .filter((st) => (Number(st.pageIndex) || 0) === subPageIndex)
       .map((st) => {
         const def = STICKER_LIBRARY.find((item) => item.id === st.type);
         if (!def) return '';
@@ -1000,7 +1167,7 @@
   function renderPlacedStickers() {
     const layer = document.getElementById('journal-stickers-layer');
     if (!layer) return;
-    layer.innerHTML = buildPlacedStickersHtml(activeJournalDay, true);
+    layer.innerHTML = buildPlacedStickersHtml(activeJournalDay, true, activeSubPageIndex);
   }
 
   // ==================== EXPORT: MULTI-PAGE PRINT & HIGH-RES PNG ====================
@@ -1010,17 +1177,17 @@
 
     const state = app().getState();
     const theme = state.journal?.theme || 'japanese';
-    const totalDays = app().getTripDays();
+    const bookPages = buildJournalBookPages();
 
     let pagesHtml = '';
-    for (let d = 1; d <= totalDays; d++) {
+    for (const pageEntry of bookPages) {
       pagesHtml += `
         <article class="journal-print-sheet journal-theme-${theme} relative flex flex-col">
           <div class="relative z-10 h-full flex flex-col flex-1">
-            ${buildJournalPageInnerHtml(d, theme)}
+            ${buildJournalPageInnerHtml(pageEntry, theme)}
           </div>
           <div class="absolute inset-0 z-20 pointer-events-none">
-            ${buildPlacedStickersHtml(d, false)}
+            ${buildPlacedStickersHtml(pageEntry.dayNum, false, pageEntry.subPageIndex)}
           </div>
         </article>
       `;
@@ -1074,7 +1241,8 @@
       const state = app().getState();
       const safeTitle = (state.title || state.trip?.title || '旅行手帳').replace(/[\\/:*?"<>|]/g, '').slice(0, 24);
       const dayPadded = String(activeJournalDay).padStart(2, '0');
-      const filename = `${safeTitle}_Day${dayPadded}.png`;
+      const subSuffix = activeSubPageIndex > 0 ? `_p${activeSubPageIndex + 1}` : '';
+      const filename = `${safeTitle}_Day${dayPadded}${subSuffix}.png`;
 
       const link = document.createElement('a');
       link.download = filename;
@@ -1114,6 +1282,7 @@
     const newSticker = {
       id: app().uid('stk'),
       type: stickerType,
+      pageIndex: activeSubPageIndex,
       x: Math.min(90, Math.max(10, p.x + jitterX)),
       y: Math.min(90, Math.max(10, p.y + jitterY)),
       rotation: p.rot,
@@ -1281,13 +1450,30 @@
       render();
     });
 
-    // Day Switcher
+    // Day Switcher (jumps to page 1 of selected day)
     document.getElementById('journal-day-tabs')?.addEventListener('click', (e) => {
       const btn = e.target.closest('[data-journal-day]');
       if (!btn) return;
       activeJournalDay = Number(btn.dataset.journalDay);
+      activeSubPageIndex = 0;
       selectedStickerId = null;
       render();
+    });
+
+    // Pagination Prev / Next & Direct Page Number Pills
+    const stepPage = (delta, scrollToTop) => {
+      const bookPages = buildJournalBookPages();
+      const cur = getActiveBookPage(bookPages);
+      goToBookPage(cur.globalPage + delta, scrollToTop);
+    };
+    document.getElementById('btn-journal-prev-top')?.addEventListener('click', () => stepPage(-1, false));
+    document.getElementById('btn-journal-next-top')?.addEventListener('click', () => stepPage(1, false));
+    document.getElementById('btn-journal-prev-bottom')?.addEventListener('click', () => stepPage(-1, true));
+    document.getElementById('btn-journal-next-bottom')?.addEventListener('click', () => stepPage(1, true));
+    document.getElementById('journal-page-pills-bottom')?.addEventListener('click', (e) => {
+      const btn = e.target.closest('[data-journal-go-page]');
+      if (!btn) return;
+      goToBookPage(Number(btn.dataset.journalGoPage), true);
     });
 
     // Photo Upload (auto-compress <=1600px / <=300KB Blob into IndexedDB)
@@ -1379,14 +1565,19 @@
       addStickerToCurrentDay(btn.dataset.addSticker);
     });
 
-    // Clear Day Stickers
+    // Clear Current Page Stickers
     document.getElementById('btn-clear-day-stickers')?.addEventListener('click', () => {
       const dayData = ensureDayJournalData(activeJournalDay);
-      if (dayData.stickers.length === 0) {
+      const currentPageStickers = dayData.stickers.filter(
+        (st) => (Number(st.pageIndex) || 0) === activeSubPageIndex
+      );
+      if (currentPageStickers.length === 0) {
         app().showToast('本頁目前沒有貼紙', 'info');
         return;
       }
-      dayData.stickers = [];
+      dayData.stickers = dayData.stickers.filter(
+        (st) => (Number(st.pageIndex) || 0) !== activeSubPageIndex
+      );
       selectedStickerId = null;
       app().saveState();
       renderPlacedStickers();

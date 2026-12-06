@@ -798,10 +798,61 @@
 
   function getDefaultStayMinutes(spot) {
     const cat = spot?.category || '景點';
-    if (cat === '美食') return 60;
+    if (cat === '美食' || cat === '購物') return 60;
     if (cat === '咖啡') return 45;
     if (cat === '住宿' || cat === '交通') return 30;
-    return 90; // 景點 / 體驗 / 購物
+    return 90; // 景點 / 體驗
+  }
+
+  /**
+   * 精準解析卡片備註中的停留時長（支援單數與區間，區間取上限確保行程從容不趕路）：
+   * - 「建議停留 1.5—2 小時」→ 120 分鐘
+   * - 「40—50 分鐘」→ 50 分鐘
+   * - 「半小時」→ 30 分鐘
+   * 自動排除交通耗時／提前值機等非停留描述（如「乘地鐵約1小時到市區」、「提前2小時抵達」）。
+   */
+  function parseStayMinutes(spot) {
+    const rawNotes = String(spot?.notes || '').trim();
+    if (rawNotes) {
+      // 去除非停留時長的交通／提前值機子句，避免誤把車程當成停留時間
+      const cleaned = rawNotes
+        .replace(/(?:提前|車程|车程|地鐵|地铁|公車|公交|巴士|步行|駕車|驾车|打車|打车|乘|搭乘)[^，。,.;；\n]{0,18}(?:小時|小时|分鐘|分钟|分|hr|h|min)/gi, ' ');
+
+      // 1. 小時區間（例如 1.5-2小時、2~3小時、1.5至2小時）→ 取上限
+      const hrRange = cleaned.match(/(\d+(?:\.\d+)?)\s*(?:-|–|—|~|～|至|到)\s*(\d+(?:\.\d+)?)\s*(?:個?小時|个?小时|hr|hrs|h\b)/i);
+      if (hrRange) {
+        const hi = Math.max(Number(hrRange[1]), Number(hrRange[2]));
+        if (Number.isFinite(hi) && hi > 0) return Math.min(360, Math.max(15, roundToNearest5(hi * 60)));
+      }
+
+      // 2. 分鐘區間（例如 40-50分鐘、30~45分）→ 取上限
+      const minRange = cleaned.match(/(\d{1,3})\s*(?:-|–|—|~|～|至|到)\s*(\d{1,3})\s*(?:分鐘|分钟|分|mins?|m\b)/i);
+      if (minRange) {
+        const hi = Math.max(Number(minRange[1]), Number(minRange[2]));
+        if (Number.isFinite(hi) && hi > 0) return Math.min(360, Math.max(15, roundToNearest5(hi)));
+      }
+
+      // 3. 單一小時（例如 建議停留2小時、約1.5小時）
+      const singleHr = cleaned.match(/(?:停留|遊覽|游览|逛|用餐|參觀|参观|約|约)?\s*(\d+(?:\.\d+)?)\s*(?:個?小時|个?小时|hr|hrs)/i);
+      if (singleHr) {
+        const val = Number(singleHr[1]);
+        if (Number.isFinite(val) && val > 0) return Math.min(360, Math.max(15, roundToNearest5(val * 60)));
+      }
+
+      // 4. 半小時
+      if (/半個?小時|半个?小时/.test(cleaned)) {
+        return 30;
+      }
+
+      // 5. 單一分鐘（例如 停留45分鐘、約30分鐘）
+      const singleMin = cleaned.match(/(?:停留|遊覽|游览|逛|用餐|參觀|参观|約|约)?\s*(\d{2,3})\s*(?:分鐘|分钟|mins?)/i);
+      if (singleMin) {
+        const val = Number(singleMin[1]);
+        if (Number.isFinite(val) && val >= 10) return Math.min(360, Math.max(15, roundToNearest5(val)));
+      }
+    }
+
+    return getDefaultStayMinutes(spot);
   }
 
   function estimateIntracityTravelMinutes(fromSpot, toSpot) {
@@ -834,20 +885,22 @@
   }
 
   /**
-   * 依錨點保護與合理停留／交通時間重算單日時間軸（四捨五入至整 5 分鐘）：
+   * 全行程共用的單日時間推算核心（供自動排順路、AI 匯入與一鍵校準全旅程共用）：
    * 1. 固定時間錨點（航班、高鐵、憑證同步項目、明確預約時刻）絕不覆蓋原時間。
-   * 2. 「前往機場／送機」依後方航班起飛時間減去「路程時間＋登機緩衝」自動回推合理出發時間。
-   * 3. 彈性市內景點依上一站結束時間＋兩點間交通時間依序順推，且不超過後方最近固定錨點。
+   * 2. 「前往機場／送機」依後方航班起飛時間減去「120 分鐘值機緩衝＋往機場車程」回推出發時間。
+   * 3. 抵達航班（備註含「預計抵達：HH:MM」）以其抵達時間＋30 分鐘出關取行李作為下一站最早起算點。
+   * 4. 一般市內景點依「上一站時間＋parseStayMinutes(上一站)＋兩站交通時間」依序順推（整 5 分鐘），
+   *    確保上一站逛完才銜接下一站，且不超過後方最近固定錨點。
    */
-  function recalculateDayTimelineTimes(orderedSpots) {
-    if (!Array.isArray(orderedSpots) || orderedSpots.length === 0) return;
+  function recalculateDayTimeline(daySpots, trip = null) {
+    if (!Array.isArray(daySpots) || daySpots.length === 0) return;
 
-    const plannedMins = new Array(orderedSpots.length).fill(null);
-    const lockedFlags = new Array(orderedSpots.length).fill(false);
+    const plannedMins = new Array(daySpots.length).fill(null);
+    const lockedFlags = new Array(daySpots.length).fill(false);
 
     // 步驟 1：標記固定時間錨點（原時間不可改動）
-    for (let i = 0; i < orderedSpots.length; i++) {
-      const s = orderedSpots[i];
+    for (let i = 0; i < daySpots.length; i++) {
+      const s = daySpots[i];
       const mins = parseTimeToMinutes(s.time);
       if (isFixedTimeAnchor(s) && mins !== null) {
         plannedMins[i] = mins;
@@ -856,39 +909,38 @@
     }
 
     // 步驟 2：針對「前往機場／送機」項目，依後方最近航班起飛時間回推出發時間
-    for (let i = 0; i < orderedSpots.length; i++) {
-      const s = orderedSpots[i];
+    for (let i = 0; i < daySpots.length; i++) {
+      const s = daySpots[i];
       if (lockedFlags[i] || !isAirportTransferSpot(s)) continue;
 
       let flightIdx = -1;
-      for (let j = i + 1; j < orderedSpots.length; j++) {
-        if (isFlightOrIntercitySpot(orderedSpots[j]) && parseTimeToMinutes(orderedSpots[j].time) !== null) {
+      for (let j = i + 1; j < daySpots.length; j++) {
+        if (isFlightOrIntercitySpot(daySpots[j]) && parseTimeToMinutes(daySpots[j].time) !== null) {
           flightIdx = j;
           break;
         }
       }
       if (flightIdx !== -1) {
-        const flightMins = parseTimeToMinutes(orderedSpots[flightIdx].time);
+        const flightMins = parseTimeToMinutes(daySpots[flightIdx].time);
         const bufferMins = extractAirportBufferMinutes(s);
-        const prevSpot = i > 0 ? orderedSpots[i - 1] : null;
+        const prevSpot = i > 0 ? daySpots[i - 1] : null;
         const travelMins = prevSpot ? estimateIntracityTravelMinutes(prevSpot, s) : 60;
         const suggestedLeave = roundToNearest5(Math.max(30, flightMins - bufferMins - travelMins));
-        // 確保嚴格早於航班起飛時間（至少提前 30 分鐘）
         plannedMins[i] = Math.min(suggestedLeave, roundToNearest5(Math.max(0, flightMins - 30)));
         lockedFlags[i] = true;
       }
     }
 
     // 步驟 3：由前至後順推非錨點彈性景點時間（以第一站原時間或 09:00 起算）
-    for (let i = 0; i < orderedSpots.length; i++) {
+    for (let i = 0; i < daySpots.length; i++) {
       if (lockedFlags[i]) continue;
 
-      const s = orderedSpots[i];
+      const s = daySpots[i];
       const existingMins = parseTimeToMinutes(s.time);
 
       // 往後找最近一個已鎖定錨點，作為本彈性景點的時間上限
       let nextBoundMins = null;
-      for (let j = i + 1; j < orderedSpots.length; j++) {
+      for (let j = i + 1; j < daySpots.length; j++) {
         if (lockedFlags[j] && plannedMins[j] !== null) {
           nextBoundMins = plannedMins[j];
           break;
@@ -899,11 +951,21 @@
       if (i === 0) {
         targetMins = existingMins !== null ? existingMins : 9 * 60;
       } else {
-        const prevSpot = orderedSpots[i - 1];
-        const prevMins = plannedMins[i - 1] !== null ? plannedMins[i - 1] : parseTimeToMinutes(prevSpot.time) ?? 9 * 60;
-        const stayMins = getDefaultStayMinutes(prevSpot);
-        const travelMins = estimateIntracityTravelMinutes(prevSpot, s);
-        targetMins = roundToNearest5(prevMins + stayMins + travelMins);
+        const prevSpot = daySpots[i - 1];
+        const prevFlightArrival = extractFlightArrivalMinutes(prevSpot);
+        if (prevFlightArrival !== null) {
+          // 跨城抵達航班：以「預計抵達時間＋30 分鐘出關／取行李緩衝」作為下一站最早起算點
+          const readyAtAirport = prevFlightArrival + 30;
+          targetMins = isAirportTransferSpot(s)
+            ? roundToNearest5(readyAtAirport)
+            : roundToNearest5(readyAtAirport + estimateIntracityTravelMinutes(prevSpot, s));
+        } else {
+          const prevMins =
+            plannedMins[i - 1] !== null ? plannedMins[i - 1] : parseTimeToMinutes(prevSpot.time) ?? 9 * 60;
+          const stayMins = parseStayMinutes(prevSpot);
+          const travelMins = estimateIntracityTravelMinutes(prevSpot, s);
+          targetMins = roundToNearest5(prevMins + stayMins + travelMins);
+        }
       }
 
       if (nextBoundMins !== null && targetMins >= nextBoundMins) {
@@ -916,37 +978,61 @@
     }
 
     // 步驟 4：寫回時間（僅更新非固定錨點項目，固定錨點保留原字串）
-    for (let i = 0; i < orderedSpots.length; i++) {
-      if (plannedMins[i] !== null && !isFixedTimeAnchor(orderedSpots[i])) {
-        orderedSpots[i].time = formatMinutesToTime(plannedMins[i]);
+    for (let i = 0; i < daySpots.length; i++) {
+      if (plannedMins[i] !== null && !isFixedTimeAnchor(daySpots[i])) {
+        daySpots[i].time = formatMinutesToTime(plannedMins[i]);
       }
     }
   }
 
+  function calibrateAllTripDaysTimes() {
+    const trip = getActiveTrip();
+    const totalDays = getTripDays();
+    let calibratedDays = 0;
+
+    for (let d = 1; d <= totalDays; d++) {
+      const daySpots = getSortedDaySpots(d, trip);
+      if (daySpots.length < 2) continue;
+      recalculateDayTimeline(daySpots, trip);
+      daySpots.forEach((spot, idx) => {
+        spot.order = idx;
+      });
+      calibratedDays++;
+    }
+
+    if (calibratedDays === 0) {
+      showToast('目前旅程各天尚無需校準的多站行程', 'info');
+      return;
+    }
+
+    saveState();
+    renderAll();
+    window.TravelMapUI?.refresh?.();
+    showToast(`⏱️ 已完成全旅程共 ${calibratedDays} 天的時間校準（依停留時長、路程與航班錨點更新）`, 'success');
+  }
+
+  function extractFlightArrivalMinutes(spot) {
+    if (!spot || !isFlightOrIntercitySpot(spot)) return null;
+    const text = `${spot.notes || ''} ${spot.name || ''}`;
+    const m = text.match(/(?:預計抵達|预计抵达|預計到達|预计到达|抵達時間|抵达时间|到達時間|到达时间|抵達|抵达)\s*[:：]?\s*(\d{1,2}:\d{2})/i);
+    if (!m) return null;
+    return parseTimeToMinutes(m[1]);
+  }
+
   /**
-   * 精準區分「跨城飛行／登機」與「當地機場往返市區交通」：
-   * - 機場接駁（市區 ⇄ 機場）屬於當地交通，正常估算市內大眾運輸／車程，不跳過。
-   * - 抵達機場後往市區（若座標皆在同城 120 km 內）亦屬當地交通，正常估算。
-   * - 僅在「前往機場 → 登機起飛」、「兩段跨城航班相接」或「兩點實距 > 120 km」時才跳過市內路線估算。
+   * 精準區分「航班本身前後銜接」與「同城機場往返市區交通」：
+   * - 只要起點或終點本身是跨城航班／高鐵（如 NX128、NX127），該航班「之前」與「之後」緊鄰路段
+   *   一律跳過市內大眾運輸／步行／駕車估算，避免出現不合理的市內分鐘數。
+   * - 「抵達機場（如南京祿口國際機場T2）→ 市區景點／酒店」與「市區景點 → 前往機場」皆不屬航班本身，
+   *   在同城 120 km 範圍內正常計算市內交通。
    */
   function shouldSkipIntracityLeg(fromSpot, toSpot) {
     if (!fromSpot || !toSpot) return true;
-    const fromIsFlight = isFlightOrIntercitySpot(fromSpot);
-    const toIsFlight = isFlightOrIntercitySpot(toSpot);
-
-    // 前往機場後緊接登機航班，或兩段皆為航班 → 不算市內公交
-    if (isAirportTransferSpot(fromSpot) && toIsFlight) return true;
-    if (fromIsFlight && toIsFlight) return true;
-
+    if (isFlightOrIntercitySpot(fromSpot) || isFlightOrIntercitySpot(toSpot)) return true;
     if (hasValidCoords(fromSpot) && hasValidCoords(toSpot)) {
-      // 只要兩點距離超過 120 km（實質跨城），即跳過市內路線
       if (haversineKm(fromSpot.lat, fromSpot.lon, toSpot.lat, toSpot.lon) > 120) return true;
-      // 兩點皆在 120 km 同城範圍內（例如已抵達南京祿口機場 → 老門東，或市區 → 祿口機場T2）→ 正常算當地交通
-      return false;
     }
-
-    // 若無座標且其中一端是跨城航班，無法估算市內距離則跳過
-    return fromIsFlight || toIsFlight;
+    return false;
   }
 
   async function optimizeActiveDayRoute() {
@@ -1066,8 +1152,8 @@
         });
       }
 
-      // 依錨點保護、去機場回推與彈性景點順推重算合理時間（四捨五入至整 5 分鐘）
-      recalculateDayTimelineTimes(finalOrder);
+      // 依錨點保護、備註停留時長、去機場回推與彈性景點順推重算合理時間（四捨五入至整 5 分鐘）
+      recalculateDayTimeline(finalOrder, trip);
 
       // 寫回遞增 order（確保任何情況下都不會讓晚時間排在早時間前）
       finalOrder.forEach((spot, idx) => {
@@ -1753,7 +1839,7 @@
             : nextSpot && skipLeg && (isFlightOrIntercitySpot(spot) || isFlightOrIntercitySpot(nextSpot))
             ? `<div class="relative pl-12 pt-3">
                 <div class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-cream-200/80 border border-cream-300 text-[11px] font-medium text-ink-muted">
-                  <span>✈️ 跨城／航班銜接（不計算市內交通）</span>
+                  <span>✈️ 跨城航班銜接</span>
                 </div>
               </div>`
             : '';
@@ -3299,6 +3385,8 @@
       window.TravelMapUI?.refresh?.();
     });
 
+    document.getElementById('btn-calibrate-all-times')?.addEventListener('click', calibrateAllTripDaysTimes);
+
     document.getElementById('btn-optimize-route')?.addEventListener('click', () => {
       const trip = getActiveTrip();
       const daySpots = getSortedDaySpots(uiState.activeDay, trip);
@@ -3791,6 +3879,17 @@
     }
 
     if (addedCount > 0) {
+      // AI 匯入完成後，自動依備註停留時長與錨點規則校準每一天的時間軸
+      const daysAfterImport = getTripDays();
+      for (let d = 1; d <= daysAfterImport; d++) {
+        const daySpots = getSortedDaySpots(d, trip);
+        if (daySpots.length >= 2) {
+          recalculateDayTimeline(daySpots, trip);
+          daySpots.forEach((s, idx) => {
+            s.order = idx;
+          });
+        }
+      }
       uiState.activeDay = 1;
       saveState();
       renderAll();
