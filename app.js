@@ -63,6 +63,58 @@
     住宿: { bg: 'bg-forest-lavender-soft', text: 'text-ink', dot: 'bg-forest-lavender' },
     購物: { bg: 'bg-cream-200', text: 'text-ink', dot: 'bg-forest-sage-dark' },
   };
+  const DEFAULT_SPOT_CATEGORY_NAMES = Object.keys(SPOT_CATEGORIES);
+  const CUSTOM_SPOT_CATEGORIES_KEY = 'travel_handbook_custom_categories';
+  const ADD_CUSTOM_CATEGORY_SENTINEL = '__ADD_CUSTOM_CATEGORY__';
+  const CUSTOM_CATEGORY_BADGE_META = {
+    bg: 'bg-forest-sage-soft/90',
+    text: 'text-forest-sage-dark',
+    dot: 'bg-forest-sage',
+  };
+
+  function loadCustomSpotCategories() {
+    try {
+      const raw = localStorage.getItem(CUSTOM_SPOT_CATEGORIES_KEY);
+      const parsed = raw ? JSON.parse(raw) : [];
+      if (!Array.isArray(parsed)) return [];
+      const seen = new Set(DEFAULT_SPOT_CATEGORY_NAMES);
+      const clean = [];
+      for (const item of parsed) {
+        const name = String(item || '').trim().slice(0, 12);
+        if (name && !seen.has(name)) {
+          seen.add(name);
+          clean.push(name);
+        }
+      }
+      return clean;
+    } catch {
+      return [];
+    }
+  }
+
+  function saveCustomSpotCategories(list) {
+    const seen = new Set(DEFAULT_SPOT_CATEGORY_NAMES);
+    const clean = [];
+    for (const item of Array.isArray(list) ? list : []) {
+      const name = String(item || '').trim().slice(0, 12);
+      if (name && !seen.has(name)) {
+        seen.add(name);
+        clean.push(name);
+      }
+    }
+    try {
+      localStorage.setItem(CUSTOM_SPOT_CATEGORIES_KEY, JSON.stringify(clean));
+    } catch {}
+    return clean;
+  }
+
+  function getAllSpotCategoryNames() {
+    return [...DEFAULT_SPOT_CATEGORY_NAMES, ...loadCustomSpotCategories()];
+  }
+
+  function getSpotCategoryMeta(categoryName) {
+    return SPOT_CATEGORIES[categoryName] || CUSTOM_CATEGORY_BADGE_META;
+  }
 
   const PACKING_CATEGORIES = ['證件與錢包', '衣物穿搭', '電子產品', '日用盥洗', '其他'];
 
@@ -2131,7 +2183,7 @@
     timelineEl.className = 'relative space-y-5 timeline-rail';
     timelineEl.innerHTML = displaySpots
       .map((spot, idx) => {
-        const meta = SPOT_CATEGORIES[spot.category] || SPOT_CATEGORIES['景點'];
+        const meta = getSpotCategoryMeta(spot.category);
         const isCompleted = Boolean(spot.completed);
         const isIntercityCard = isFlightOrIntercitySpot(spot);
         const showIntercityLocation =
@@ -2927,7 +2979,215 @@
     }
   }
 
-  // ==================== MODAL: SPOT ADD / EDIT ====================
+  // ==================== MODAL: SPOT ADD / EDIT & GLOBAL CUSTOM CATEGORIES ====================
+  let editingCustomCategoryName = null;
+  let lastValidSpotCategory = '景點';
+
+  function populateSpotCategorySelect(selectedValue = '景點') {
+    const selectEl = document.getElementById('spot-category');
+    if (!selectEl) return;
+
+    const customList = loadCustomSpotCategories();
+    const allKnown = [...DEFAULT_SPOT_CATEGORY_NAMES, ...customList];
+    const targetVal =
+      selectedValue && selectedValue !== ADD_CUSTOM_CATEGORY_SENTINEL ? String(selectedValue).trim() : '景點';
+
+    let html = DEFAULT_SPOT_CATEGORY_NAMES.map(
+      (cat) => `<option value="${escapeHtml(cat)}">${escapeHtml(cat)}</option>`
+    ).join('');
+
+    if (customList.length > 0) {
+      html += `<optgroup label="自設類別（跨旅程共用）">${customList
+        .map((cat) => `<option value="${escapeHtml(cat)}">${escapeHtml(cat)}</option>`)
+        .join('')}</optgroup>`;
+    }
+
+    if (targetVal && !allKnown.includes(targetVal)) {
+      html += `<option value="${escapeHtml(targetVal)}">${escapeHtml(targetVal)}</option>`;
+    }
+
+    html += `<option value="${ADD_CUSTOM_CATEGORY_SENTINEL}">＋ 自設類別...</option>`;
+    selectEl.innerHTML = html;
+    selectEl.value = targetVal || '景點';
+    lastValidSpotCategory = selectEl.value;
+  }
+
+  function setCustomCategoryManagerOpen(open) {
+    const panel = document.getElementById('spot-category-manager-panel');
+    if (!panel) return;
+    panel.classList.toggle('hidden', !open);
+    if (open) {
+      renderCustomCategoryManagerList();
+    } else {
+      editingCustomCategoryName = null;
+    }
+  }
+
+  function renderCustomCategoryManagerList() {
+    const listEl = document.getElementById('custom-category-list');
+    if (!listEl) return;
+
+    const customList = loadCustomSpotCategories();
+    if (customList.length === 0) {
+      listEl.innerHTML =
+        '<div class="text-[11px] text-ink-light py-1">尚未建立自設類別，輸入上方名稱後點「＋ 新增」即可跨所有旅程共用。</div>';
+      return;
+    }
+
+    listEl.innerHTML = customList
+      .map((cat) => {
+        if (editingCustomCategoryName === cat) {
+          return `
+            <div class="flex items-center gap-1.5 bg-white rounded-xl border border-forest-sage/50 px-2.5 py-1.5">
+              <input
+                type="text"
+                maxlength="12"
+                data-rename-input="${escapeHtml(cat)}"
+                value="${escapeHtml(cat)}"
+                aria-label="重新命名類別"
+                class="safari-field flex-1 min-w-0 min-h-[36px] px-2 py-1 rounded-lg bg-cream-100 border border-cream-300 text-xs sm:text-sm text-ink focus:outline-none focus:border-forest-sage"
+              />
+              <button
+                type="button"
+                data-confirm-rename-cat="${escapeHtml(cat)}"
+                class="min-h-[36px] px-2.5 py-1 rounded-lg text-xs font-medium bg-forest-sage hover:bg-forest-sage-dark text-white transition-colors shrink-0"
+              >
+                儲存
+              </button>
+              <button
+                type="button"
+                data-cancel-rename-cat
+                class="min-h-[36px] px-2 py-1 rounded-lg text-xs text-ink-muted hover:bg-cream-200 transition-colors shrink-0"
+              >
+                取消
+              </button>
+            </div>
+          `;
+        }
+        return `
+          <div class="flex items-center justify-between gap-2 bg-white rounded-xl border border-cream-300/80 px-3 py-1.5">
+            <span class="text-xs sm:text-sm font-medium text-ink truncate">${escapeHtml(cat)}</span>
+            <div class="flex items-center gap-1.5 shrink-0">
+              <button
+                type="button"
+                data-start-rename-cat="${escapeHtml(cat)}"
+                class="min-h-[34px] px-2.5 py-1 rounded-lg text-xs font-medium bg-cream-100 hover:bg-forest-sage-soft text-ink-muted hover:text-forest-sage-dark border border-cream-300/80 transition-colors"
+              >
+                重新命名
+              </button>
+              <button
+                type="button"
+                data-delete-custom-cat="${escapeHtml(cat)}"
+                class="min-h-[34px] px-2.5 py-1 rounded-lg text-xs font-medium bg-cream-100 hover:bg-forest-rose-soft text-ink-muted hover:text-forest-rose-dark border border-cream-300/80 transition-colors"
+              >
+                刪除
+              </button>
+            </div>
+          </div>
+        `;
+      })
+      .join('');
+  }
+
+  function addCustomSpotCategory(rawName) {
+    const name = String(rawName || '').trim().slice(0, 12);
+    if (!name) {
+      showToast('請輸入自設類別名稱', 'info');
+      return false;
+    }
+    if (getAllSpotCategoryNames().includes(name)) {
+      populateSpotCategorySelect(name);
+      showToast(`「${name}」類別已存在，已為您選取`, 'info');
+      return true;
+    }
+    const next = [...loadCustomSpotCategories(), name];
+    saveCustomSpotCategories(next);
+    populateSpotCategorySelect(name);
+    renderCustomCategoryManagerList();
+    showToast(`已新增自設類別「${name}」（全旅程共用）`, 'success');
+    return true;
+  }
+
+  function renameCustomSpotCategory(oldName, rawNewName) {
+    const newName = String(rawNewName || '').trim().slice(0, 12);
+    if (!newName) {
+      showToast('類別名稱不能為空', 'info');
+      return false;
+    }
+    if (newName === oldName) {
+      editingCustomCategoryName = null;
+      renderCustomCategoryManagerList();
+      return true;
+    }
+    if (getAllSpotCategoryNames().includes(newName)) {
+      showToast(`「${newName}」已存在，請使用其他名稱`, 'info');
+      return false;
+    }
+
+    const updatedList = loadCustomSpotCategories().map((c) => (c === oldName ? newName : c));
+    saveCustomSpotCategories(updatedList);
+
+    // Sync all spots across ALL trips that used the old category name
+    let updatedSpots = 0;
+    for (const trip of store.trips || []) {
+      for (const spot of trip.itinerary || []) {
+        if (spot.category === oldName) {
+          spot.category = newName;
+          updatedSpots++;
+        }
+      }
+    }
+
+    editingCustomCategoryName = null;
+    const selectEl = document.getElementById('spot-category');
+    const nextSelected = selectEl?.value === oldName ? newName : selectEl?.value || newName;
+    populateSpotCategorySelect(nextSelected);
+    renderCustomCategoryManagerList();
+    if (updatedSpots > 0) {
+      saveState();
+      renderAll();
+    }
+    showToast(
+      updatedSpots > 0
+        ? `已將「${oldName}」重新命名為「${newName}」，並同步更新 ${updatedSpots} 個行程標籤`
+        : `已將「${oldName}」重新命名為「${newName}」`,
+      'success'
+    );
+    return true;
+  }
+
+  function deleteCustomSpotCategory(targetName) {
+    const nextList = loadCustomSpotCategories().filter((c) => c !== targetName);
+    saveCustomSpotCategories(nextList);
+
+    // Safe fallback for any existing spots across ALL trips using the deleted category
+    let affectedSpots = 0;
+    for (const trip of store.trips || []) {
+      for (const spot of trip.itinerary || []) {
+        if (spot.category === targetName) {
+          spot.category = '景點';
+          affectedSpots++;
+        }
+      }
+    }
+
+    if (editingCustomCategoryName === targetName) editingCustomCategoryName = null;
+    const selectEl = document.getElementById('spot-category');
+    const nextSelected = selectEl?.value === targetName ? '景點' : selectEl?.value || '景點';
+    populateSpotCategorySelect(nextSelected);
+    renderCustomCategoryManagerList();
+    if (affectedSpots > 0) {
+      saveState();
+      renderAll();
+    }
+    showToast(
+      affectedSpots > 0
+        ? `已刪除「${targetName}」，${affectedSpots} 個原使用此類別的行程已安全回退為「景點」`
+        : `已刪除自設類別「${targetName}」`,
+      'info'
+    );
+  }
+
   function openSpotModal(spot = null) {
     const modal = document.getElementById('spot-modal');
     const totalDays = getTripDays();
@@ -2939,6 +3199,7 @@
       optionsHtml += `<option value="${d}">Day ${d}${dateStr ? ` (${dateStr})` : ''}</option>`;
     }
     daySelect.innerHTML = optionsHtml;
+    setCustomCategoryManagerOpen(false);
 
     if (spot) {
       document.getElementById('spot-modal-title').textContent = '編輯行程景點';
@@ -2946,7 +3207,7 @@
       daySelect.value = Math.min(Number(spot.day) || 1, totalDays);
       document.getElementById('spot-time').value = spot.time || '09:30';
       document.getElementById('spot-name').value = spot.name || '';
-      document.getElementById('spot-category').value = spot.category || '景點';
+      populateSpotCategorySelect(spot.category || '景點');
       document.getElementById('spot-location').value = spot.location || '';
       document.getElementById('spot-notes').value = spot.notes || '';
     } else {
@@ -2955,7 +3216,7 @@
       daySelect.value = uiState.activeDay;
       document.getElementById('spot-time').value = '10:00';
       document.getElementById('spot-name').value = '';
-      document.getElementById('spot-category').value = '景點';
+      populateSpotCategorySelect('景點');
       document.getElementById('spot-location').value = '';
       document.getElementById('spot-notes').value = '';
     }
@@ -3400,33 +3661,44 @@
     });
   }
 
-  // ==================== TAB SWITCHING ====================
+  // ==================== TAB SWITCHING (3 TOP-LEVEL VIEWS + 4 MANAGER SUB-TABS) ====================
   function switchMainTab(tabName) {
-    uiState.mainTab = tabName;
-    const managerView = document.getElementById('view-manager');
-    const journalView = document.getElementById('view-journal');
-    const managerBtn = document.getElementById('tab-btn-manager');
-    const journalBtn = document.getElementById('tab-btn-journal');
+    const validTabs = ['manager', 'explore', 'journal'];
+    const targetTab = validTabs.includes(tabName) ? tabName : 'manager';
+    uiState.mainTab = targetTab;
 
-    if (tabName === 'manager') {
-      managerView.classList.remove('hidden');
-      journalView.classList.add('hidden');
-      managerBtn.classList.add('bg-cream-50', 'text-ink', 'shadow-xs');
-      managerBtn.classList.remove('text-ink-muted');
-      journalBtn.classList.remove('bg-cream-50', 'text-ink', 'shadow-xs');
-      journalBtn.classList.add('text-ink-muted');
-    } else {
-      managerView.classList.add('hidden');
-      journalView.classList.remove('hidden');
-      journalBtn.classList.add('bg-cream-50', 'text-ink', 'shadow-xs');
-      journalBtn.classList.remove('text-ink-muted');
-      managerBtn.classList.remove('bg-cream-50', 'text-ink', 'shadow-xs');
-      managerBtn.classList.add('text-ink-muted');
+    const views = {
+      manager: document.getElementById('view-manager'),
+      explore: document.getElementById('view-explore'),
+      journal: document.getElementById('view-journal'),
+    };
+    const buttons = {
+      manager: document.getElementById('tab-btn-manager'),
+      explore: document.getElementById('tab-btn-explore'),
+      journal: document.getElementById('tab-btn-journal'),
+    };
+
+    validTabs.forEach((key) => {
+      const isAct = key === targetTab;
+      if (views[key]) views[key].classList.toggle('hidden', !isAct);
+      if (buttons[key]) {
+        buttons[key].classList.toggle('active', isAct);
+        buttons[key].setAttribute('aria-selected', isAct ? 'true' : 'false');
+      }
+    });
+
+    if (targetTab === 'explore') {
+      window.TravelMapUI?.onExploreTabShown?.();
+    } else if (targetTab === 'journal') {
       renderJournalPreview();
     }
   }
 
   function switchSubTab(subTabName) {
+    if (subTabName === 'explore') {
+      switchMainTab('explore');
+      return;
+    }
     uiState.subTab = subTabName;
     document.querySelectorAll('.sub-tab-btn').forEach((btn) => {
       btn.classList.toggle('active', btn.dataset.subTab === subTabName);
@@ -3434,9 +3706,6 @@
     document.querySelectorAll('.sub-panel').forEach((panel) => {
       panel.classList.toggle('hidden', panel.id !== `panel-${subTabName}`);
     });
-    if (subTabName === 'explore') {
-      window.TravelMapUI?.onExploreTabShown?.();
-    }
   }
 
   // ==================== EVENT BINDINGS ====================
@@ -3832,15 +4101,102 @@
       }
     });
 
+    // Spot Category Select & Inline Custom Category Manager (Global Across All Trips)
+    document.getElementById('spot-category')?.addEventListener('change', (e) => {
+      const val = e.target.value;
+      if (val === ADD_CUSTOM_CATEGORY_SENTINEL) {
+        e.target.value = lastValidSpotCategory || '景點';
+        setCustomCategoryManagerOpen(true);
+        setTimeout(() => document.getElementById('custom-category-new-input')?.focus(), 40);
+      } else {
+        lastValidSpotCategory = val || '景點';
+      }
+    });
+
+    document.getElementById('btn-toggle-category-manager')?.addEventListener('click', () => {
+      const panel = document.getElementById('spot-category-manager-panel');
+      const isHidden = !panel || panel.classList.contains('hidden');
+      setCustomCategoryManagerOpen(isHidden);
+      if (isHidden) {
+        setTimeout(() => document.getElementById('custom-category-new-input')?.focus(), 40);
+      }
+    });
+
+    document.getElementById('btn-close-category-manager')?.addEventListener('click', () => {
+      setCustomCategoryManagerOpen(false);
+    });
+
+    document.getElementById('btn-add-custom-category')?.addEventListener('click', () => {
+      const input = document.getElementById('custom-category-new-input');
+      if (!input) return;
+      if (addCustomSpotCategory(input.value)) {
+        input.value = '';
+      }
+    });
+
+    document.getElementById('custom-category-new-input')?.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') {
+        e.preventDefault();
+        const input = e.target;
+        if (addCustomSpotCategory(input.value)) {
+          input.value = '';
+        }
+      }
+    });
+
+    document.getElementById('custom-category-list')?.addEventListener('click', (e) => {
+      const startRenameBtn = e.target.closest('[data-start-rename-cat]');
+      if (startRenameBtn) {
+        editingCustomCategoryName = startRenameBtn.dataset.startRenameCat;
+        renderCustomCategoryManagerList();
+        setTimeout(() => {
+          document.querySelector('#custom-category-list [data-rename-input]')?.focus();
+        }, 30);
+        return;
+      }
+
+      const cancelBtn = e.target.closest('[data-cancel-rename-cat]');
+      if (cancelBtn) {
+        editingCustomCategoryName = null;
+        renderCustomCategoryManagerList();
+        return;
+      }
+
+      const confirmBtn = e.target.closest('[data-confirm-rename-cat]');
+      if (confirmBtn) {
+        const oldName = confirmBtn.dataset.confirmRenameCat;
+        const input = document.querySelector('#custom-category-list [data-rename-input]');
+        if (input) renameCustomSpotCategory(oldName, input.value);
+        return;
+      }
+
+      const delBtn = e.target.closest('[data-delete-custom-cat]');
+      if (delBtn) {
+        deleteCustomSpotCategory(delBtn.dataset.deleteCustomCat);
+      }
+    });
+
+    document.getElementById('custom-category-list')?.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') {
+        const input = e.target.closest('[data-rename-input]');
+        if (input) {
+          e.preventDefault();
+          renameCustomSpotCategory(input.dataset.renameInput, input.value);
+        }
+      }
+    });
+
     document.getElementById('spot-form').addEventListener('submit', (e) => {
       e.preventDefault();
       const trip = getActiveTrip();
       const editId = document.getElementById('spot-edit-id').value;
+      const rawCat = document.getElementById('spot-category').value;
+      const safeCat = rawCat && rawCat !== ADD_CUSTOM_CATEGORY_SENTINEL ? rawCat : lastValidSpotCategory || '景點';
       const spotData = {
         day: Number(document.getElementById('spot-day').value) || 1,
         time: document.getElementById('spot-time').value,
         name: document.getElementById('spot-name').value.trim(),
-        category: document.getElementById('spot-category').value,
+        category: safeCat,
         location: document.getElementById('spot-location').value.trim(),
         notes: document.getElementById('spot-notes').value.trim(),
       };
@@ -4208,7 +4564,7 @@
     const trip = getActiveTrip();
     const totalDays = getTripDays();
     const day = Math.min(Math.max(Number(spotData.day) || 1, 1), totalDays);
-    const validCategories = Object.keys(SPOT_CATEGORIES);
+    const validCategories = getAllSpotCategoryNames();
     const category = validCategories.includes(spotData.category) ? spotData.category : '景點';
 
     const newSpot = {
@@ -4238,7 +4594,7 @@
   function importSpotsBatch(spotsArray, options = {}) {
     if (!Array.isArray(spotsArray) || spotsArray.length === 0) return 0;
     const trip = getActiveTrip();
-    const validCategories = Object.keys(SPOT_CATEGORIES);
+    const validCategories = getAllSpotCategoryNames();
 
     if (options.replaceExisting) {
       trip.itinerary = [];
@@ -4441,10 +4797,11 @@
     },
     pen: {
       label: '硬筆鋼筆體',
-      latinNum: "'Patrick Hand'",
+      latinNum: "'Klee One'",
       cjk: "'Klee One'",
-      stack: "'Patrick Hand', 'Klee One', 'LXGW WenKai TC', sans-serif",
+      stack: "'Klee One', 'LXGW WenKai TC', sans-serif",
       lineHeight: '1.62',
+      letterSpacing: '0.01em',
     },
     wenkai: {
       label: '文楷隨筆體',
@@ -4452,6 +4809,7 @@
       cjk: "'LXGW WenKai TC'",
       stack: "'Caveat', 'LXGW WenKai TC', 'Noto Serif TC', cursive, serif",
       lineHeight: '1.62',
+      letterSpacing: 'normal',
     },
     cute: {
       label: '圓潤可愛體',
@@ -4459,13 +4817,15 @@
       cjk: "'Zen Maru Gothic'",
       stack: "'Mali', 'Zen Maru Gothic', 'LXGW WenKai TC', sans-serif",
       lineHeight: '1.6',
+      letterSpacing: 'normal',
     },
     ink: {
       label: '復古墨水體',
-      latinNum: "'Shadows Into Light'",
-      cjk: "'Yuji Syuku'",
-      stack: "'Shadows Into Light', 'Yuji Syuku', 'LXGW WenKai TC', serif",
-      lineHeight: '1.62',
+      latinNum: "'Cormorant Garamond'",
+      cjk: "'Shippori Mincho'",
+      stack: "'Cormorant Garamond', 'Shippori Mincho', 'LXGW WenKai TC', serif",
+      lineHeight: '1.64',
+      letterSpacing: '0.03em',
     },
     sketch: {
       label: '旅行速寫體',
@@ -4493,6 +4853,7 @@
     rootStyle.setProperty('--handwriting-cjk', spec.cjk);
     rootStyle.setProperty('--journal-font', spec.stack);
     rootStyle.setProperty('--journal-line-height', spec.lineHeight);
+    rootStyle.setProperty('--journal-letter-spacing', spec.letterSpacing || 'normal');
 
     document.querySelectorAll('#journal-handwriting-switcher [data-font-id]').forEach((btn) => {
       const isAct = btn.dataset.fontId === resolvedId;
@@ -4565,6 +4926,7 @@
     importSpotsBatch,
     buildDualMapButtonsHtml,
     refreshStorageWarning,
+    switchMainTab,
     switchSubTab,
     saveState,
     getTripDays,

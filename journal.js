@@ -1227,16 +1227,16 @@
         <button
           type="button"
           data-journal-day="${d}"
-          class="px-2.5 sm:px-3 py-1.5 rounded-xl text-xs font-medium border transition-all whitespace-nowrap flex items-center gap-1.5 ${
+          class="px-2 py-1 rounded-lg text-[11px] font-medium border transition-all whitespace-nowrap flex items-center gap-1 ${
             isActive
-              ? 'bg-forest-sage text-white border-forest-sage shadow-sm'
-              : 'bg-cream-100 text-ink-muted border-cream-300 hover:bg-cream-200 hover:text-ink'
+              ? 'bg-forest-sage text-white border-forest-sage shadow-xs'
+              : 'bg-cream-100 text-ink-muted border-cream-300/80 hover:bg-cream-200 hover:text-ink'
           }"
         >
           <span>Day ${d}</span>
-          ${dateStr ? `<span class="text-[11px] ${isActive ? 'text-white/85' : 'text-ink-light'}">${app().escapeHtml(dateStr)}</span>` : ''}
-          ${dayPageCount > 1 ? `<span class="text-[10px] px-1.5 py-0.5 rounded-full ${isActive ? 'bg-white/25 text-white' : 'bg-forest-sage-soft text-forest-sage-dark'}">${dayPageCount}頁</span>` : ''}
-          ${photoCount > 0 ? `<span class="text-[10px] px-1.5 py-0.5 rounded-full ${isActive ? 'bg-white/25 text-white' : 'bg-cream-200 text-ink-muted'}">📷 ${photoCount}</span>` : ''}
+          ${dateStr ? `<span class="text-[10px] ${isActive ? 'text-white/85' : 'text-ink-light'}">${app().escapeHtml(dateStr)}</span>` : ''}
+          ${dayPageCount > 1 ? `<span class="text-[9px] px-1 py-0.2 rounded-full ${isActive ? 'bg-white/25 text-white' : 'bg-forest-sage-soft text-forest-sage-dark'}">${dayPageCount}頁</span>` : ''}
+          ${photoCount > 0 ? `<span class="text-[9px] px-1 py-0.2 rounded-full ${isActive ? 'bg-white/25 text-white' : 'bg-cream-200 text-ink-muted'}">📷${photoCount}</span>` : ''}
         </button>
       `;
     }
@@ -1468,8 +1468,8 @@
     const tripTitle = state.title || state.trip?.title || '我的旅行手帳';
 
     const polaroidHtml = pageEntry.showPolaroids ? buildPolaroidGalleryHtml(dayData.photos, theme) : '';
-    const dayBasePadded = String(dayNum).padStart(2, '0');
-    const dayNumPadded = pageEntry.subPageIndex > 0 ? `${dayBasePadded}（續）` : dayBasePadded;
+    const dayBaseText = String(dayNum);
+    const dayNumPadded = pageEntry.subPageIndex > 0 ? `${dayBaseText}（續）` : dayBaseText;
     const pageNumPadded = String(pageEntry.globalPage).padStart(2, '0');
     const totalPagesPadded = String(pageEntry.totalBookPages).padStart(2, '0');
     const resolvedWeather = pageEntry.showMeta ? getEffectiveJournalWeather(dayNum, dayData) : '';

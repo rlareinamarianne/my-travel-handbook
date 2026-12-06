@@ -3,6 +3,7 @@
   --handwriting-cjk: 'Noto Sans TC';
   --journal-font: var(--handwriting-latin-num), var(--handwriting-cjk), sans-serif;
   --journal-line-height: 1.6;
+  --journal-letter-spacing: normal;
 }
 
 /* Subtle oat-milk paper grain texture (#F7F8F5 base) */
@@ -24,16 +25,108 @@ body {
   scrollbar-width: none;
 }
 
+/* ==================== PHYSICAL FOLDER INDEX TABS (TOP-LEVEL NAVIGATION) ==================== */
+.folder-tabs-bar {
+  -webkit-overflow-scrolling: touch;
+}
+
+.folder-tab-btn {
+  border-radius: 12px 12px 0 0;
+  border: 1px solid #D8E1DB;
+  border-bottom-color: #DCE3DE;
+  background-color: #EDF2EE;
+  color: #5E6F66;
+  transition: background-color 0.18s ease, color 0.18s ease, border-color 0.18s ease;
+  position: relative;
+}
+
+.folder-tab-btn:hover {
+  background-color: #F2F5F2;
+  color: #2C3E35;
+}
+
+.folder-tab-btn.active {
+  background-color: #F7F8F5;
+  color: #2C3E35;
+  font-weight: 600;
+  border-color: #DCE3DE;
+  border-bottom-color: #F7F8F5;
+  margin-bottom: -1px;
+  z-index: 2;
+  box-shadow: inset 0 3px 0 #6B8E78;
+}
+
+/* Compact empty-state height for map canvas when no geocoded spots exist */
+#route-map-canvas.map-canvas-empty {
+  height: 220px !important;
+}
+
 /* Sub-tab active/inactive styling (Sage & Forest) */
+.sub-tabs-rail {
+  -webkit-overflow-scrolling: touch;
+  scroll-snap-type: x proximity;
+}
+
 .sub-tab-btn {
   background-color: #FFFFFF;
   border-color: #DCE3DE;
   color: #64756C;
+  scroll-snap-align: start;
 }
 
 .sub-tab-btn:hover {
   background-color: #E6EDE8;
   color: #2C3E35;
+}
+
+/* ==================== THREE-DEVICE SAFARI & TOUCH NORMALIZATION (DESKTOP / IPAD / MOBILE) ==================== */
+.safari-field {
+  box-sizing: border-box;
+  min-width: 0;
+  max-width: 100%;
+  -webkit-appearance: none;
+  appearance: none;
+  line-height: 1.35;
+}
+
+select.safari-field {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='14' height='14' viewBox='0 0 24 24' fill='none' stroke='%2364756C' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpolyline points='6 9 12 15 18 9'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 0.75rem center;
+  padding-right: 2.1rem;
+}
+
+.safari-time-field {
+  display: flex;
+  align-items: center;
+  font-variant-numeric: tabular-nums;
+}
+
+.safari-time-field::-webkit-date-and-time-value {
+  text-align: left;
+  margin: 0;
+  padding: 0;
+  min-height: 1.25em;
+}
+
+.modal-backdrop {
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior: contain;
+}
+
+.modal-sheet {
+  -webkit-overflow-scrolling: touch;
+}
+
+/* Prevent iOS/iPadOS Safari auto-zoom on input focus & guarantee >=42px touch targets */
+@media (max-width: 1024px) {
+  .safari-field {
+    font-size: 16px;
+  }
+
+  #day-tabs-container [data-day-tab] {
+    min-height: 40px;
+  }
 }
 
 .sub-tab-btn.active {
@@ -586,6 +679,7 @@ body.is-spot-dragging {
 .journal-page .journal-page-body p,
 .journal-print-sheet .journal-page-body p {
   line-height: var(--journal-line-height, 1.6);
+  letter-spacing: var(--journal-letter-spacing, normal);
 }
 
 /* Active pill states for Palette Swatches & Font Switcher */
@@ -596,6 +690,16 @@ body.is-spot-dragging {
   color: #2C3E35;
   box-shadow: 0 0 0 2px rgba(107, 142, 120, 0.22);
   font-weight: 600;
+}
+
+/* Sticky Left Journal Editor: keeps controls comfortably accessible on Desktop & iPad Landscape */
+@media (min-width: 1024px) {
+  #journal-toolbox-panel {
+    position: sticky;
+    top: 16px;
+    max-height: calc(100vh - 32px);
+    overflow-y: auto;
+  }
 }
 
 /* ---------- Theme D: 莫蘭迪色系風 (Morandi Art) ---------- */

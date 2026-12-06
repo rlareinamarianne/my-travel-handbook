@@ -31,10 +31,8 @@
   let legToken = 0;
 
   function isExplorePanelVisible() {
-    const explorePanel = document.getElementById('panel-explore');
-    const managerView = document.getElementById('view-manager');
-    if (!explorePanel || explorePanel.classList.contains('hidden')) return false;
-    if (managerView && managerView.classList.contains('hidden')) return false;
+    const exploreView = document.getElementById('view-explore');
+    if (!exploreView || exploreView.classList.contains('hidden')) return false;
     return true;
   }
 
@@ -149,8 +147,9 @@
       }
     }
 
-    // Quick Day Switcher inside Map (shown in 'day' scope, synced with itinerary activeDay)
+    // Quick Day Switcher, Ordered Spot List & Wide Mode Layout
     renderMapDaySwitcher();
+    renderMapSpotOrderList();
     applyMapWideModeLayout();
 
     // Engine status pill
@@ -218,7 +217,7 @@
     for (let d = 1; d <= totalDays; d++) {
       const isAct = d === activeDay;
       const count = (trip?.itinerary || []).filter((s) => Number(s.day) === d).length;
-      html += `<button type="button" data-map-day="${d}" class="inline-flex items-center gap-1 px-2.5 py-1 rounded-xl text-[11px] font-medium transition-colors ${
+      html += `<button type="button" data-map-day="${d}" class="min-h-[34px] inline-flex items-center gap-1 px-2.5 py-1 rounded-xl text-xs font-medium transition-colors ${
         isAct
           ? 'bg-forest-sage text-white shadow-xs'
           : 'bg-cream-100 hover:bg-forest-sage-soft text-ink-muted hover:text-forest-sage-dark border border-cream-300/80'
@@ -231,6 +230,49 @@
     switcher.innerHTML = html;
   }
 
+  function renderMapSpotOrderList() {
+    const listEl = document.getElementById('map-spot-order-list');
+    if (!listEl || !app()) return;
+    const spots = getSpotsForCurrentScope();
+    if (spots.length === 0) {
+      listEl.innerHTML =
+        '<div class="text-[11px] text-ink-light py-2 text-center">此範圍尚無行程景點</div>';
+      return;
+    }
+
+    listEl.innerHTML = spots
+      .map((s) => {
+        const hasCoord = hasValidWgs84(s);
+        const isIntercity = Boolean(app().isFlightOrIntercitySpot?.(s));
+        const badge = s._mapBadge || '•';
+        const isAct = s.id === activeSpotId;
+        const safeName = app().escapeHtml(s.name || '未命名景點');
+        const safeTime = app().escapeHtml(s.time || '--:--');
+        return `
+          <button
+            type="button"
+            ${hasCoord ? `data-map-list-focus="${s.id}"` : 'disabled'}
+            class="w-full text-left px-2 py-1.5 rounded-xl border text-[11px] transition-colors flex items-center gap-1.5 ${
+              isAct
+                ? 'bg-forest-sage-soft border-forest-sage/40 text-ink font-semibold'
+                : hasCoord
+                ? 'bg-cream-50 hover:bg-forest-sage-soft/60 border-cream-300/75 text-ink cursor-pointer'
+                : 'bg-cream-100/60 border-transparent text-ink-light cursor-default'
+            }"
+          >
+            <span class="w-5 h-5 rounded-full text-[10px] font-semibold inline-flex items-center justify-center shrink-0 ${
+              hasCoord ? 'bg-forest-sage text-white' : 'bg-cream-200 text-ink-muted'
+            }">${app().escapeHtml(badge)}</span>
+            <span class="min-w-0 flex-1 truncate">${safeName}</span>
+            <span class="font-mono text-[10px] text-ink-muted shrink-0">${
+              hasCoord ? safeTime : isIntercity ? '✈️' : '無座標'
+            }</span>
+          </button>
+        `;
+      })
+      .join('');
+  }
+
   function applyMapWideModeLayout() {
     const mapCard = document.getElementById('route-map-card');
     const advisorCard = document.getElementById('advisor-card');
@@ -240,24 +282,22 @@
     if (mapCard) {
       mapCard.classList.toggle('lg:col-span-12', mapWideMode);
       mapCard.classList.toggle('lg:order-1', mapWideMode);
-      mapCard.classList.toggle('lg:col-span-7', !mapWideMode);
+      mapCard.classList.toggle('lg:col-span-8', !mapWideMode);
       mapCard.classList.toggle('lg:order-2', !mapWideMode);
-      mapCard.classList.toggle('lg:sticky', !mapWideMode);
-      mapCard.classList.toggle('lg:top-24', !mapWideMode);
     }
     if (advisorCard) {
       advisorCard.classList.toggle('lg:col-span-12', mapWideMode);
       advisorCard.classList.toggle('lg:order-2', mapWideMode);
-      advisorCard.classList.toggle('lg:col-span-5', !mapWideMode);
+      advisorCard.classList.toggle('lg:col-span-4', !mapWideMode);
       advisorCard.classList.toggle('lg:order-1', !mapWideMode);
     }
     if (canvas) {
       canvas.classList.toggle('lg:h-[600px]', mapWideMode);
-      canvas.classList.toggle('lg:h-[480px]', !mapWideMode);
+      canvas.classList.toggle('lg:h-[500px]', !mapWideMode);
     }
     if (wideBtn) {
       wideBtn.setAttribute('aria-pressed', mapWideMode ? 'true' : 'false');
-      wideBtn.innerHTML = mapWideMode ? '<span>⤡ 恢復雙欄</span>' : '<span>⤢ 寬幅地圖</span>';
+      wideBtn.innerHTML = mapWideMode ? '<span>↙ 恢復雙欄</span>' : '<span>↗ 寬幅地圖</span>';
     }
   }
 
@@ -306,7 +346,10 @@
       highlightRafId = null;
     }
 
-    // 地圖位於獨立「探索」分頁，點擊標記後自動切回「每日行程時間軸」並高亮對應卡片
+    // 地圖位於獨立一級「地圖與靈感探索」主分頁，點擊標記後自動切回「旅行管家 → 每日行程時間軸」並高亮對應卡片
+    if (typeof app().switchMainTab === 'function') {
+      app().switchMainTab('manager');
+    }
     if (typeof app().switchSubTab === 'function') {
       app().switchSubTab('itinerary');
     }
@@ -325,8 +368,8 @@
   async function focusSpotOnMap(spotId) {
     activeSpotId = spotId;
     const trip = app().getState();
-    if (typeof app().switchSubTab === 'function') {
-      app().switchSubTab('explore');
+    if (typeof app().switchMainTab === 'function') {
+      app().switchMainTab('explore');
     }
     mapExpanded = true;
     writeTripExpandedPref(trip.id, true);
@@ -353,12 +396,16 @@
 
     if (validSpots.length === 0) {
       core().destroyActiveMap();
-      showMapStatusBanner('目前檢視範圍內尚無含座標的景點（標示「無座標」的景點會自動排除於地圖外）。');
+      // 避免同時顯示頂部粉紅橫幅與空畫布造成雙重空白占位，精簡為單一清爽空狀態
+      showMapStatusBanner('');
+      canvas.classList.add('map-canvas-empty');
       canvas.innerHTML =
-        '<div class="h-full flex items-center justify-center text-xs text-ink-muted px-4 text-center">請由左側「地點靈感探索」加入含座標景點，或切至行程頁點擊「🧭 自動排順路」補齊座標後即可檢視路線。</div>';
+        '<div class="h-full flex flex-col items-center justify-center gap-2 text-xs text-ink-muted px-6 text-center"><span class="text-xl opacity-70">🗺️</span><p class="font-medium text-ink">目前範圍尚無含座標的景點</p><p class="text-[11px] text-ink-light">可點上方「📍 補齊座標」自動定位，或由左側「地點靈感探索」加入新景點</p></div>';
       updateHeaderAndSummary();
       return;
     }
+
+    canvas.classList.remove('map-canvas-empty');
 
     try {
       const centerWgs84 = { lat: validSpots[0].lat, lon: validSpots[0].lon };
@@ -729,6 +776,16 @@
       if (typeof app()?.setActiveDay === 'function') {
         app().setActiveDay(targetDay);
       }
+    });
+
+    // Side Panel Ordered Spot List -> Focus Marker on Map
+    document.getElementById('map-spot-order-list')?.addEventListener('click', (e) => {
+      const btn = e.target.closest('[data-map-list-focus]');
+      if (!btn) return;
+      const spotId = btn.dataset.mapListFocus;
+      activeSpotId = spotId;
+      renderMapSpotOrderList();
+      core()?.getActiveInstance?.()?.focusSpot?.(spotId);
     });
 
     // Scope Toggle (Day vs All)
