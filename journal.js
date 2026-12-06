@@ -195,39 +195,44 @@
     return state.journal.days[key];
   }
 
-  // ==================== IMAGE COMPRESSION ====================
-  function compressImageFile(file, maxSize = 840, quality = 0.72) {
-    return new Promise((resolve, reject) => {
-      const reader = new FileReader();
-      reader.onerror = () => reject(new Error('讀取圖片失敗'));
-      reader.onload = (ev) => {
-        const img = new Image();
-        img.onerror = () => reject(new Error('圖片格式不支援'));
-        img.onload = () => {
-          let { width, height } = img;
-          if (width > maxSize || height > maxSize) {
-            if (width >= height) {
-              height = Math.round((height * maxSize) / width);
-              width = maxSize;
-            } else {
-              width = Math.round((width * maxSize) / height);
-              height = maxSize;
-            }
-          }
-          const canvas = document.createElement('canvas');
-          canvas.width = width;
-          canvas.height = height;
-          const ctx = canvas.getContext('2d');
-          ctx.fillStyle = '#FFFFFF';
-          ctx.fillRect(0, 0, width, height);
-          ctx.drawImage(img, 0, 0, width, height);
-          const dataUrl = canvas.toDataURL('image/jpeg', quality);
-          resolve(dataUrl);
-        };
-        img.src = ev.target.result;
-      };
-      reader.readAsDataURL(file);
-    });
+  // ==================== ASYNC INDEXEDDB IMAGE HYDRATION ====================
+  let journalRenderVersion = 0;
+
+  async function hydrateImagesInContainer(container, expectedVersion = null) {
+    if (!container) return;
+    const imgs = Array.from(container.querySelectorAll('img[data-idb-ref]'));
+    if (imgs.length === 0) return;
+
+    await Promise.all(
+      imgs.map(async (img) => {
+        const ref = img.dataset.idbRef || '';
+        const fallback = img.dataset.fallbackSrc || '';
+        let url = fallback;
+        if (ref && window.TravelStorage) {
+          url = await window.TravelStorage.getImageUrl(ref, fallback);
+        }
+        if (expectedVersion !== null && expectedVersion !== journalRenderVersion) return;
+        if (url) {
+          img.src = url;
+          img.classList.remove('opacity-0');
+          img.parentElement?.classList.remove('animate-pulse');
+        }
+      })
+    );
+  }
+
+  function waitForImagesLoaded(container) {
+    if (!container) return Promise.resolve();
+    const imgs = Array.from(container.querySelectorAll('img'));
+    return Promise.all(
+      imgs.map((img) => {
+        if (!img.getAttribute('src') || img.complete) return Promise.resolve();
+        return new Promise((resolve) => {
+          img.addEventListener('load', resolve, { once: true });
+          img.addEventListener('error', resolve, { once: true });
+        });
+      })
+    );
   }
 
   // ==================== RENDERING ====================
@@ -323,13 +328,20 @@
 
     managerEl.innerHTML = photos
       .map(
-        (photo, idx) => `
+        (photo, idx) => {
+          const ref = photo.imageRef || '';
+          const fallback = photo.dataUrl || '';
+          const needsAsync = Boolean(ref && !fallback);
+          return `
         <div class="flex items-center gap-2.5 p-2 rounded-2xl bg-cream-100 border border-cream-200">
-          <img
-            src="${photo.dataUrl}"
-            alt="已上傳照片 ${idx + 1}"
-            class="w-12 h-12 rounded-xl object-cover shrink-0 border border-cream-300"
-          />
+          <div class="w-12 h-12 rounded-xl overflow-hidden shrink-0 border border-cream-300 bg-cream-200 ${needsAsync ? 'animate-pulse' : ''}">
+            <img
+              ${ref ? `data-idb-ref="${app().escapeHtml(ref)}"` : ''}
+              ${fallback ? `data-fallback-src="${fallback}" src="${fallback}"` : ''}
+              alt="已上傳照片 ${idx + 1}"
+              class="w-full h-full object-cover transition-opacity duration-200 ${needsAsync ? 'opacity-0' : ''}"
+            />
+          </div>
           <input
             type="text"
             data-photo-caption="${photo.id}"
@@ -350,9 +362,12 @@
             </svg>
           </button>
         </div>
-      `
+      `;
+        }
       )
       .join('');
+
+    hydrateImagesInContainer(managerEl, journalRenderVersion);
   }
 
   function renderStickerPalette() {
@@ -421,14 +436,19 @@
                 ? 'saturate-[0.82] contrast-[0.96]'
                 : '';
 
+            const ref = photo.imageRef || '';
+            const fallback = photo.dataUrl || '';
+            const needsAsync = Boolean(ref && !fallback);
+
             return `
               <figure class="polaroid-card ${tiltClass} relative">
                 ${tapeHtml}
-                <div class="aspect-[4/3] w-full overflow-hidden bg-cream-200">
+                <div class="aspect-[4/3] w-full overflow-hidden bg-cream-200 ${needsAsync ? 'animate-pulse' : ''}">
                   <img
-                    src="${photo.dataUrl}"
+                    ${ref ? `data-idb-ref="${app().escapeHtml(ref)}"` : ''}
+                    ${fallback ? `data-fallback-src="${fallback}" src="${fallback}"` : ''}
                     alt="${app().escapeHtml(photo.caption || `Day ${activeJournalDay} 旅途照片`)}"
-                    class="w-full h-full object-cover ${imgToneClass}"
+                    class="w-full h-full object-cover transition-opacity duration-200 ${imgToneClass} ${needsAsync ? 'opacity-0' : ''}"
                   />
                 </div>
                 <figcaption class="mt-2 text-center truncate px-1 min-h-[16px] ${captionFont}">
@@ -497,7 +517,10 @@
     );
     canvas.classList.add(`journal-theme-${theme}`);
 
+    journalRenderVersion++;
+    const currentVersion = journalRenderVersion;
     contentEl.innerHTML = buildJournalPageInnerHtml(activeJournalDay, theme);
+    hydrateImagesInContainer(contentEl, currentVersion);
   }
 
   function buildDailyMetaAndSummaryHtml({ weatherMeta, moodMeta, summaryText }, theme) {
@@ -973,7 +996,7 @@
   }
 
   // ==================== EXPORT: MULTI-PAGE PRINT & HIGH-RES PNG ====================
-  function populatePrintAllPages() {
+  async function populatePrintAllPages() {
     const printContainer = document.getElementById('journal-print-all-pages');
     if (!printContainer || !app()) return;
 
@@ -995,6 +1018,8 @@
       `;
     }
     printContainer.innerHTML = pagesHtml;
+    await hydrateImagesInContainer(printContainer);
+    await waitForImagesLoaded(printContainer);
   }
 
   async function exportCurrentPageAsPng() {
@@ -1024,6 +1049,8 @@
     }
 
     try {
+      await hydrateImagesInContainer(canvasEl);
+      await waitForImagesLoaded(canvasEl);
       if (document.fonts && document.fonts.ready) {
         await document.fonts.ready;
       }
@@ -1253,12 +1280,13 @@
       render();
     });
 
-    // Photo Upload (auto-compress up to 3 photos per day)
+    // Photo Upload (auto-compress <=1600px / <=300KB Blob into IndexedDB)
     document.getElementById('journal-photo-input')?.addEventListener('change', async (e) => {
       const files = Array.from(e.target.files || []);
       e.target.value = '';
       if (files.length === 0) return;
 
+      const trip = app().getState();
       const dayData = ensureDayJournalData(activeJournalDay);
       const remaining = MAX_PHOTOS_PER_DAY - dayData.photos.length;
       if (remaining <= 0) {
@@ -1272,12 +1300,21 @@
       for (const file of toProcess) {
         if (!file.type.startsWith('image/')) continue;
         try {
-          const compressedDataUrl = await compressImageFile(file);
-          dayData.photos.push({
-            id: app().uid('img'),
-            dataUrl: compressedDataUrl,
-            caption: '',
+          const photoId = app().uid('img');
+          const blob = await window.TravelStorage.compressImageToBlob(file, {
+            maxEdge: 1600,
+            targetBytes: 300 * 1024,
           });
+          const saved = await window.TravelStorage.saveImage(trip.id, photoId, blob, 'journal_photo');
+          const photoEntry = {
+            id: photoId,
+            imageRef: saved.key,
+            caption: '',
+          };
+          if (!saved.storedInIdb && saved.fallbackDataUrl) {
+            photoEntry.dataUrl = saved.fallbackDataUrl;
+          }
+          dayData.photos.push(photoEntry);
           addedCount++;
         } catch (err) {
           console.error(err);
@@ -1288,6 +1325,7 @@
       if (addedCount > 0) {
         app().saveState();
         render();
+        app().refreshStorageWarning?.();
         app().showToast(`已壓縮並貼上 ${addedCount} 張拍立得照片`, 'success');
       }
       if (files.length > remaining) {
@@ -1309,13 +1347,18 @@
       }
     });
 
-    photoManager?.addEventListener('click', (e) => {
+    photoManager?.addEventListener('click', async (e) => {
       const delBtn = e.target.closest('[data-delete-photo]');
       if (!delBtn) return;
       const dayData = ensureDayJournalData(activeJournalDay);
+      const target = dayData.photos.find((p) => p.id === delBtn.dataset.deletePhoto);
+      if (target?.imageRef && window.TravelStorage) {
+        await window.TravelStorage.deleteImage(target.imageRef);
+      }
       dayData.photos = dayData.photos.filter((p) => p.id !== delBtn.dataset.deletePhoto);
       app().saveState();
       render();
+      app().refreshStorageWarning?.();
       app().showToast('已移除該張拍立得照片', 'info');
     });
 
@@ -1343,16 +1386,18 @@
     // Download High-Res PNG
     document.getElementById('btn-export-png')?.addEventListener('click', exportCurrentPageAsPng);
 
-    // Print / Save PDF (All Days, 1 Day per Page)
-    document.getElementById('btn-print-journal')?.addEventListener('click', () => {
+    // Print / Save PDF (All Days, 1 Day per Page — await IndexedDB images before print)
+    document.getElementById('btn-print-journal')?.addEventListener('click', async () => {
       selectedStickerId = null;
       renderPlacedStickers();
-      populatePrintAllPages();
+      await populatePrintAllPages();
       window.print();
     });
 
     // Also support browser Ctrl+P directly
-    window.addEventListener('beforeprint', populatePrintAllPages);
+    window.addEventListener('beforeprint', () => {
+      populatePrintAllPages();
+    });
 
     setupStickerDrag();
   }

@@ -69,50 +69,25 @@
 <body class="bg-cream-100 text-ink font-sans antialiased min-h-screen overflow-x-hidden selection:bg-forest-sage/25 selection:text-ink">
   <!-- Top Navigation Header -->
   <header class="sticky top-0 z-30 bg-cream-100/90 backdrop-blur-md border-b border-cream-300/80">
-    <div class="max-w-5xl mx-auto px-3.5 sm:px-6 py-2.5 sm:py-3 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-2.5 lg:gap-3">
-      <!-- Row 1 (Mobile) / Left (Desktop): Brand + Mobile Backup + Trip Switcher -->
-      <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 lg:gap-3 min-w-0 lg:flex-1">
-        <!-- Brand + Mobile-only Export/Import -->
-        <div class="flex items-center justify-between gap-2 shrink-0">
-          <div class="flex items-center gap-2.5">
-            <div class="w-9 h-9 rounded-2xl bg-forest-sage/15 border border-forest-sage/30 flex items-center justify-center text-forest-sage-dark shadow-xs shrink-0">
-              <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
-                <path d="M12 2L14.5 9.5L22 12L14.5 14.5L12 22L9.5 14.5L2 12L9.5 9.5L12 2Z" />
-                <circle cx="12" cy="12" r="2.2" />
-              </svg>
-            </div>
-            <div>
-              <h1 class="font-serif text-base font-semibold tracking-wide text-ink leading-tight">旅途拾光</h1>
-              <p class="text-[10px] text-ink-muted tracking-wide">多旅程管家與手帳</p>
-            </div>
+    <div class="max-w-5xl mx-auto px-3.5 sm:px-6 py-2.5 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-2.5">
+      <!-- Left: Brand + Trip Switcher & New Trip -->
+      <div class="flex flex-col sm:flex-row sm:items-center gap-2.5 min-w-0 lg:flex-1">
+        <div class="flex items-center gap-2.5 shrink-0">
+          <div class="w-8 h-8 rounded-2xl bg-forest-sage/15 border border-forest-sage/30 flex items-center justify-center text-forest-sage-dark shrink-0">
+            <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M12 2L14.5 9.5L22 12L14.5 14.5L12 22L9.5 14.5L2 12L9.5 9.5L12 2Z" />
+              <circle cx="12" cy="12" r="2.2" />
+            </svg>
           </div>
-
-          <!-- Compact Export/Import for narrow mobile screens -->
-          <div class="flex sm:hidden items-center gap-1.5">
-            <button
-              type="button"
-              data-trigger-export="true"
-              title="匯出所有旅程 JSON 備份"
-              class="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl text-xs font-medium bg-cream-50 hover:bg-cream-200 text-ink border border-cream-300 transition-colors"
-            >
-              <span>匯出</span>
-            </button>
-            <label
-              for="input-import-json"
-              title="匯入 JSON 備份"
-              class="cursor-pointer inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl text-xs font-medium bg-cream-50 hover:bg-cream-200 text-ink border border-cream-300 transition-colors"
-            >
-              <span>匯入</span>
-            </label>
-          </div>
+          <h1 class="font-serif text-base font-semibold tracking-wide text-ink leading-tight">旅途拾光</h1>
         </div>
 
-        <span class="hidden lg:inline-block w-[1px] h-6 bg-cream-300 shrink-0"></span>
+        <span class="hidden lg:inline-block w-[1px] h-5 bg-cream-300 shrink-0"></span>
 
-        <!-- Trip Switcher Dropdown & + 新增旅程 (full width on mobile so trip title never clips) -->
-        <div class="flex items-center gap-2 min-w-0 flex-1 sm:max-w-sm lg:max-w-[330px]">
+        <!-- Trip Switcher Dropdown & + 新增旅程 -->
+        <div class="flex items-center gap-2 min-w-0 flex-1 sm:max-w-sm lg:max-w-[320px]">
           <div class="relative flex items-center bg-cream-50 border border-cream-300 hover:border-forest-sage rounded-2xl pl-3 pr-2 py-1.5 shadow-xs transition-colors flex-1 min-w-0">
-            <span id="trip-switcher-dot" class="w-2.5 h-2.5 rounded-full bg-forest-sage shrink-0 mr-2"></span>
+            <span id="trip-switcher-dot" class="w-2 h-2 rounded-full bg-forest-sage shrink-0 mr-2"></span>
             <select
               id="trip-switcher-select"
               aria-label="切換當前旅程"
@@ -139,14 +114,14 @@
         </div>
       </div>
 
-      <!-- Center: Main Mode Switcher & Desktop Backup Actions -->
-      <div class="flex items-center justify-between lg:justify-end gap-2 sm:gap-3">
+      <!-- Right: Main Mode Switcher & Unified Export/Import Actions -->
+      <div class="flex items-center justify-between lg:justify-end gap-2">
         <nav class="flex items-center bg-cream-200/90 p-1 rounded-full border border-cream-300/80 flex-1 sm:flex-initial justify-center" aria-label="主要功能分頁">
           <button
             id="tab-btn-manager"
             type="button"
             data-main-tab="manager"
-            class="main-tab-btn flex-1 sm:flex-initial px-4 py-1.5 rounded-full text-xs sm:text-sm font-medium transition-all duration-200 bg-cream-50 text-ink shadow-xs whitespace-nowrap"
+            class="main-tab-btn flex-1 sm:flex-initial px-3.5 sm:px-4 py-1.5 rounded-full text-xs sm:text-sm font-medium transition-all duration-200 bg-cream-50 text-ink shadow-xs whitespace-nowrap"
           >
             旅行管家
           </button>
@@ -154,26 +129,31 @@
             id="tab-btn-journal"
             type="button"
             data-main-tab="journal"
-            class="main-tab-btn flex-1 sm:flex-initial px-4 py-1.5 rounded-full text-xs sm:text-sm font-medium transition-all duration-200 text-ink-muted hover:text-ink flex items-center justify-center gap-1.5 whitespace-nowrap"
+            class="main-tab-btn flex-1 sm:flex-initial px-3.5 sm:px-4 py-1.5 rounded-full text-xs sm:text-sm font-medium transition-all duration-200 text-ink-muted hover:text-ink flex items-center justify-center gap-1.5 whitespace-nowrap"
           >
             <span>精美手帳生成器</span>
           </button>
         </nav>
 
-        <!-- Tablet / Desktop Backup & Auto-save Actions -->
-        <div class="hidden sm:flex items-center gap-1.5 sm:gap-2 shrink-0">
-          <span id="autosave-indicator" class="hidden xl:inline-flex items-center gap-1.5 text-xs text-ink-light mr-1 transition-opacity duration-300">
-            <span class="w-1.5 h-1.5 rounded-full bg-forest-sage"></span>
-            <span>已自動儲存</span>
-          </span>
+        <!-- Single Unified Cloud Sync & Backup Actions (Mobile & Desktop) -->
+        <div class="flex items-center gap-1.5 shrink-0">
+          <button
+            id="btn-open-cloud-sync"
+            type="button"
+            title="Google 帳號多裝置雲端同步"
+            class="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl text-xs font-medium bg-cream-50 hover:bg-forest-sage-soft text-ink-muted hover:text-forest-sage-dark border border-cream-300/90 transition-colors"
+          >
+            <span id="cloud-sync-dot" class="w-2 h-2 rounded-full bg-cream-300 shrink-0"></span>
+            <span id="cloud-sync-btn-label">雲端</span>
+          </button>
 
           <button
             id="btn-export-json"
             type="button"
             title="匯出所有旅程 JSON 備份"
-            class="inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-xl text-xs font-medium bg-cream-50 hover:bg-cream-200 text-ink border border-cream-300 transition-colors"
+            class="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl text-xs font-medium bg-cream-50 hover:bg-cream-200 text-ink-muted hover:text-ink border border-cream-300/90 transition-colors"
           >
-            <svg class="w-3.5 h-3.5 text-forest-slate-dark" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <svg class="w-3.5 h-3.5 text-forest-slate-dark shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
               <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
               <polyline points="7 10 12 15 17 10" />
               <line x1="12" y1="15" x2="12" y2="3" />
@@ -184,9 +164,9 @@
           <label
             for="input-import-json"
             title="匯入 JSON 備份"
-            class="cursor-pointer inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-xl text-xs font-medium bg-cream-50 hover:bg-cream-200 text-ink border border-cream-300 transition-colors"
+            class="cursor-pointer inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl text-xs font-medium bg-cream-50 hover:bg-cream-200 text-ink-muted hover:text-ink border border-cream-300/90 transition-colors"
           >
-            <svg class="w-3.5 h-3.5 text-forest-ochre-dark" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <svg class="w-3.5 h-3.5 text-forest-ochre-dark shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
               <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
               <polyline points="17 8 12 3 7 8" />
               <line x1="12" y1="3" x2="12" y2="15" />
@@ -201,6 +181,35 @@
 
   <!-- Main Content Container -->
   <main class="max-w-5xl mx-auto px-4 sm:px-6 py-6 sm:py-8 pb-20">
+    <!-- Storage Quota / IndexedDB Fallback Warning Banner -->
+    <div
+      id="storage-warning-banner"
+      class="hidden mb-5 rounded-2xl bg-forest-ochre-soft/90 border border-forest-ochre/35 px-4 py-3 flex flex-wrap items-center justify-between gap-2.5 text-xs text-ink"
+      role="status"
+    >
+      <div class="flex items-center gap-2 min-w-0">
+        <span class="text-base shrink-0">⚠️</span>
+        <span id="storage-warning-text" class="leading-relaxed">瀏覽器儲存空間接近上限，建議先匯出 JSON 備份以免資料遺失。</span>
+      </div>
+      <div class="flex items-center gap-2 shrink-0 ml-auto">
+        <button
+          type="button"
+          data-trigger-export="true"
+          class="px-3 py-1 rounded-xl bg-forest-sage hover:bg-forest-sage-dark text-white font-medium transition-colors"
+        >
+          立即匯出備份
+        </button>
+        <button
+          id="btn-dismiss-storage-warning"
+          type="button"
+          class="px-2 py-1 rounded-lg text-ink-muted hover:text-ink hover:bg-cream-200 transition-colors"
+          aria-label="暫時關閉提示"
+        >
+          ✕
+        </button>
+      </div>
+    </div>
+
     <!-- ==================== TAB 1: 旅行管家 ==================== -->
     <section id="view-manager" class="space-y-6">
       <!-- Trip Overview Card -->
@@ -211,22 +220,18 @@
         <div id="trip-ambient-glow" class="pointer-events-none absolute -top-16 -right-12 w-48 h-48 rounded-full bg-forest-sage/10 blur-2xl transition-colors duration-300"></div>
         <div class="pointer-events-none absolute -bottom-16 -left-10 w-44 h-44 rounded-full bg-forest-rose/10 blur-2xl"></div>
 
-        <div class="relative flex flex-col lg:flex-row lg:items-center lg:justify-between gap-5">
-          <!-- Trip Title & Dates -->
-          <div class="space-y-3 flex-1">
+        <div class="relative flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
+          <!-- Trip Title & Dates (Streamlined badges; Delete moved into Edit Trip Modal) -->
+          <div class="space-y-2.5 flex-1 min-w-0">
             <div class="flex flex-wrap items-center gap-2">
-              <div class="inline-flex items-center gap-2 text-xs tracking-widest uppercase text-forest-sage-dark font-medium">
-                <span id="trip-eyebrow-line" class="w-5 h-[1px] bg-forest-sage"></span>
-                <span>MY JOURNEY</span>
-              </div>
-              <span id="trip-tag-badge" class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-medium bg-forest-sage-soft text-forest-sage-dark">
-                自由行
+              <span id="trip-countdown-badge" class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-forest-sage-soft text-forest-sage-dark">
+                ⏳ 計算中...
               </span>
-              <span id="trip-destination-pill" class="hidden items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-medium bg-cream-200 text-ink-muted">
+              <span id="trip-duration-badge" class="inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-medium bg-forest-slate-soft text-forest-slate-dark">
+                3 天 2 夜
+              </span>
+              <span id="trip-destination-pill" class="hidden items-center gap-1 text-xs text-ink-muted">
                 📍 目的地
-              </span>
-              <span id="trip-count-pill" class="text-[11px] text-ink-light">
-                共 1 趟旅程
               </span>
             </div>
 
@@ -235,11 +240,11 @@
                 id="trip-title-input"
                 type="text"
                 placeholder="輸入旅程名稱，例如：我的新旅程"
-                class="font-serif text-2xl sm:text-3xl font-semibold text-ink bg-transparent border-b border-transparent hover:border-cream-300 focus:border-forest-sage focus:outline-none transition-colors w-full sm:w-auto sm:min-w-[300px] pb-0.5"
+                class="font-serif text-2xl sm:text-3xl font-semibold text-ink bg-transparent border-b border-transparent hover:border-cream-300 focus:border-forest-sage focus:outline-none transition-colors w-full sm:w-auto sm:min-w-[280px] pb-0.5"
               />
             </div>
 
-            <div class="flex flex-wrap items-center gap-2.5 sm:gap-3 text-sm text-ink-muted">
+            <div class="flex flex-wrap items-center gap-2 sm:gap-2.5 text-sm text-ink-muted">
               <div class="inline-flex flex-wrap items-center gap-1.5 sm:gap-2 bg-cream-100 border border-cream-300/80 rounded-xl px-3 py-1.5 max-w-full">
                 <svg class="w-4 h-4 text-forest-slate-dark shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
                   <rect x="3" y="4" width="18" height="18" rx="2" ry="2" />
@@ -262,33 +267,26 @@
                 />
               </div>
 
-              <span id="trip-duration-badge" class="inline-flex items-center px-2.5 py-1 rounded-full text-xs font-medium bg-forest-slate-soft text-forest-slate-dark">
-                3 天 2 夜
-              </span>
-
-              <!-- Trip Management Actions: Edit & Delete Current Trip -->
-              <div class="flex items-center gap-1.5 ml-auto sm:ml-1">
+              <!-- Secondary Actions: Reminders & Edit Trip (Delete Trip is safely inside Edit Modal) -->
+              <div class="flex items-center gap-1.5">
+                <button
+                  id="btn-open-reminder-settings"
+                  type="button"
+                  class="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl text-xs font-medium bg-cream-100 hover:bg-forest-sage-soft text-ink-muted hover:text-forest-sage-dark border border-cream-300/80 transition-colors"
+                >
+                  <span>🔔</span>
+                  <span>提醒</span>
+                </button>
                 <button
                   id="btn-edit-trip"
                   type="button"
-                  class="inline-flex items-center gap-1 px-2.5 py-1 rounded-xl text-xs font-medium bg-cream-100 hover:bg-cream-200 text-ink border border-cream-300 transition-colors"
+                  class="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl text-xs font-medium bg-cream-100 hover:bg-cream-200 text-ink-muted hover:text-ink border border-cream-300/80 transition-colors"
                 >
                   <svg class="w-3.5 h-3.5 text-forest-sage-dark" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
                     <path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7" />
                     <path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z" />
                   </svg>
-                  <span>編輯旅程資訊</span>
-                </button>
-                <button
-                  id="btn-delete-trip"
-                  type="button"
-                  class="inline-flex items-center gap-1 px-2.5 py-1 rounded-xl text-xs font-medium bg-forest-rose-soft/70 hover:bg-forest-rose-soft text-forest-rose-dark border border-forest-rose/25 transition-colors"
-                >
-                  <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
-                    <polyline points="3 6 5 6 21 6" />
-                    <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2" />
-                  </svg>
-                  <span>刪除當前旅程</span>
+                  <span>編輯旅程</span>
                 </button>
               </div>
             </div>
@@ -308,11 +306,16 @@
             </div>
             <div class="rounded-2xl bg-forest-ochre-soft/85 border border-forest-ochre/20 p-3 text-center">
               <div class="text-[11px] text-forest-ochre-dark font-medium">累計旅費</div>
-              <div id="stat-expense-total" class="font-serif text-base sm:text-lg font-semibold text-ink mt-1 truncate">MOP$ 0</div>
+              <div id="stat-expense-total" class="font-serif text-lg sm:text-xl font-semibold text-ink mt-0.5 whitespace-nowrap">$0</div>
               <div id="stat-expense-unit" class="text-[10px] text-ink-muted">MOP 總計</div>
             </div>
           </div>
         </div>
+      </div>
+
+      <!-- Active Trip In-App Reminder & Pre-Trip Packing Alert Banners -->
+      <div id="inapp-reminder-banner" class="hidden space-y-2.5" role="status" aria-live="polite">
+        <!-- Rendered dynamically by reminders.js -->
       </div>
 
       <!-- Sub-section Tabs for 旅行管家 -->
@@ -369,113 +372,19 @@
       </div>
 
       <!-- ==================== SUB-SECTION A: 每日行程時間軸 ==================== -->
-      <div id="panel-itinerary" class="sub-panel space-y-5">
-        <!-- Smart Destination Advisor Card (100% Keyless OpenStreetMap + Wikipedia) -->
-        <div class="bg-cream-50 rounded-3xl border border-cream-300/90 shadow-card p-5 sm:p-6 space-y-4">
-          <div class="flex flex-wrap items-start justify-between gap-3">
-            <div>
-              <div class="flex flex-wrap items-center gap-2">
-                <h2 class="font-serif text-base sm:text-lg font-semibold text-ink flex items-center gap-2">
-                  <span class="w-7 h-7 rounded-xl bg-forest-sage-soft text-forest-sage-dark inline-flex items-center justify-center">
-                    <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
-                      <circle cx="12" cy="12" r="10" />
-                      <polygon points="16.24 7.76 14.12 14.12 7.76 16.24 9.88 9.88 16.24 7.76" />
-                    </svg>
-                  </span>
-                  <span>地點靈感探索</span>
-                </h2>
-                <span class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-medium bg-forest-sage-soft text-forest-sage-dark">
-                  免 Key 即時真實地圖
-                </span>
-              </div>
-              <p class="text-xs text-ink-muted mt-1">
-                探索目標周邊 3 公里內的真實景點、美食咖啡與公園地標，一鍵排入行程並保留座標
-              </p>
-            </div>
-
-            <!-- Keyless External AI Import Helper Button -->
-            <button
-              id="btn-open-ai-import-modal"
-              type="button"
-              class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-2xl text-xs font-medium bg-forest-sage-soft hover:bg-forest-sage text-forest-sage-dark hover:text-white border border-forest-sage/30 transition-colors shrink-0"
-            >
-              <span>✨ 匯入外部 AI 行程</span>
-            </button>
-          </div>
-
-          <!-- Search Form -->
-          <form id="advisor-search-form" class="flex flex-col sm:flex-row gap-2.5">
-            <div class="relative flex-1">
-              <svg class="w-4 h-4 text-ink-light absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                <circle cx="11" cy="11" r="8" />
-                <line x1="21" y1="21" x2="16.65" y2="16.65" />
-              </svg>
-              <input
-                id="advisor-query-input"
-                type="text"
-                required
-                placeholder="輸入想去的目的地、城市或地標名稱..."
-                class="w-full pl-10 pr-4 py-2.5 rounded-2xl bg-cream-100 border border-cream-300 text-sm text-ink placeholder:text-ink-light focus:outline-none focus:border-forest-sage focus:bg-white transition-colors"
-              />
-            </div>
-            <button
-              id="btn-advisor-search"
-              type="submit"
-              class="inline-flex items-center justify-center gap-1.5 px-5 py-2.5 rounded-2xl text-sm font-medium bg-forest-sage hover:bg-forest-sage-dark text-white shadow-xs transition-colors shrink-0 disabled:opacity-60 disabled:cursor-wait"
-            >
-              <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                <path d="M12 2L14.5 9.5L22 12L14.5 14.5L12 22L9.5 14.5L2 12L9.5 9.5L12 2Z" />
-              </svg>
-              <span>探索周邊 3 km</span>
-            </button>
-          </form>
-
-          <!-- Quick Example Chips -->
-          <div class="flex flex-wrap items-center gap-1.5 text-[11px]">
-            <span class="text-ink-light mr-0.5">熱門地標：</span>
-            <button type="button" data-advisor-quick="京都清水寺" class="px-2.5 py-1 rounded-full bg-cream-100 hover:bg-forest-sage-soft text-ink-muted hover:text-forest-sage-dark border border-cream-300/80 transition-colors">京都清水寺</button>
-            <button type="button" data-advisor-quick="首爾弘大" class="px-2.5 py-1 rounded-full bg-cream-100 hover:bg-forest-sage-soft text-ink-muted hover:text-forest-sage-dark border border-cream-300/80 transition-colors">首爾弘大</button>
-            <button type="button" data-advisor-quick="台北大稻埕" class="px-2.5 py-1 rounded-full bg-cream-100 hover:bg-forest-sage-soft text-ink-muted hover:text-forest-sage-dark border border-cream-300/80 transition-colors">台北大稻埕</button>
-            <button type="button" data-advisor-quick="東京淺草寺" class="px-2.5 py-1 rounded-full bg-cream-100 hover:bg-forest-sage-soft text-ink-muted hover:text-forest-sage-dark border border-cream-300/80 transition-colors">東京淺草寺</button>
-            <button type="button" data-advisor-quick="澳門大三巴" class="px-2.5 py-1 rounded-full bg-cream-100 hover:bg-forest-sage-soft text-ink-muted hover:text-forest-sage-dark border border-cream-300/80 transition-colors">澳門大三巴</button>
-          </div>
-
-          <!-- Advisor Results Container (hidden until searched) -->
-          <div id="advisor-results-section" class="hidden pt-3 border-t border-cream-200 space-y-3">
-            <div class="flex flex-wrap items-center justify-between gap-2">
-              <div id="advisor-results-meta" class="text-xs text-ink-muted font-medium"></div>
-              <button
-                id="btn-close-advisor-results"
-                type="button"
-                class="text-xs text-ink-light hover:text-ink transition-colors"
-              >
-                收起建議 ✕
-              </button>
-            </div>
-
-            <!-- Category Filter Pills (全部 / 🏛️ 景點地標 / 🍜 美食咖啡 / 🌳 公園休閒) -->
-            <div id="advisor-category-filters" class="flex flex-wrap items-center gap-1.5">
-              <!-- Rendered by advisor.js -->
-            </div>
-
-            <div id="advisor-results-grid" class="grid grid-cols-1 md:grid-cols-2 gap-3">
-              <!-- Recommendation cards injected by advisor.js -->
-            </div>
-          </div>
-        </div>
-
-        <!-- Day Selector & Route Optimize / Add Spot Bar -->
-        <div class="flex flex-col md:flex-row md:items-start justify-between gap-3 min-w-0">
+      <div id="panel-itinerary" class="sub-panel space-y-4">
+        <!-- Day Selector & Primary Add Spot / Secondary Optimize Bar -->
+        <div class="flex flex-col md:flex-row md:items-center justify-between gap-3 min-w-0">
           <div id="day-tabs-container" class="flex flex-wrap items-center gap-1.5 sm:gap-2 min-w-0 flex-1">
             <!-- Day pills injected by JS -->
           </div>
 
-          <div class="flex items-center gap-2 shrink-0 md:pt-0.5">
+          <div class="flex items-center gap-2 shrink-0">
             <button
               id="btn-optimize-route"
               type="button"
               title="以當日第一個景點為起點，依真實經緯度距離自動重新排列最短順路行程"
-              class="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-2xl text-xs sm:text-sm font-medium bg-cream-50 hover:bg-forest-sage-soft text-forest-sage-dark border border-forest-sage/40 shadow-xs transition-colors shrink-0 whitespace-nowrap disabled:opacity-60 disabled:cursor-wait"
+              class="inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-2xl text-xs font-medium bg-cream-50 hover:bg-cream-200 text-ink-muted hover:text-ink border border-cream-300/90 transition-colors shrink-0 whitespace-nowrap disabled:opacity-60 disabled:cursor-wait"
             >
               <span>🧭 自動排順路</span>
             </button>
@@ -483,14 +392,206 @@
             <button
               id="btn-open-spot-modal"
               type="button"
-              class="inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-2xl text-xs sm:text-sm font-medium bg-forest-sage hover:bg-forest-sage-dark text-white shadow-xs transition-colors shrink-0 whitespace-nowrap"
+              class="inline-flex items-center justify-center gap-1.5 px-4 sm:px-5 py-2.5 rounded-2xl text-xs sm:text-sm font-semibold bg-forest-sage hover:bg-forest-sage-dark text-white shadow-soft transition-all shrink-0 whitespace-nowrap"
             >
-              <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
                 <line x1="12" y1="5" x2="12" y2="19" />
                 <line x1="5" y1="12" x2="19" y2="12" />
               </svg>
               <span>新增行程景點</span>
             </button>
+          </div>
+        </div>
+
+        <!-- Compact Collapsible Tools Strip: Route Map & Destination Advisor (Collapsed by default) -->
+        <div class="space-y-2.5">
+          <!-- Tool 1: Collapsible Dual-Engine Route Map Card (Collapsed by default, lazy-loads SDK on expand) -->
+          <div id="route-map-card" class="bg-cream-50 rounded-2xl border border-cream-300/85 shadow-card px-4 py-3 space-y-3">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <div class="flex flex-wrap items-center gap-x-2.5 gap-y-0.5 min-w-0">
+                <span class="font-serif text-sm font-semibold text-ink inline-flex items-center gap-1.5">
+                  <span>🗺️</span>
+                  <span>路線地圖</span>
+                </span>
+                <span id="map-engine-status-pill" class="text-[10px] px-2 py-0.5 rounded-full bg-forest-sage-soft text-forest-sage-dark font-medium">
+                  自動判定
+                </span>
+                <span id="map-collapsed-summary" class="text-xs text-ink-muted">
+                  本日 0 個景點，其中 0 個有座標
+                </span>
+              </div>
+
+              <div class="flex items-center gap-1.5 shrink-0">
+                <button
+                  id="btn-toggle-route-map"
+                  type="button"
+                  aria-expanded="false"
+                  aria-controls="route-map-body"
+                  class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-medium bg-cream-100 hover:bg-forest-sage-soft text-forest-sage-dark border border-forest-sage/30 transition-colors"
+                >
+                  <span id="btn-toggle-route-map-label">🗺️ 展開路線地圖</span>
+                </button>
+              </div>
+            </div>
+
+            <!-- Mild Dismissible Guidance when Mainland China Trip has no AMap BYO Key -->
+            <div id="map-amap-guide-banner" class="hidden rounded-2xl bg-forest-ochre-soft/80 border border-forest-ochre/30 px-3.5 py-2 flex flex-wrap items-center justify-between gap-2 text-xs text-ink">
+              <span class="text-ink-muted">
+                偵測到中國大陸行程，目前自動以免費 OSM 地圖降級顯示；若需更精準的大陸地圖與公交地鐵規劃，可自備高德 Key 啟用高德引擎。
+              </span>
+              <div class="flex items-center gap-2 shrink-0 ml-auto">
+                <button id="btn-guide-open-map-settings" type="button" class="px-2.5 py-1 rounded-lg bg-forest-sage text-white text-[11px] font-medium hover:bg-forest-sage-dark transition-colors">
+                  前往設定高德 Key
+                </button>
+                <button id="btn-dismiss-amap-guide" type="button" class="px-1.5 py-1 rounded-lg text-ink-muted hover:text-ink text-xs" aria-label="關閉引導">✕</button>
+              </div>
+            </div>
+
+            <!-- Collapsible Map Canvas & Streamlined Controls (Lazy loaded on expand) -->
+            <div id="route-map-body" class="hidden space-y-3 pt-2.5 border-t border-cream-200">
+              <!-- Streamlined Map Controls Bar: Common Scope + Travel Mode; Engine & Settings tucked cleanly -->
+              <div class="flex flex-wrap items-center justify-between gap-2 text-xs">
+                <div class="flex flex-wrap items-center gap-2">
+                  <!-- Scope: Active Day vs Full Trip -->
+                  <div id="map-scope-toggle" class="inline-flex items-center bg-cream-200/85 p-0.5 rounded-xl border border-cream-300/80">
+                    <button type="button" data-map-scope="day" class="px-2.5 py-1 rounded-lg font-medium bg-cream-50 text-ink shadow-xs transition-colors">當日行程</button>
+                    <button type="button" data-map-scope="all" class="px-2.5 py-1 rounded-lg font-medium text-ink-muted hover:text-ink transition-colors">全程路線</button>
+                  </div>
+
+                  <!-- Travel Mode Selector -->
+                  <div id="map-travel-mode-group" class="inline-flex flex-wrap items-center bg-cream-200/85 p-0.5 rounded-xl border border-cream-300/80">
+                    <button type="button" data-travel-mode="walking" class="px-2.5 py-1 rounded-lg font-medium bg-cream-50 text-ink shadow-xs transition-colors">🚶 步行</button>
+                    <button type="button" data-travel-mode="cycling" class="px-2.5 py-1 rounded-lg font-medium text-ink-muted hover:text-ink transition-colors">🚲 騎行</button>
+                    <button type="button" data-travel-mode="driving" class="px-2.5 py-1 rounded-lg font-medium text-ink-muted hover:text-ink transition-colors">🚗 駕車</button>
+                    <button type="button" data-travel-mode="transit" class="px-2.5 py-1 rounded-lg font-medium text-ink-muted hover:text-ink transition-colors">🚇 大眾運輸</button>
+                  </div>
+                </div>
+
+                <!-- Tucked Engine Switcher & Advanced Map Settings -->
+                <details class="relative group">
+                  <summary class="list-none cursor-pointer inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl text-xs font-medium bg-cream-100 hover:bg-cream-200 text-ink-muted hover:text-ink border border-cream-300/90 transition-colors select-none">
+                    <span>⚙️ 引擎與設定</span>
+                  </summary>
+                  <div class="mt-1.5 sm:absolute sm:right-0 sm:z-20 bg-cream-50 border border-cream-300 rounded-2xl shadow-soft p-2.5 flex flex-wrap sm:flex-nowrap items-center gap-2 min-w-max">
+                    <div id="map-engine-override-group" class="inline-flex items-center bg-cream-200/85 p-0.5 rounded-xl border border-cream-300/80">
+                      <button type="button" data-engine-pref="auto" class="px-2.5 py-1 rounded-lg font-medium bg-cream-50 text-ink shadow-xs transition-colors">自動</button>
+                      <button type="button" data-engine-pref="osm" class="px-2.5 py-1 rounded-lg font-medium text-ink-muted hover:text-ink transition-colors">OSM</button>
+                      <button type="button" data-engine-pref="amap" class="px-2.5 py-1 rounded-lg font-medium text-ink-muted hover:text-ink transition-colors">高德</button>
+                    </div>
+                    <button
+                      id="btn-open-map-settings"
+                      type="button"
+                      class="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl text-xs font-medium bg-cream-100 hover:bg-forest-sage-soft text-ink hover:text-forest-sage-dark border border-cream-300 transition-colors whitespace-nowrap"
+                    >
+                      <span>高德 Key／進階</span>
+                    </button>
+                  </div>
+                </details>
+              </div>
+
+              <!-- Degradation / Error Notice Banner -->
+              <div id="map-status-banner" class="hidden rounded-xl bg-forest-rose-soft/75 border border-forest-rose/30 px-3 py-2 text-xs text-forest-rose-dark"></div>
+
+              <!-- Map Container -->
+              <div
+                id="route-map-canvas"
+                class="w-full h-[320px] sm:h-[380px] rounded-2xl overflow-hidden border border-cream-300 bg-cream-100 relative"
+                aria-label="行程互動地圖"
+              ></div>
+            </div>
+          </div>
+
+          <!-- Tool 2: Collapsible Smart Destination Advisor Card (100% Keyless OpenStreetMap + Wikipedia) -->
+          <div id="advisor-card" class="bg-cream-50 rounded-2xl border border-cream-300/85 shadow-card px-4 py-3 space-y-3">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <div class="flex flex-wrap items-center gap-x-2.5 gap-y-0.5 min-w-0">
+                <span class="font-serif text-sm font-semibold text-ink inline-flex items-center gap-1.5">
+                  <span>🧭</span>
+                  <span>地點靈感探索</span>
+                </span>
+                <span class="text-xs text-ink-muted">免 Key 搜尋周邊 3 km 真實景點與美食</span>
+              </div>
+
+              <div class="flex items-center gap-1.5 shrink-0">
+                <!-- Keyless External AI Import Helper Button -->
+                <button
+                  id="btn-open-ai-import-modal"
+                  type="button"
+                  class="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl text-xs font-medium bg-cream-100 hover:bg-cream-200 text-ink-muted hover:text-ink border border-cream-300/85 transition-colors shrink-0"
+                >
+                  <span>✨ 匯入 AI 行程</span>
+                </button>
+                <button
+                  id="btn-toggle-advisor"
+                  type="button"
+                  aria-expanded="false"
+                  aria-controls="advisor-collapsible-body"
+                  class="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl text-xs font-medium bg-cream-100 hover:bg-forest-sage-soft text-forest-sage-dark border border-forest-sage/30 transition-colors"
+                >
+                  <span id="btn-toggle-advisor-label">展開探索 ▾</span>
+                </button>
+              </div>
+            </div>
+
+            <!-- Collapsible Search & Results Body -->
+            <div id="advisor-collapsible-body" class="hidden space-y-3 pt-2.5 border-t border-cream-200">
+              <!-- Search Form -->
+              <form id="advisor-search-form" class="flex flex-col sm:flex-row gap-2">
+                <div class="relative flex-1">
+                  <svg class="w-4 h-4 text-ink-light absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                    <circle cx="11" cy="11" r="8" />
+                    <line x1="21" y1="21" x2="16.65" y2="16.65" />
+                  </svg>
+                  <input
+                    id="advisor-query-input"
+                    type="text"
+                    required
+                    placeholder="輸入想去的目的地、城市或地標名稱..."
+                    class="w-full pl-10 pr-4 py-2 rounded-2xl bg-cream-100 border border-cream-300 text-sm text-ink placeholder:text-ink-light focus:outline-none focus:border-forest-sage focus:bg-white transition-colors"
+                  />
+                </div>
+                <button
+                  id="btn-advisor-search"
+                  type="submit"
+                  class="inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-2xl text-xs sm:text-sm font-medium bg-forest-sage hover:bg-forest-sage-dark text-white shadow-xs transition-colors shrink-0 disabled:opacity-60 disabled:cursor-wait"
+                >
+                  <span>探索周邊 3 km</span>
+                </button>
+              </form>
+
+              <!-- Quick Example Chips -->
+              <div class="flex flex-wrap items-center gap-1.5 text-[11px]">
+                <span class="text-ink-light mr-0.5">熱門地標：</span>
+                <button type="button" data-advisor-quick="京都清水寺" class="px-2.5 py-1 rounded-full bg-cream-100 hover:bg-forest-sage-soft text-ink-muted hover:text-forest-sage-dark border border-cream-300/80 transition-colors">京都清水寺</button>
+                <button type="button" data-advisor-quick="首爾弘大" class="px-2.5 py-1 rounded-full bg-cream-100 hover:bg-forest-sage-soft text-ink-muted hover:text-forest-sage-dark border border-cream-300/80 transition-colors">首爾弘大</button>
+                <button type="button" data-advisor-quick="台北大稻埕" class="px-2.5 py-1 rounded-full bg-cream-100 hover:bg-forest-sage-soft text-ink-muted hover:text-forest-sage-dark border border-cream-300/80 transition-colors">台北大稻埕</button>
+                <button type="button" data-advisor-quick="東京淺草寺" class="px-2.5 py-1 rounded-full bg-cream-100 hover:bg-forest-sage-soft text-ink-muted hover:text-forest-sage-dark border border-cream-300/80 transition-colors">東京淺草寺</button>
+                <button type="button" data-advisor-quick="澳門大三巴" class="px-2.5 py-1 rounded-full bg-cream-100 hover:bg-forest-sage-soft text-ink-muted hover:text-forest-sage-dark border border-cream-300/80 transition-colors">澳門大三巴</button>
+              </div>
+
+              <!-- Advisor Results Container (hidden until searched) -->
+              <div id="advisor-results-section" class="hidden pt-3 border-t border-cream-200 space-y-3">
+                <div class="flex flex-wrap items-center justify-between gap-2">
+                  <div id="advisor-results-meta" class="text-xs text-ink-muted font-medium"></div>
+                  <button
+                    id="btn-close-advisor-results"
+                    type="button"
+                    class="text-xs text-ink-light hover:text-ink transition-colors"
+                  >
+                    收起建議 ✕
+                  </button>
+                </div>
+
+                <!-- Category Filter Pills (全部 / 🏛️ 景點地標 / 🍜 美食咖啡 / 🌳 公園休閒) -->
+                <div id="advisor-category-filters" class="flex flex-wrap items-center gap-1.5">
+                  <!-- Rendered by advisor.js -->
+                </div>
+
+                <div id="advisor-results-grid" class="grid grid-cols-1 md:grid-cols-2 gap-3">
+                  <!-- Recommendation cards injected by advisor.js -->
+                </div>
+              </div>
+            </div>
           </div>
         </div>
 
@@ -603,96 +704,114 @@
       </div>
 
       <!-- ==================== SUB-SECTION C: 簡易旅費記帳本 ==================== -->
-      <div id="panel-expenses" class="sub-panel hidden space-y-5">
-        <!-- Currency & Exchange Rate Converter Bar -->
-        <div class="bg-cream-50 rounded-3xl border border-cream-300/90 shadow-card p-5 sm:p-6 space-y-4">
+      <div id="panel-expenses" class="sub-panel hidden space-y-4">
+        <!-- Collapsible Currency & Exchange Rate Summary Bar (Collapsed by default) -->
+        <div class="bg-cream-50 rounded-2xl border border-cream-300/85 shadow-card px-4 py-3 space-y-3">
           <div class="flex flex-wrap items-center justify-between gap-2">
-            <div>
-              <div class="flex flex-wrap items-center gap-2">
-                <h3 class="font-serif text-base font-semibold text-ink">當地貨幣與即時匯率換算</h3>
-                <span id="rate-sync-status" class="text-[11px] font-medium text-ink-muted"></span>
-              </div>
-              <p class="text-[11px] text-ink-muted mt-0.5">預設以澳門元 (MOP) 結算，免 API Key 即時抓取匯率，亦可手動微調匯差</p>
+            <div class="flex flex-wrap items-center gap-x-2.5 gap-y-0.5 min-w-0">
+              <span class="font-serif text-sm font-semibold text-ink inline-flex items-center gap-1.5">
+                <span>💱</span>
+                <span>匯率換算</span>
+              </span>
+              <span id="rate-summary-text" class="text-xs font-mono font-medium text-forest-sage-dark">
+                1 JPY ≈ 0.0532 MOP
+              </span>
+              <span id="rate-sync-status" class="text-[11px] font-medium text-ink-muted"></span>
             </div>
-            <button
-              id="btn-reset-rate"
-              type="button"
-              class="inline-flex items-center gap-1 text-xs px-3.5 py-1.5 rounded-full bg-forest-sage-soft hover:bg-forest-sage text-forest-sage-dark hover:text-white border border-forest-sage/30 font-medium transition-colors disabled:opacity-60 disabled:cursor-wait"
-            >
-              <span>🔄 抓取即時匯率</span>
-            </button>
+
+            <div class="flex items-center gap-1.5 shrink-0">
+              <button
+                id="btn-reset-rate"
+                type="button"
+                title="免 API Key 即時抓取最新匯率"
+                class="inline-flex items-center gap-1 text-xs px-2.5 py-1.5 rounded-xl bg-cream-100 hover:bg-cream-200 text-ink-muted hover:text-ink border border-cream-300/85 font-medium transition-colors disabled:opacity-60 disabled:cursor-wait"
+              >
+                <span>🔄 更新匯率</span>
+              </button>
+              <button
+                id="btn-toggle-currency-bar"
+                type="button"
+                aria-expanded="false"
+                aria-controls="currency-bar-body"
+                class="inline-flex items-center gap-1 text-xs px-3 py-1.5 rounded-xl bg-cream-100 hover:bg-forest-sage-soft text-forest-sage-dark border border-forest-sage/30 font-medium transition-colors"
+              >
+                <span id="btn-toggle-currency-bar-label">調整與試算 ▾</span>
+              </button>
+            </div>
           </div>
 
-          <div class="grid grid-cols-1 md:grid-cols-12 gap-3 items-end">
-            <div class="md:col-span-3">
-              <label for="trip-home-currency" class="block text-[11px] text-ink-muted mb-1">我的基準貨幣</label>
-              <select
-                id="trip-home-currency"
-                class="w-full px-3 py-2 rounded-xl bg-cream-100 border border-cream-300 text-sm text-ink focus:outline-none focus:border-forest-sage focus:bg-white"
-              >
-                <option value="MOP">MOP 澳門元</option>
-                <option value="HKD">HKD 港幣</option>
-                <option value="TWD">TWD 新台幣</option>
-                <option value="CNY">CNY 人民幣</option>
-                <option value="USD">USD 美元</option>
-              </select>
-            </div>
+          <div id="currency-bar-body" class="hidden pt-3 border-t border-cream-200">
+            <div class="grid grid-cols-1 md:grid-cols-12 gap-3 items-end">
+              <div class="md:col-span-3">
+                <label for="trip-home-currency" class="block text-[11px] text-ink-muted mb-1">我的基準貨幣</label>
+                <select
+                  id="trip-home-currency"
+                  class="w-full px-3 py-2 rounded-xl bg-cream-100 border border-cream-300 text-sm text-ink focus:outline-none focus:border-forest-sage focus:bg-white"
+                >
+                  <option value="MOP">MOP 澳門元</option>
+                  <option value="HKD">HKD 港幣</option>
+                  <option value="TWD">TWD 新台幣</option>
+                  <option value="CNY">CNY 人民幣</option>
+                  <option value="USD">USD 美元</option>
+                </select>
+              </div>
 
-            <div class="md:col-span-3">
-              <label for="trip-local-currency" class="block text-[11px] text-ink-muted mb-1">當地旅遊貨幣</label>
-              <select
-                id="trip-local-currency"
-                class="w-full px-3 py-2 rounded-xl bg-cream-100 border border-cream-300 text-sm text-ink focus:outline-none focus:border-forest-sage focus:bg-white"
-              >
-                <option value="JPY">JPY 日圓 (¥)</option>
-                <option value="KRW">KRW 韓元 (₩)</option>
-                <option value="THB">THB 泰銖 (฿)</option>
-                <option value="TWD">TWD 新台幣 (NT$)</option>
-                <option value="HKD">HKD 港幣 (HK$)</option>
-                <option value="CNY">CNY 人民幣 (¥)</option>
-                <option value="EUR">EUR 歐元 (€)</option>
-                <option value="USD">USD 美元 ($)</option>
-                <option value="GBP">GBP 英鎊 (£)</option>
-                <option value="SGD">SGD 新幣 (S$)</option>
-                <option value="MYR">MYR 馬幣 (RM)</option>
-                <option value="VND">VND 越南盾 (₫)</option>
-                <option value="CHF">CHF 瑞士法郎 (CHF)</option>
-                <option value="AUD">AUD 澳幣 (A$)</option>
-                <option value="NZD">NZD 紐幣 (NZ$)</option>
-                <option value="CAD">CAD 加幣 (CA$)</option>
-                <option value="MOP">MOP 澳門元 (MOP$)</option>
-              </select>
-            </div>
+              <div class="md:col-span-3">
+                <label for="trip-local-currency" class="block text-[11px] text-ink-muted mb-1">當地旅遊貨幣</label>
+                <select
+                  id="trip-local-currency"
+                  class="w-full px-3 py-2 rounded-xl bg-cream-100 border border-cream-300 text-sm text-ink focus:outline-none focus:border-forest-sage focus:bg-white"
+                >
+                  <option value="JPY">JPY 日圓</option>
+                  <option value="KRW">KRW 韓元</option>
+                  <option value="THB">THB 泰銖</option>
+                  <option value="TWD">TWD 新台幣</option>
+                  <option value="HKD">HKD 港幣</option>
+                  <option value="CNY">CNY 人民幣</option>
+                  <option value="EUR">EUR 歐元</option>
+                  <option value="USD">USD 美元</option>
+                  <option value="GBP">GBP 英鎊</option>
+                  <option value="SGD">SGD 新幣</option>
+                  <option value="MYR">MYR 馬幣</option>
+                  <option value="VND">VND 越南盾</option>
+                  <option value="CHF">CHF 瑞士法郎</option>
+                  <option value="AUD">AUD 澳幣</option>
+                  <option value="NZD">NZD 紐幣</option>
+                  <option value="CAD">CAD 加幣</option>
+                  <option value="MOP">MOP 澳門元</option>
+                </select>
+              </div>
 
-            <div class="md:col-span-3">
-              <label for="trip-exchange-rate" class="block text-[11px] text-ink-muted mb-1">
-                自訂匯率 (<span id="rate-label-pair">1 JPY = ? MOP</span>)
-              </label>
-              <input
-                id="trip-exchange-rate"
-                type="number"
-                min="0.000001"
-                step="0.000001"
-                class="w-full px-3 py-2 rounded-xl bg-cream-100 border border-cream-300 text-sm text-ink font-mono focus:outline-none focus:border-forest-sage focus:bg-white"
-              />
-            </div>
-
-            <!-- Quick Instant Calculator -->
-            <div class="md:col-span-3">
-              <label for="quick-convert-input" class="block text-[11px] text-ink-muted mb-1">快速換算試算</label>
-              <div class="flex items-center gap-2 px-3 py-2 rounded-xl bg-cream-200/80 border border-cream-300">
+              <div class="md:col-span-3">
+                <label for="trip-exchange-rate" class="block text-[11px] text-ink-muted mb-1">
+                  自訂匯率 (<span id="rate-label-pair">1 JPY = ? MOP</span>)
+                </label>
                 <input
-                  id="quick-convert-input"
+                  id="trip-exchange-rate"
                   type="number"
-                  min="0"
-                  step="any"
-                  placeholder="輸入外幣"
-                  class="w-20 bg-transparent text-sm text-ink placeholder:text-ink-light focus:outline-none font-mono"
+                  min="0.000001"
+                  step="0.000001"
+                  class="w-full px-3 py-2 rounded-xl bg-cream-100 border border-cream-300 text-sm text-ink font-mono focus:outline-none focus:border-forest-sage focus:bg-white"
                 />
-                <span class="text-xs text-ink-light">≈</span>
-                <span id="quick-convert-output" class="text-xs sm:text-sm font-semibold text-forest-sage-dark truncate">
-                  MOP$ 0
-                </span>
+              </div>
+
+              <!-- Quick Instant Calculator -->
+              <div class="md:col-span-3">
+                <label for="quick-convert-input" class="block text-[11px] text-ink-muted mb-1">快速換算試算</label>
+                <div class="flex items-center gap-2 px-3 py-2 rounded-xl bg-cream-200/80 border border-cream-300">
+                  <input
+                    id="quick-convert-input"
+                    type="number"
+                    min="0"
+                    step="any"
+                    placeholder="輸入外幣"
+                    class="w-20 bg-transparent text-sm text-ink placeholder:text-ink-light focus:outline-none font-mono"
+                  />
+                  <span class="text-xs text-ink-light">≈</span>
+                  <span id="quick-convert-output" class="text-xs sm:text-sm font-semibold text-forest-sage-dark truncate">
+                    MOP$ 0
+                  </span>
+                </div>
               </div>
             </div>
           </div>
@@ -711,7 +830,7 @@
                   <div id="expense-local-mop-sub" class="text-xs font-mono text-forest-sage-dark mt-0.5">折合 約 MOP $0.00</div>
                 </div>
                 <div class="text-right shrink-0">
-                  <label id="trip-budget-label" for="trip-budget-input" class="block text-[11px] text-ink-muted">旅費預算 (MOP)</label>
+                  <label id="trip-budget-label" for="trip-budget-input" class="block text-[11px] text-ink-muted">旅費預算</label>
                   <input
                     id="trip-budget-input"
                     type="number"
@@ -732,8 +851,8 @@
               </div>
             </div>
 
-            <!-- Section 3: Final Trip Total in MOP -->
-            <div class="rounded-2xl bg-forest-sage-soft/85 border border-forest-sage/30 px-4 py-3 flex items-center justify-between gap-2">
+            <!-- Section 3: Final Trip Total in MOP (Hidden automatically when local === home with no foreign items) -->
+            <div id="expense-final-total-box" class="rounded-2xl bg-forest-sage-soft/85 border border-forest-sage/30 px-4 py-3 flex items-center justify-between gap-2">
               <div>
                 <div class="text-xs font-semibold text-forest-sage-dark">旅程總支出（折合澳門元）</div>
                 <div id="expense-local-equivalent" class="text-[10px] text-ink-muted mt-0.5">包含當地貨幣與所有其他幣別</div>
@@ -763,8 +882,9 @@
           <div class="lg:col-span-7 bg-cream-50 rounded-3xl border border-cream-300/90 shadow-card p-5 sm:p-6 flex flex-col justify-between space-y-3.5">
             <div class="space-y-2">
               <div class="flex flex-wrap items-center justify-between gap-2">
-                <div class="flex items-center gap-2">
+                <div class="flex flex-wrap items-center gap-2">
                   <h3 class="font-serif text-base font-semibold text-ink">分類支出分佈</h3>
+                  <span id="expense-breakdown-unit-badge" class="text-[11px] px-2 py-0.5 rounded-full bg-cream-200 text-ink-muted font-mono font-medium">單位：MOP</span>
                   <span id="expense-count-badge" class="text-xs text-ink-muted">共 0 筆紀錄</span>
                 </div>
 
@@ -800,96 +920,110 @@
           </div>
         </div>
 
-        <!-- Add Expense Form -->
+        <!-- Add Expense Form (Streamlined 2-Row Layout: Core Amount/Title first, Prefilled Metadata below) -->
         <div class="bg-cream-50 rounded-3xl border border-cream-300/90 shadow-card p-5 sm:p-6">
-          <div class="flex flex-wrap items-center justify-between gap-2 mb-4">
+          <div class="flex flex-wrap items-center justify-between gap-2 mb-3.5">
             <div class="flex items-center gap-2.5">
               <h3 id="expense-form-title" class="font-serif text-base font-semibold text-ink">新增一筆旅費</h3>
-              <span id="expense-conversion-preview" class="hidden text-xs px-2.5 py-0.5 rounded-full bg-cream-200 text-ink font-medium"></span>
+              <span id="expense-conversion-preview" class="hidden text-xs px-2.5 py-0.5 rounded-full bg-forest-sage-soft text-forest-sage-dark font-medium"></span>
             </div>
             <button id="btn-cancel-expense-edit" type="button" class="hidden text-xs text-ink-muted hover:text-ink">
               取消編輯
             </button>
           </div>
 
-          <form id="expense-form" class="grid grid-cols-1 sm:grid-cols-12 gap-3">
+          <form id="expense-form" class="space-y-3">
             <input type="hidden" id="expense-edit-id" value="" />
-            <div class="sm:col-span-2">
-              <label for="expense-date" class="block text-[11px] text-ink-muted mb-1">日期</label>
-              <input
-                id="expense-date"
-                type="date"
-                required
-                class="w-full px-3 py-2 rounded-xl bg-cream-100 border border-cream-300 text-sm text-ink focus:outline-none focus:border-forest-sage focus:bg-white"
-              />
+
+            <!-- Primary Row: Title + Amount + Currency + Submit -->
+            <div class="grid grid-cols-1 sm:grid-cols-12 gap-2.5 items-end">
+              <div class="sm:col-span-5">
+                <label for="expense-title" class="block text-[11px] text-ink-muted mb-1">項目說明</label>
+                <input
+                  id="expense-title"
+                  type="text"
+                  required
+                  placeholder="例如：拉麵午餐、地鐵票、門票"
+                  class="w-full px-3.5 py-2.5 rounded-xl bg-cream-100 border border-cream-300 text-sm text-ink placeholder:text-ink-light focus:outline-none focus:border-forest-sage focus:bg-white"
+                />
+              </div>
+
+              <div class="grid grid-cols-12 gap-2 sm:col-span-5">
+                <div class="col-span-7">
+                  <label for="expense-amount" class="block text-[11px] text-ink-muted mb-1">
+                    金額 <span id="expense-amount-currency-badge" class="font-mono font-semibold text-forest-sage-dark ml-0.5">MOP</span>
+                  </label>
+                  <input
+                    id="expense-amount"
+                    type="number"
+                    min="0.01"
+                    step="any"
+                    required
+                    placeholder="0"
+                    class="w-full px-3 py-2.5 rounded-xl bg-cream-100 border border-cream-300 text-sm font-mono text-ink focus:outline-none focus:border-forest-sage focus:bg-white"
+                  />
+                </div>
+                <div class="col-span-5">
+                  <label for="expense-currency" class="block text-[11px] text-ink-muted mb-1">幣別</label>
+                  <select
+                    id="expense-currency"
+                    class="w-full px-2.5 py-2.5 rounded-xl bg-cream-100 border border-cream-300 text-sm text-ink focus:outline-none focus:border-forest-sage focus:bg-white"
+                  >
+                    <!-- Populated dynamically with Local & Home currencies -->
+                  </select>
+                </div>
+              </div>
+
+              <div class="sm:col-span-2">
+                <button
+                  id="btn-submit-expense"
+                  type="submit"
+                  class="w-full py-2.5 px-4 rounded-xl bg-forest-sage hover:bg-forest-sage-dark text-white text-sm font-semibold shadow-xs transition-colors"
+                >
+                  ＋ 記帳
+                </button>
+              </div>
             </div>
-            <div class="sm:col-span-2">
-              <label for="expense-category" class="block text-[11px] text-ink-muted mb-1">分類</label>
-              <select
-                id="expense-category"
-                class="w-full px-3 py-2 rounded-xl bg-cream-100 border border-cream-300 text-sm text-ink focus:outline-none focus:border-forest-sage focus:bg-white"
-              >
-                <option value="餐飲美食">餐飲美食</option>
-                <option value="交通移動">交通移動</option>
-                <option value="住宿飯店">住宿飯店</option>
-                <option value="門票體驗">門票體驗</option>
-                <option value="伴手禮購物">伴手禮購物</option>
-                <option value="其他">其他</option>
-              </select>
-            </div>
-            <div class="sm:col-span-3">
-              <label for="expense-title" class="block text-[11px] text-ink-muted mb-1">項目說明</label>
-              <input
-                id="expense-title"
-                type="text"
-                required
-                placeholder="例如：午餐、交通票券、門票"
-                class="w-full px-3 py-2 rounded-xl bg-cream-100 border border-cream-300 text-sm text-ink placeholder:text-ink-light focus:outline-none focus:border-forest-sage focus:bg-white"
-              />
-            </div>
-            <div class="sm:col-span-2">
-              <label for="expense-currency" class="block text-[11px] text-ink-muted mb-1">記帳幣別</label>
-              <select
-                id="expense-currency"
-                class="w-full px-2.5 py-2 rounded-xl bg-cream-100 border border-cream-300 text-sm text-ink focus:outline-none focus:border-forest-sage focus:bg-white"
-              >
-                <!-- Populated dynamically with Local & Home currencies -->
-              </select>
-            </div>
-            <div class="sm:col-span-2">
-              <label for="expense-amount" class="block text-[11px] text-ink-muted mb-1">
-                金額 <span id="expense-amount-currency-badge" class="font-mono font-semibold text-forest-sage-dark ml-0.5">JPY ¥</span>
+
+            <!-- Secondary Row: Prefilled Date, Category & Payment Method -->
+            <div class="flex flex-wrap items-center gap-2 sm:gap-3 pt-2 border-t border-cream-200/80 text-xs text-ink-muted">
+              <label class="inline-flex items-center gap-1.5">
+                <span class="text-[11px] text-ink-light">日期</span>
+                <input
+                  id="expense-date"
+                  type="date"
+                  required
+                  class="px-2.5 py-1 rounded-lg bg-cream-100 border border-cream-300/85 text-xs text-ink focus:outline-none focus:border-forest-sage focus:bg-white"
+                />
               </label>
-              <input
-                id="expense-amount"
-                type="number"
-                min="0.01"
-                step="any"
-                required
-                placeholder="0"
-                class="w-full px-3 py-2 rounded-xl bg-cream-100 border border-cream-300 text-sm font-mono text-ink focus:outline-none focus:border-forest-sage focus:bg-white"
-              />
-            </div>
-            <div class="sm:col-span-1 flex items-end">
-              <button
-                id="btn-submit-expense"
-                type="submit"
-                class="w-full py-2 px-3 rounded-xl bg-forest-sage hover:bg-forest-sage-dark text-white text-sm font-medium transition-colors"
-              >
-                記帳
-              </button>
-            </div>
-            <div class="sm:col-span-12 flex flex-wrap items-center gap-3 pt-0.5 text-xs text-ink-muted">
-              <label for="expense-method" class="shrink-0">付款方式：</label>
-              <select
-                id="expense-method"
-                class="px-2.5 py-1 rounded-lg bg-cream-100 border border-cream-300 text-xs text-ink focus:outline-none focus:border-forest-sage"
-              >
-                <option value="現金">現金</option>
-                <option value="信用卡">信用卡</option>
-                <option value="MPay / 行動支付">MPay / 行動支付</option>
-                <option value="交通卡">交通卡</option>
-              </select>
+
+              <label class="inline-flex items-center gap-1.5">
+                <span class="text-[11px] text-ink-light">分類</span>
+                <select
+                  id="expense-category"
+                  class="px-2.5 py-1 rounded-lg bg-cream-100 border border-cream-300/85 text-xs text-ink focus:outline-none focus:border-forest-sage focus:bg-white"
+                >
+                  <option value="餐飲美食">餐飲美食</option>
+                  <option value="交通移動">交通移動</option>
+                  <option value="住宿飯店">住宿飯店</option>
+                  <option value="門票體驗">門票體驗</option>
+                  <option value="伴手禮購物">伴手禮購物</option>
+                  <option value="其他">其他</option>
+                </select>
+              </label>
+
+              <label class="inline-flex items-center gap-1.5">
+                <span class="text-[11px] text-ink-light">付款</span>
+                <select
+                  id="expense-method"
+                  class="px-2.5 py-1 rounded-lg bg-cream-100 border border-cream-300/85 text-xs text-ink focus:outline-none focus:border-forest-sage focus:bg-white"
+                >
+                  <option value="現金">現金</option>
+                  <option value="信用卡">信用卡</option>
+                  <option value="MPay / 行動支付">MPay / 行動支付</option>
+                  <option value="交通卡">交通卡</option>
+                </select>
+              </label>
             </div>
           </form>
         </div>
@@ -910,169 +1044,146 @@
       </div>
 
       <!-- ==================== SUB-SECTION D: 🎫 交通與住宿憑證夾 ==================== -->
-      <div id="panel-vouchers" class="sub-panel hidden space-y-5">
-        <!-- Header & Action Bar -->
-        <div class="bg-cream-50 rounded-3xl border border-cream-300/90 shadow-card p-5 sm:p-6 space-y-4">
-          <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-            <div>
-              <h2 class="font-serif text-lg sm:text-xl font-semibold text-ink flex items-center gap-2">
-                <span>🎫</span>
-                <span>交通與住宿憑證夾</span>
-              </h2>
-              <p class="text-xs text-ink-muted mt-0.5">
-                集中管理機票、高鐵車票、酒店確認單與 QR Code 截圖，支援智慧貼上解析與一鍵同步至每日行程
-              </p>
-            </div>
-
-            <div class="flex flex-wrap items-center gap-2 shrink-0">
-              <button
-                id="btn-open-voucher-smart-paste"
-                type="button"
-                class="inline-flex items-center justify-center gap-1.5 px-3.5 py-2.5 rounded-2xl text-xs sm:text-sm font-medium bg-forest-sage-soft hover:bg-forest-sage text-forest-sage-dark hover:text-white border border-forest-sage/30 transition-colors"
-              >
-                <span>📋 智慧貼上匯入</span>
-              </button>
-              <button
-                id="btn-open-voucher-modal"
-                type="button"
-                class="inline-flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-2xl text-xs sm:text-sm font-medium bg-forest-sage hover:bg-forest-sage-dark text-white shadow-xs transition-colors"
-              >
-                <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                  <line x1="12" y1="5" x2="12" y2="19" />
-                  <line x1="5" y1="12" x2="19" y2="12" />
-                </svg>
-                <span>新增憑證</span>
-              </button>
-            </div>
+      <div id="panel-vouchers" class="sub-panel hidden space-y-4">
+        <!-- Compact Unified Filter & Action Toolbar -->
+        <div class="bg-cream-50 rounded-2xl border border-cream-300/85 shadow-card px-4 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+          <!-- Category Filter Pills -->
+          <div id="voucher-filter-pills" class="flex items-center gap-1.5 overflow-x-auto py-0.5 no-scrollbar">
+            <!-- Rendered by vouchers.js -->
           </div>
 
-          <!-- Category Filter Pills -->
-          <div id="voucher-filter-pills" class="flex items-center gap-1.5 overflow-x-auto pb-1 no-scrollbar">
-            <!-- Rendered by vouchers.js -->
+          <div class="flex items-center gap-2 shrink-0">
+            <button
+              id="btn-open-voucher-modal"
+              type="button"
+              class="inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold bg-forest-sage hover:bg-forest-sage-dark text-white shadow-xs transition-colors whitespace-nowrap"
+            >
+              <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                <line x1="12" y1="5" x2="12" y2="19" />
+                <line x1="5" y1="12" x2="19" y2="12" />
+              </svg>
+              <span>新增憑證</span>
+            </button>
           </div>
         </div>
 
         <!-- Vouchers List Container -->
-        <div id="voucher-list-container" class="grid grid-cols-1 lg:grid-cols-2 gap-4">
+        <div id="voucher-list-container" class="grid grid-cols-1 lg:grid-cols-2 gap-3.5">
           <!-- Rendered by vouchers.js -->
         </div>
       </div>
     </section>
 
     <!-- ==================== TAB 2: 精美手帳生成器 ==================== -->
-    <section id="view-journal" class="hidden space-y-6">
-      <!-- Top Studio Bar: Style Switcher & Day Selector -->
-      <div class="journal-no-print bg-cream-50 rounded-3xl border border-cream-300/90 shadow-soft p-5 sm:p-6 space-y-5">
-        <div class="flex flex-col md:flex-row md:items-center justify-between gap-4 border-b border-cream-200 pb-4">
+    <section id="view-journal" class="hidden space-y-4 sm:space-y-5">
+      <!-- Top Studio Bar: Compact Style Switcher & Day Selector -->
+      <div class="journal-no-print bg-cream-50 rounded-3xl border border-cream-300/90 shadow-soft p-4 sm:p-5 space-y-4">
+        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-cream-200 pb-3.5">
           <div>
-            <div class="inline-flex items-center gap-2 text-xs tracking-widest uppercase text-forest-rose-dark font-medium">
-              <span class="w-5 h-[1px] bg-forest-rose"></span>
-              <span>JOURNAL STUDIO</span>
-            </div>
-            <h2 class="font-serif text-xl sm:text-2xl font-semibold text-ink mt-1">精美旅行手帳生成器</h2>
-            <p class="text-xs text-ink-muted mt-0.5">自動同步旅行管家每日行程，自由切換風格、貼上拍立得照片與旅遊貼紙</p>
+            <h2 class="font-serif text-lg sm:text-xl font-semibold text-ink">精美旅行手帳生成器</h2>
+            <p class="text-xs text-ink-muted mt-0.5">自動同步每日行程，自由切換風格、貼上拍立得與貼紙</p>
           </div>
 
-          <div class="flex flex-wrap items-center gap-2 shrink-0">
+          <div class="flex items-center gap-2 shrink-0">
             <button
               id="btn-export-png"
               type="button"
-              class="inline-flex items-center gap-1.5 px-4 py-2 rounded-2xl text-xs sm:text-sm font-medium bg-forest-sage hover:bg-forest-sage-dark text-white transition-colors shadow-sm disabled:opacity-60 disabled:cursor-wait"
+              class="flex-1 sm:flex-initial inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-2xl text-xs sm:text-sm font-medium bg-forest-sage hover:bg-forest-sage-dark text-white transition-colors shadow-xs disabled:opacity-60 disabled:cursor-wait whitespace-nowrap"
             >
-              <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+              <svg class="w-4 h-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
                 <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
                 <polyline points="7 10 12 15 17 10" />
                 <line x1="12" y1="15" x2="12" y2="3" />
               </svg>
-              <span>下載為高畫質圖片 (PNG)</span>
+              <span>下載 PNG</span>
             </button>
 
             <button
               id="btn-print-journal"
               type="button"
-              class="inline-flex items-center gap-1.5 px-4 py-2 rounded-2xl text-xs sm:text-sm font-medium bg-ink hover:bg-ink/90 text-cream-50 transition-colors shadow-sm"
+              class="flex-1 sm:flex-initial inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-2xl text-xs sm:text-sm font-medium bg-cream-100 hover:bg-cream-200 text-ink border border-cream-300 transition-colors whitespace-nowrap"
             >
-              <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+              <svg class="w-4 h-4 shrink-0 text-ink-muted" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
                 <polyline points="6 9 6 2 18 2 18 9" />
                 <path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2" />
                 <rect x="6" y="14" width="12" height="8" />
               </svg>
-              <span>列印 / 另存為 PDF</span>
+              <span>列印 / PDF</span>
             </button>
           </div>
         </div>
 
-        <!-- Style Switcher (4 Themes) -->
-        <div class="space-y-2.5">
-          <div class="text-xs font-medium text-ink-muted">選擇手帳視覺風格</div>
-          <div id="journal-theme-switcher" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+        <!-- Style Switcher (4 Themes: 2x2 compact grid on mobile/tablet, 4-col on desktop) -->
+        <div class="space-y-2">
+          <div class="text-[11px] font-medium text-ink-muted">手帳視覺風格</div>
+          <div id="journal-theme-switcher" class="grid grid-cols-2 lg:grid-cols-4 gap-2 sm:gap-3">
             <button
               type="button"
               data-journal-theme="japanese"
-              class="theme-option-btn text-left p-3.5 rounded-2xl border transition-all flex items-center gap-3"
+              class="theme-option-btn text-left p-2.5 sm:p-3 rounded-2xl border transition-all flex items-center gap-2.5"
             >
-              <span class="w-10 h-10 rounded-xl shrink-0 border border-cream-300 bg-[#F7F8F5] flex items-center justify-center relative overflow-hidden">
-                <span class="w-6 h-2.5 bg-[#6B8E78]/55 -rotate-12 block rounded-xs"></span>
-                <span class="w-2 h-2 rounded-full bg-[#D98A6C] absolute bottom-1.5 right-1.5"></span>
+              <span class="w-9 h-9 rounded-xl shrink-0 border border-cream-300 bg-[#F7F8F5] flex items-center justify-center relative overflow-hidden">
+                <span class="w-5 h-2 bg-[#6B8E78]/55 -rotate-12 block rounded-xs"></span>
+                <span class="w-1.5 h-1.5 rounded-full bg-[#D98A6C] absolute bottom-1.5 right-1.5"></span>
               </span>
               <div class="min-w-0">
-                <div class="text-sm font-semibold text-ink">森林棉紙手繪風</div>
-                <div class="text-[11px] text-ink-muted truncate">棉紙點陣・鼠尾草膠帶</div>
+                <div class="text-xs sm:text-sm font-semibold text-ink truncate">森林棉紙手繪</div>
+                <div class="text-[10px] sm:text-[11px] text-ink-muted truncate">點陣・鼠尾草膠帶</div>
               </div>
             </button>
 
             <button
               type="button"
               data-journal-theme="vintage"
-              class="theme-option-btn text-left p-3.5 rounded-2xl border transition-all flex items-center gap-3"
+              class="theme-option-btn text-left p-2.5 sm:p-3 rounded-2xl border transition-all flex items-center gap-2.5"
             >
-              <span class="w-10 h-10 rounded-xl shrink-0 border border-[#C8B08E] bg-[#E5D3B3] flex items-center justify-center text-[#7C5A3B]">
-                <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6">
+              <span class="w-9 h-9 rounded-xl shrink-0 border border-[#C8B08E] bg-[#E5D3B3] flex items-center justify-center text-[#7C5A3B]">
+                <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6">
                   <circle cx="12" cy="12" r="8" stroke-dasharray="2 2" />
                   <circle cx="12" cy="12" r="4.5" />
                 </svg>
               </span>
               <div class="min-w-0">
-                <div class="text-sm font-semibold text-ink">復古牛皮紙拼貼風</div>
-                <div class="text-[11px] text-ink-muted truncate">做舊紙紋・郵戳印章</div>
+                <div class="text-xs sm:text-sm font-semibold text-ink truncate">復古牛皮拼貼</div>
+                <div class="text-[10px] sm:text-[11px] text-ink-muted truncate">做舊紙紋・郵戳</div>
               </div>
             </button>
 
             <button
               type="button"
               data-journal-theme="magazine"
-              class="theme-option-btn text-left p-3.5 rounded-2xl border transition-all flex items-center gap-3"
+              class="theme-option-btn text-left p-2.5 sm:p-3 rounded-2xl border transition-all flex items-center gap-2.5"
             >
-              <span class="w-10 h-10 rounded-xl shrink-0 border border-cream-300 bg-white flex items-center justify-center font-display italic font-bold text-ink text-base">
+              <span class="w-9 h-9 rounded-xl shrink-0 border border-cream-300 bg-white flex items-center justify-center font-display italic font-bold text-ink text-sm">
                 Aa
               </span>
               <div class="min-w-0">
-                <div class="text-sm font-semibold text-ink">極簡雜誌風</div>
-                <div class="text-[11px] text-ink-muted truncate">俐落留白・畫報排版</div>
+                <div class="text-xs sm:text-sm font-semibold text-ink truncate">極簡雜誌風</div>
+                <div class="text-[10px] sm:text-[11px] text-ink-muted truncate">俐落留白・畫報</div>
               </div>
             </button>
 
             <button
               type="button"
               data-journal-theme="morandi"
-              class="theme-option-btn text-left p-3.5 rounded-2xl border transition-all flex items-center gap-3"
+              class="theme-option-btn text-left p-2.5 sm:p-3 rounded-2xl border transition-all flex items-center gap-2.5"
             >
-              <span class="w-10 h-10 rounded-xl shrink-0 border border-[#D8D3CA] bg-[#EFECE6] p-1 grid grid-cols-2 gap-0.5 overflow-hidden">
+              <span class="w-9 h-9 rounded-xl shrink-0 border border-[#D8D3CA] bg-[#EFECE6] p-1 grid grid-cols-2 gap-0.5 overflow-hidden">
                 <span class="rounded-[3px] bg-[#9EA99F]"></span>
                 <span class="rounded-[3px] bg-[#95A3B0]"></span>
                 <span class="rounded-[3px] bg-[#C9A9A6]"></span>
                 <span class="rounded-[3px] bg-[#BFAEA0]"></span>
               </span>
               <div class="min-w-0">
-                <div class="text-sm font-semibold text-ink">莫蘭迪色系風</div>
-                <div class="text-[11px] text-ink-muted truncate">低飽和灰調・霧粉灰藍</div>
+                <div class="text-xs sm:text-sm font-semibold text-ink truncate">莫蘭迪色系</div>
+                <div class="text-[10px] sm:text-[11px] text-ink-muted truncate">低飽和・霧粉灰藍</div>
               </div>
             </button>
           </div>
         </div>
 
         <!-- Day Selector for Journal -->
-        <div class="flex flex-wrap items-center justify-between gap-3 pt-1">
+        <div class="flex flex-wrap items-center justify-between gap-2 pt-0.5">
           <div id="journal-day-tabs" class="flex items-center gap-2 overflow-x-auto pb-1 no-scrollbar">
             <!-- Rendered by journal.js -->
           </div>
@@ -1082,22 +1193,22 @@
         </div>
       </div>
 
-      <!-- Studio Workspace: Collapsible Mobile Toolbox + Vertical A5/A4 Journal Sheet -->
+      <!-- Studio Workspace: Collapsible Mobile/Tablet Toolbox + Vertical A5/A4 Journal Sheet -->
       <div class="space-y-4 lg:space-y-0 lg:grid lg:grid-cols-12 lg:gap-6 items-start">
-        <!-- Mobile / Tablet Collapsible Toolbox Trigger -->
+        <!-- Mobile / Tablet Collapsible Toolbox Trigger (Collapsed by default on < lg) -->
         <div class="journal-no-print lg:hidden">
           <button
             id="btn-toggle-journal-toolbox"
             type="button"
             aria-expanded="false"
             aria-controls="journal-toolbox-panel"
-            class="w-full flex items-center justify-between gap-2 px-4 py-3 rounded-2xl bg-cream-50 hover:bg-cream-200/70 border border-cream-300 text-sm font-medium text-ink shadow-card transition-colors"
+            class="w-full flex items-center justify-between gap-2 px-4 py-2.5 rounded-2xl bg-cream-50 hover:bg-forest-sage-soft/60 border border-cream-300/90 text-xs sm:text-sm font-medium text-ink shadow-card transition-colors"
           >
-            <span class="flex items-center gap-2">
+            <span class="flex items-center gap-2 min-w-0 truncate">
               <span>🎨</span>
-              <span>拍立得照片與 SVG 貼紙工具箱</span>
+              <span class="truncate">編輯工具箱（天氣・心情・拍立得・貼紙）</span>
             </span>
-            <span id="journal-toolbox-toggle-label" class="text-xs text-forest-sage-dark font-medium">展開 ▾</span>
+            <span id="journal-toolbox-toggle-label" class="text-xs text-forest-sage-dark font-medium shrink-0">展開 ▾</span>
           </button>
         </div>
 
@@ -1466,21 +1577,35 @@
           <input type="hidden" id="trip-modal-color" value="sage" />
         </div>
 
-        <div class="flex items-center justify-end gap-2.5 pt-2">
+        <div class="flex items-center justify-between gap-2.5 pt-3 border-t border-cream-200">
           <button
-            id="btn-cancel-trip-modal"
+            id="btn-delete-trip"
             type="button"
-            class="px-4 py-2 rounded-xl text-sm font-medium text-ink-muted hover:bg-cream-200 transition-colors"
+            class="hidden inline-flex items-center gap-1 px-3 py-2 rounded-xl text-xs font-medium text-forest-rose-dark hover:bg-forest-rose-soft transition-colors"
           >
-            取消
+            <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+              <polyline points="3 6 5 6 21 6" />
+              <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2" />
+            </svg>
+            <span>刪除此旅程</span>
           </button>
-          <button
-            id="btn-submit-trip-modal"
-            type="submit"
-            class="px-5 py-2 rounded-xl text-sm font-medium bg-forest-sage hover:bg-forest-sage-dark text-white transition-colors"
-          >
-            建立旅程
-          </button>
+
+          <div class="flex items-center gap-2 ml-auto">
+            <button
+              id="btn-cancel-trip-modal"
+              type="button"
+              class="px-4 py-2 rounded-xl text-sm font-medium text-ink-muted hover:bg-cream-200 transition-colors"
+            >
+              取消
+            </button>
+            <button
+              id="btn-submit-trip-modal"
+              type="submit"
+              class="px-5 py-2 rounded-xl text-sm font-medium bg-forest-sage hover:bg-forest-sage-dark text-white transition-colors"
+            >
+              建立旅程
+            </button>
+          </div>
         </div>
       </form>
     </div>
@@ -1655,8 +1780,8 @@
     aria-modal="true"
     aria-labelledby="voucher-modal-title"
   >
-    <div class="bg-cream-50 rounded-3xl border border-cream-300 shadow-xl w-full max-w-xl p-6 sm:p-7 space-y-5 animate-modal-in max-h-[92vh] overflow-y-auto">
-      <div class="flex items-center justify-between border-b border-cream-200 pb-3.5">
+    <div class="bg-cream-50 rounded-3xl border border-cream-300 shadow-xl w-full max-w-xl p-5 sm:p-6 space-y-4 animate-modal-in max-h-[92vh] overflow-y-auto">
+      <div class="flex items-center justify-between border-b border-cream-200 pb-3">
         <h3 id="voucher-modal-title" class="font-serif text-lg font-semibold text-ink flex items-center gap-2">
           <span>🎫</span>
           <span>新增憑證</span>
@@ -1674,34 +1799,44 @@
         </button>
       </div>
 
-      <!-- Method A: Smart Paste Parser -->
-      <div class="rounded-2xl bg-forest-sage-soft/55 border border-forest-sage/30 p-3.5 space-y-2.5">
-        <div class="flex items-center justify-between gap-2">
+      <!-- Collapsible Method A: Smart Paste Parser (auto-expanded when opened via Smart Paste button) -->
+      <div class="rounded-2xl bg-forest-sage-soft/50 border border-forest-sage/25 overflow-hidden">
+        <button
+          id="btn-toggle-voucher-smart-paste"
+          type="button"
+          aria-expanded="false"
+          aria-controls="voucher-smart-paste-body"
+          class="w-full px-3.5 py-2.5 flex items-center justify-between gap-2 text-left hover:bg-forest-sage-soft/75 transition-colors"
+        >
           <span class="text-xs font-semibold text-forest-sage-dark flex items-center gap-1.5">
             <span>📋</span>
-            <span>方式 A：智慧貼上預訂確認文字（免 Key 自動辨識）</span>
+            <span>智慧貼上預訂確認文字（免 Key 自動辨識）</span>
           </span>
-        </div>
-        <textarea
-          id="voucher-smart-paste-input"
-          rows="3"
-          placeholder="貼上航空公司、12306、Trip.com、Agoda 或 Booking.com 的確認信／簡訊文字，自動辨識日期、時間、航班／高鐵車次、訂單編號與金額..."
-          class="w-full px-3 py-2 rounded-xl bg-cream-50 border border-cream-300 text-xs text-ink placeholder:text-ink-light focus:outline-none focus:border-forest-sage resize-y leading-relaxed"
-        ></textarea>
-        <div class="flex flex-wrap items-center justify-between gap-2">
-          <span id="voucher-smart-paste-status" class="text-[11px] text-forest-sage-dark"></span>
-          <button
-            id="btn-run-smart-paste"
-            type="button"
-            class="px-3.5 py-1.5 rounded-xl text-xs font-medium bg-forest-sage hover:bg-forest-sage-dark text-white transition-colors ml-auto"
-          >
-            ✨ 自動辨識並填入表單
-          </button>
+          <span id="voucher-smart-paste-toggle-label" class="text-[11px] font-medium text-forest-sage-dark shrink-0">展開 ▾</span>
+        </button>
+
+        <div id="voucher-smart-paste-body" class="hidden px-3.5 pb-3.5 pt-1 space-y-2 border-t border-forest-sage/15">
+          <textarea
+            id="voucher-smart-paste-input"
+            rows="2"
+            placeholder="貼上航空、12306、Trip.com、Agoda 或 Booking.com 確認信文字，自動辨識日期、車次／航班與訂單號..."
+            class="w-full px-3 py-2 rounded-xl bg-cream-50 border border-cream-300 text-xs text-ink placeholder:text-ink-light focus:outline-none focus:border-forest-sage resize-y leading-relaxed"
+          ></textarea>
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <span id="voucher-smart-paste-status" class="text-[11px] text-forest-sage-dark"></span>
+            <button
+              id="btn-run-smart-paste"
+              type="button"
+              class="px-3.5 py-1.5 rounded-xl text-xs font-medium bg-forest-sage hover:bg-forest-sage-dark text-white transition-colors ml-auto"
+            >
+              ✨ 自動辨識填入
+            </button>
+          </div>
         </div>
       </div>
 
-      <!-- Method C: Manual Form + Method B: Screenshot / QR Code Upload -->
-      <form id="voucher-form" class="space-y-4">
+      <!-- Core Manual Form + Screenshot Upload + Collapsible Advanced Details -->
+      <form id="voucher-form" class="space-y-3.5">
         <input type="hidden" id="voucher-edit-id" value="" />
 
         <!-- Voucher Type Selector -->
@@ -1716,69 +1851,36 @@
           <input type="hidden" id="voucher-type-input" value="flight" />
         </div>
 
-        <!-- Transport Fields (Flight / Train) -->
-        <div id="voucher-fields-transport" class="space-y-3">
-          <div class="grid grid-cols-2 gap-3">
-            <div>
-              <label for="voucher-origin" class="block text-xs font-medium text-ink-muted mb-1">出發地 *</label>
-              <input id="voucher-origin" type="text" placeholder="例如：MFM 澳門 / 廣州南" class="w-full px-3 py-2 rounded-xl bg-cream-100 border border-cream-300 text-sm text-ink placeholder:text-ink-light focus:outline-none focus:border-forest-sage focus:bg-white" />
-            </div>
-            <div>
-              <label for="voucher-destination" class="block text-xs font-medium text-ink-muted mb-1">目的地 *</label>
-              <input id="voucher-destination" type="text" placeholder="例如：NRT 東京 / 香港西九龍" class="w-full px-3 py-2 rounded-xl bg-cream-100 border border-cream-300 text-sm text-ink placeholder:text-ink-light focus:outline-none focus:border-forest-sage focus:bg-white" />
-            </div>
-          </div>
-
-          <div class="grid grid-cols-2 sm:grid-cols-3 gap-3">
-            <div>
-              <label for="voucher-code-number" class="block text-xs font-medium text-ink-muted mb-1">航班號 / 車次</label>
-              <input id="voucher-code-number" type="text" placeholder="NX862 / G6501" class="w-full px-3 py-2 rounded-xl bg-cream-100 border border-cream-300 text-sm font-mono text-ink placeholder:text-ink-light focus:outline-none focus:border-forest-sage focus:bg-white" />
-            </div>
-            <div>
-              <label for="voucher-seat" class="block text-xs font-medium text-ink-muted mb-1">座位號</label>
-              <input id="voucher-seat" type="text" placeholder="12A / 05車08F" class="w-full px-3 py-2 rounded-xl bg-cream-100 border border-cream-300 text-sm text-ink placeholder:text-ink-light focus:outline-none focus:border-forest-sage focus:bg-white" />
-            </div>
-            <div class="col-span-2 sm:col-span-1">
-              <label for="voucher-terminal" class="block text-xs font-medium text-ink-muted mb-1">航廈 / 月台 / 檢票口</label>
-              <input id="voucher-terminal" type="text" placeholder="T1 / B6檢票口" class="w-full px-3 py-2 rounded-xl bg-cream-100 border border-cream-300 text-sm text-ink placeholder:text-ink-light focus:outline-none focus:border-forest-sage focus:bg-white" />
-            </div>
-          </div>
-        </div>
-
-        <!-- Hotel Fields -->
-        <div id="voucher-fields-hotel" class="hidden space-y-3">
-          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            <div>
-              <label for="voucher-hotel-name" class="block text-xs font-medium text-ink-muted mb-1">酒店 / 旅宿名稱 *</label>
-              <input id="voucher-hotel-name" type="text" placeholder="例如：京都町家風情旅宿" class="w-full px-3 py-2 rounded-xl bg-cream-100 border border-cream-300 text-sm text-ink placeholder:text-ink-light focus:outline-none focus:border-forest-sage focus:bg-white" />
-            </div>
-            <div>
-              <label for="voucher-room-type" class="block text-xs font-medium text-ink-muted mb-1">房型</label>
-              <input id="voucher-room-type" type="text" placeholder="例如：高級雙床房（含早餐）" class="w-full px-3 py-2 rounded-xl bg-cream-100 border border-cream-300 text-sm text-ink placeholder:text-ink-light focus:outline-none focus:border-forest-sage focus:bg-white" />
-            </div>
+        <!-- Core Transport Fields (Flight / Train) -->
+        <div id="voucher-fields-transport" class="grid grid-cols-2 sm:grid-cols-3 gap-2.5">
+          <div>
+            <label for="voucher-origin" class="block text-xs font-medium text-ink-muted mb-1">出發地 *</label>
+            <input id="voucher-origin" type="text" placeholder="例如：MFM 澳門 / 廣州南" class="w-full px-3 py-2 rounded-xl bg-cream-100 border border-cream-300 text-sm text-ink placeholder:text-ink-light focus:outline-none focus:border-forest-sage focus:bg-white" />
           </div>
           <div>
-            <label for="voucher-address" class="block text-xs font-medium text-ink-muted mb-1">酒店地址（支援 Google 地圖與高德地圖雙導航）</label>
-            <input id="voucher-address" type="text" placeholder="例如：京都市中京區烏丸通六角下ル..." class="w-full px-3 py-2 rounded-xl bg-cream-100 border border-cream-300 text-sm text-ink placeholder:text-ink-light focus:outline-none focus:border-forest-sage focus:bg-white" />
+            <label for="voucher-destination" class="block text-xs font-medium text-ink-muted mb-1">目的地 *</label>
+            <input id="voucher-destination" type="text" placeholder="例如：NRT 東京 / 香港西九龍" class="w-full px-3 py-2 rounded-xl bg-cream-100 border border-cream-300 text-sm text-ink placeholder:text-ink-light focus:outline-none focus:border-forest-sage focus:bg-white" />
+          </div>
+          <div class="col-span-2 sm:col-span-1">
+            <label id="voucher-code-number-label" for="voucher-code-number" class="block text-xs font-medium text-ink-muted mb-1">航班號</label>
+            <input id="voucher-code-number" type="text" placeholder="例如：NX862" class="w-full px-3 py-2 rounded-xl bg-cream-100 border border-cream-300 text-sm font-mono text-ink placeholder:text-ink-light focus:outline-none focus:border-forest-sage focus:bg-white" />
           </div>
         </div>
 
-        <!-- Ticket / Other Fields -->
-        <div id="voucher-fields-ticket" class="hidden space-y-3">
-          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            <div>
-              <label for="voucher-ticket-title" class="block text-xs font-medium text-ink-muted mb-1">門票 / 憑證名稱 *</label>
-              <input id="voucher-ticket-title" type="text" placeholder="例如：日本環球影城快速通關 / teamLab" class="w-full px-3 py-2 rounded-xl bg-cream-100 border border-cream-300 text-sm text-ink placeholder:text-ink-light focus:outline-none focus:border-forest-sage focus:bg-white" />
-            </div>
-            <div>
-              <label for="voucher-venue" class="block text-xs font-medium text-ink-muted mb-1">地點 / 場館地址</label>
-              <input id="voucher-venue" type="text" placeholder="例如：大阪市此花區櫻島" class="w-full px-3 py-2 rounded-xl bg-cream-100 border border-cream-300 text-sm text-ink placeholder:text-ink-light focus:outline-none focus:border-forest-sage focus:bg-white" />
-            </div>
-          </div>
+        <!-- Core Hotel Fields -->
+        <div id="voucher-fields-hotel" class="hidden">
+          <label for="voucher-hotel-name" class="block text-xs font-medium text-ink-muted mb-1">酒店 / 旅宿名稱 *</label>
+          <input id="voucher-hotel-name" type="text" placeholder="例如：京都町家風情旅宿" class="w-full px-3 py-2 rounded-xl bg-cream-100 border border-cream-300 text-sm text-ink placeholder:text-ink-light focus:outline-none focus:border-forest-sage focus:bg-white" />
         </div>
 
-        <!-- Shared Date, Time & Booking Reference -->
-        <div class="grid grid-cols-2 sm:grid-cols-4 gap-3">
+        <!-- Core Ticket / Other Fields -->
+        <div id="voucher-fields-ticket" class="hidden">
+          <label for="voucher-ticket-title" class="block text-xs font-medium text-ink-muted mb-1">門票 / 憑證名稱 *</label>
+          <input id="voucher-ticket-title" type="text" placeholder="例如：日本環球影城快速通關 / teamLab" class="w-full px-3 py-2 rounded-xl bg-cream-100 border border-cream-300 text-sm text-ink placeholder:text-ink-light focus:outline-none focus:border-forest-sage focus:bg-white" />
+        </div>
+
+        <!-- Core Date & Time -->
+        <div class="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
           <div class="col-span-2 sm:col-span-2">
             <label id="voucher-date-label" for="voucher-date" class="block text-xs font-medium text-ink-muted mb-1">出發日期 *</label>
             <input id="voucher-date" type="date" required class="w-full px-3 py-2 rounded-xl bg-cream-100 border border-cream-300 text-sm text-ink focus:outline-none focus:border-forest-sage focus:bg-white" />
@@ -1788,41 +1890,108 @@
             <input id="voucher-end-date" type="date" class="w-full px-3 py-2 rounded-xl bg-cream-100 border border-cream-300 text-sm text-ink focus:outline-none focus:border-forest-sage focus:bg-white" />
           </div>
           <div>
-            <label id="voucher-start-time-label" for="voucher-start-time" class="block text-xs font-medium text-ink-muted mb-1">出發時間</label>
+            <label id="voucher-start-time-label" for="voucher-start-time" class="block text-xs font-medium text-ink-muted mb-1">起飛時間</label>
             <input id="voucher-start-time" type="time" class="w-full px-3 py-2 rounded-xl bg-cream-100 border border-cream-300 text-sm text-ink focus:outline-none focus:border-forest-sage focus:bg-white" />
           </div>
-          <div>
+          <div id="voucher-end-time-wrap">
             <label id="voucher-end-time-label" for="voucher-end-time" class="block text-xs font-medium text-ink-muted mb-1">抵達時間</label>
             <input id="voucher-end-time" type="time" class="w-full px-3 py-2 rounded-xl bg-cream-100 border border-cream-300 text-sm text-ink focus:outline-none focus:border-forest-sage focus:bg-white" />
           </div>
         </div>
 
-        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
-          <div>
-            <label for="voucher-booking-ref" class="block text-xs font-medium text-ink-muted mb-1">訂位代號 / PNR / 訂單編號</label>
-            <input id="voucher-booking-ref" type="text" placeholder="例如：AB12CD / 1234567890" class="w-full px-3 py-2 rounded-xl bg-cream-100 border border-cream-300 text-sm font-mono text-ink placeholder:text-ink-light focus:outline-none focus:border-forest-sage focus:bg-white" />
-          </div>
-          <div>
-            <label for="voucher-notes" class="block text-xs font-medium text-ink-muted mb-1">備註（行李額度 / Check-in 提醒 / 金額）</label>
-            <input id="voucher-notes" type="text" placeholder="例如：含 23kg 託運行李 / 15:00 後入住" class="w-full px-3 py-2 rounded-xl bg-cream-100 border border-cream-300 text-sm text-ink placeholder:text-ink-light focus:outline-none focus:border-forest-sage focus:bg-white" />
-          </div>
+        <!-- Core Booking Reference -->
+        <div>
+          <label id="voucher-booking-ref-label" for="voucher-booking-ref" class="block text-xs font-medium text-ink-muted mb-1">訂位代號 / PNR</label>
+          <input id="voucher-booking-ref" type="text" placeholder="例如：AB12CD" class="w-full px-3 py-2 rounded-xl bg-cream-100 border border-cream-300 text-sm font-mono text-ink placeholder:text-ink-light focus:outline-none focus:border-forest-sage focus:bg-white" />
         </div>
 
-        <!-- Method B: Upload 1-2 Electronic Ticket Screenshots / QR Codes -->
+        <!-- Core Method B: Upload 1-2 Electronic Ticket Screenshots / QR Codes -->
         <div class="space-y-2">
           <div class="flex items-center justify-between">
-            <label class="text-xs font-medium text-ink-muted">🖼️ 電子票券截圖 / QR Code 圖片（最多 2 張，自動壓縮）</label>
+            <label class="text-xs font-medium text-ink-muted">🖼️ 電子票券截圖 / QR Code（最多 2 張）</label>
             <span id="voucher-image-count" class="text-[11px] text-ink-light">0 / 2</span>
           </div>
           <label
             id="voucher-image-upload-label"
             for="voucher-image-input"
-            class="flex items-center justify-center gap-2 px-4 py-3 rounded-2xl border-2 border-dashed border-cream-300 hover:border-forest-sage bg-cream-100/70 hover:bg-cream-100 cursor-pointer transition-colors text-xs text-ink-muted"
+            class="flex items-center justify-center gap-2 px-4 py-2.5 rounded-2xl border-2 border-dashed border-cream-300 hover:border-forest-sage bg-cream-100/70 hover:bg-cream-100 cursor-pointer transition-colors text-xs text-ink-muted"
           >
-            <span>📎 點擊上傳高鐵二維碼、登機證或酒店確認單截圖</span>
+            <span>📎 點擊上傳二維碼、登機證或酒店確認單截圖</span>
           </label>
           <input id="voucher-image-input" type="file" accept="image/*" multiple class="hidden" />
           <div id="voucher-image-preview-list" class="flex flex-wrap gap-2.5"></div>
+        </div>
+
+        <!-- Collapsible Secondary Details & Reminders (Optional) -->
+        <div class="rounded-2xl border border-cream-300/80 bg-cream-100/50 overflow-hidden">
+          <button
+            id="btn-toggle-voucher-details"
+            type="button"
+            aria-expanded="false"
+            aria-controls="voucher-details-body"
+            class="w-full px-3.5 py-2.5 flex items-center justify-between gap-2 text-left hover:bg-cream-200/50 transition-colors"
+          >
+            <span class="text-xs font-medium text-ink-muted">更多細節與提醒（選填）</span>
+            <span id="voucher-details-toggle-label" class="text-[11px] font-medium text-forest-sage-dark shrink-0">展開 ▾</span>
+          </button>
+
+          <div id="voucher-details-body" class="hidden px-3.5 pb-3.5 pt-2.5 space-y-3 border-t border-cream-200/80">
+            <!-- Transport Secondary: Seat, Terminal & Boarding Reminder -->
+            <div id="voucher-details-transport" class="space-y-2.5">
+              <div class="grid grid-cols-2 gap-2.5">
+                <div>
+                  <label id="voucher-seat-label" for="voucher-seat" class="block text-xs font-medium text-ink-muted mb-1">座位號</label>
+                  <input id="voucher-seat" type="text" placeholder="例如：12A" class="w-full px-3 py-2 rounded-xl bg-cream-50 border border-cream-300 text-sm text-ink placeholder:text-ink-light focus:outline-none focus:border-forest-sage" />
+                </div>
+                <div>
+                  <label id="voucher-terminal-label" for="voucher-terminal" class="block text-xs font-medium text-ink-muted mb-1">航廈 / 登機門</label>
+                  <input id="voucher-terminal" type="text" placeholder="例如：T1 / Gate 12" class="w-full px-3 py-2 rounded-xl bg-cream-50 border border-cream-300 text-sm text-ink placeholder:text-ink-light focus:outline-none focus:border-forest-sage" />
+                </div>
+              </div>
+
+              <div class="rounded-xl bg-cream-50 border border-cream-300/80 px-3 py-2 flex flex-wrap items-center justify-between gap-2">
+                <label class="inline-flex items-center gap-2 text-xs font-medium text-ink cursor-pointer">
+                  <input id="voucher-reminder-enabled" type="checkbox" class="forest-checkbox" />
+                  <span id="voucher-reminder-label">🔔 啟用值機提前提醒</span>
+                </label>
+                <select
+                  id="voucher-reminder-minutes"
+                  aria-label="提前提醒時間"
+                  class="px-2.5 py-1 rounded-lg bg-cream-100 border border-cream-300 text-xs text-ink focus:outline-none focus:border-forest-sage"
+                >
+                  <option value="60">出發前 1 小時</option>
+                  <option value="120">出發前 2 小時</option>
+                  <option value="180" selected>出發前 3 小時</option>
+                  <option value="360">出發前 6 小時</option>
+                  <option value="1440">出發前 24 小時</option>
+                </select>
+              </div>
+            </div>
+
+            <!-- Hotel Secondary: Room Type & Address -->
+            <div id="voucher-details-hotel" class="hidden space-y-2.5">
+              <div>
+                <label for="voucher-room-type" class="block text-xs font-medium text-ink-muted mb-1">房型</label>
+                <input id="voucher-room-type" type="text" placeholder="例如：高級雙床房（含早餐）" class="w-full px-3 py-2 rounded-xl bg-cream-50 border border-cream-300 text-sm text-ink placeholder:text-ink-light focus:outline-none focus:border-forest-sage" />
+              </div>
+              <div>
+                <label for="voucher-address" class="block text-xs font-medium text-ink-muted mb-1">酒店地址（支援 Google／高德雙導航）</label>
+                <input id="voucher-address" type="text" placeholder="例如：京都市中京區烏丸通六角下ル..." class="w-full px-3 py-2 rounded-xl bg-cream-50 border border-cream-300 text-sm text-ink placeholder:text-ink-light focus:outline-none focus:border-forest-sage" />
+              </div>
+            </div>
+
+            <!-- Ticket Secondary: Venue -->
+            <div id="voucher-details-ticket" class="hidden">
+              <label for="voucher-venue" class="block text-xs font-medium text-ink-muted mb-1">地點 / 場館地址</label>
+              <input id="voucher-venue" type="text" placeholder="例如：大阪市此花區櫻島" class="w-full px-3 py-2 rounded-xl bg-cream-50 border border-cream-300 text-sm text-ink placeholder:text-ink-light focus:outline-none focus:border-forest-sage" />
+            </div>
+
+            <!-- Shared Notes -->
+            <div>
+              <label id="voucher-notes-label" for="voucher-notes" class="block text-xs font-medium text-ink-muted mb-1">備註（行李額度 / 餐點等）</label>
+              <input id="voucher-notes" type="text" placeholder="例如：含 23kg 託運行李" class="w-full px-3 py-2 rounded-xl bg-cream-50 border border-cream-300 text-sm text-ink placeholder:text-ink-light focus:outline-none focus:border-forest-sage" />
+            </div>
+          </div>
         </div>
 
         <div class="flex items-center justify-end gap-2.5 pt-2 border-t border-cream-200">
@@ -1872,16 +2041,483 @@
     </div>
   </div>
 
+  <!-- ==================== MODAL: 🔔 主動提醒與通知設定 ==================== -->
+  <div
+    id="reminder-settings-modal"
+    class="fixed inset-0 z-50 hidden items-center justify-center p-4 bg-ink/35 backdrop-blur-[2px]"
+    role="dialog"
+    aria-modal="true"
+    aria-labelledby="reminder-modal-title"
+  >
+    <div class="bg-cream-50 rounded-3xl border border-cream-300 shadow-xl w-full max-w-md p-5 sm:p-7 space-y-5 animate-modal-in max-h-[92vh] overflow-y-auto">
+      <div class="flex items-center justify-between border-b border-cream-200 pb-3.5">
+        <div>
+          <h3 id="reminder-modal-title" class="font-serif text-lg font-semibold text-ink flex items-center gap-2">
+            <span>🔔</span>
+            <span>主動提醒與通知設定</span>
+          </h3>
+          <p class="text-[11px] text-ink-muted mt-0.5">純前端本機排程，無需註冊帳號或推播伺服器</p>
+        </div>
+        <button
+          id="btn-close-reminder-modal"
+          type="button"
+          class="w-8 h-8 rounded-full hover:bg-cream-200 flex items-center justify-center text-ink-muted transition-colors"
+          aria-label="關閉視窗"
+        >
+          <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <line x1="18" y1="6" x2="6" y2="18" />
+            <line x1="6" y1="6" x2="18" y2="18" />
+          </svg>
+        </button>
+      </div>
+
+      <!-- Notification Permission Status Card -->
+      <div class="rounded-2xl bg-cream-100 border border-cream-300/85 p-4 space-y-2.5">
+        <div class="flex items-center justify-between gap-2">
+          <span class="text-xs font-semibold text-ink">瀏覽器系統通知權限</span>
+          <span id="reminder-perm-badge" class="text-[11px] px-2.5 py-0.5 rounded-full bg-cream-200 text-ink-muted font-medium">
+            檢查中
+          </span>
+        </div>
+        <p id="reminder-perm-desc" class="text-[11px] text-ink-muted leading-relaxed">
+          授權後可於出發前一天與值機時間收到系統通知；若未授權或瀏覽器不支援，將自動優雅降級為頁面內提醒橫幅。
+        </p>
+        <div class="flex flex-wrap items-center gap-2 pt-0.5">
+          <button
+            id="btn-request-notification-perm"
+            type="button"
+            class="px-3.5 py-1.5 rounded-xl text-xs font-medium bg-forest-sage hover:bg-forest-sage-dark text-white transition-colors"
+          >
+            🔔 授權開啟系統通知
+          </button>
+          <button
+            id="btn-test-reminder-notify"
+            type="button"
+            class="px-3 py-1.5 rounded-xl text-xs font-medium bg-cream-50 hover:bg-cream-200 text-ink border border-cream-300 transition-colors"
+          >
+            發送測試提醒
+          </button>
+        </div>
+      </div>
+
+      <!-- Reminder Switches (Per Trip) -->
+      <div class="space-y-3">
+        <label class="flex items-start justify-between gap-3 p-3 rounded-2xl bg-cream-100/80 border border-cream-200 cursor-pointer">
+          <div class="space-y-0.5">
+            <div class="text-xs sm:text-sm font-medium text-ink">出發前一天提醒與行李檢查</div>
+            <div class="text-[11px] text-ink-muted">臨行前一天自動彙總未勾選行李件數並發出提醒</div>
+          </div>
+          <input id="toggle-reminder-depart-eve" type="checkbox" class="forest-checkbox mt-0.5" checked />
+        </label>
+
+        <label class="flex items-start justify-between gap-3 p-3 rounded-2xl bg-cream-100/80 border border-cream-200 cursor-pointer">
+          <div class="space-y-0.5">
+            <div class="text-xs sm:text-sm font-medium text-ink">機票／高鐵值機提前提醒</div>
+            <div class="text-[11px] text-ink-muted">依憑證夾中各交通票券設定的「提前 N 小時」到點提醒</div>
+          </div>
+          <input id="toggle-reminder-checkin" type="checkbox" class="forest-checkbox mt-0.5" checked />
+        </label>
+      </div>
+
+      <p class="text-[11px] text-ink-light leading-relaxed bg-cream-100/60 rounded-xl px-3 py-2 border border-cream-200">
+        說明：因本應用為純前端離線架構、無後端常駐推播伺服器，系統將於頁面開啟時自動校準到點；若關閉分頁錯過提醒時刻，下次打開網頁時會自動為您補提醒。
+      </p>
+
+      <div class="flex items-center justify-end pt-1">
+        <button
+          id="btn-done-reminder-modal"
+          type="button"
+          class="px-5 py-2 rounded-xl text-sm font-medium bg-forest-sage hover:bg-forest-sage-dark text-white transition-colors"
+        >
+          完成
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== MODAL: 🧭 手動排序後自動排順路二次確認 ==================== -->
+  <div
+    id="optimize-confirm-modal"
+    class="fixed inset-0 z-50 hidden items-center justify-center p-4 bg-ink/40 backdrop-blur-[2px]"
+    role="dialog"
+    aria-modal="true"
+    aria-labelledby="optimize-confirm-title"
+  >
+    <div class="bg-cream-50 rounded-3xl border border-cream-300 shadow-xl w-full max-w-sm p-6 space-y-4 animate-modal-in">
+      <div class="flex items-start gap-3">
+        <div class="w-10 h-10 rounded-2xl bg-forest-ochre-soft text-forest-ochre-dark flex items-center justify-center shrink-0">
+          <span class="text-lg">🧭</span>
+        </div>
+        <div class="space-y-1">
+          <h3 id="optimize-confirm-title" class="font-serif text-base font-semibold text-ink">確定要重新自動排順路嗎？</h3>
+          <p id="optimize-confirm-desc" class="text-xs text-ink-muted leading-relaxed">
+            您已手動調整過本日行程順序，執行「自動排順路」將以第一個景點為起點重新計算最短路徑並覆蓋目前的排列順序。
+          </p>
+        </div>
+      </div>
+
+      <div class="flex items-center justify-end gap-2 pt-2">
+        <button
+          id="btn-cancel-optimize-confirm"
+          type="button"
+          class="px-4 py-2 rounded-xl text-xs sm:text-sm font-medium text-ink-muted hover:bg-cream-200 transition-colors"
+        >
+          保留目前順序
+        </button>
+        <button
+          id="btn-confirm-optimize-route"
+          type="button"
+          class="px-4 py-2 rounded-xl text-xs sm:text-sm font-medium bg-forest-sage hover:bg-forest-sage-dark text-white transition-colors"
+        >
+          確認重排順路
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== MODAL: ⚙️ 地圖引擎與高德 BYO Key 設定 ==================== -->
+  <div
+    id="map-settings-modal"
+    class="fixed inset-0 z-50 hidden items-center justify-center p-4 bg-ink/35 backdrop-blur-[2px]"
+    role="dialog"
+    aria-modal="true"
+    aria-labelledby="map-settings-title"
+  >
+    <div class="bg-cream-50 rounded-3xl border border-cream-300 shadow-xl w-full max-w-md p-5 sm:p-7 space-y-4 animate-modal-in max-h-[92vh] overflow-y-auto">
+      <div class="flex items-center justify-between border-b border-cream-200 pb-3">
+        <div>
+          <h3 id="map-settings-title" class="font-serif text-lg font-semibold text-ink flex items-center gap-2">
+            <span>⚙️</span>
+            <span>地圖引擎設定</span>
+          </h3>
+          <p class="text-[11px] text-ink-muted mt-0.5">境外預設 OSM 免費地圖；中國大陸可自備高德 JS API v2.0 Key</p>
+        </div>
+        <button
+          id="btn-close-map-settings"
+          type="button"
+          class="w-8 h-8 rounded-full hover:bg-cream-200 flex items-center justify-center text-ink-muted transition-colors"
+          aria-label="關閉視窗"
+        >
+          <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <line x1="18" y1="6" x2="6" y2="18" />
+            <line x1="6" y1="6" x2="18" y2="18" />
+          </svg>
+        </button>
+      </div>
+
+      <form id="map-settings-form" class="space-y-4">
+        <div>
+          <label for="map-settings-engine-select" class="block text-xs font-medium text-ink-muted mb-1">地圖引擎選擇</label>
+          <select
+            id="map-settings-engine-select"
+            class="w-full px-3 py-2 rounded-xl bg-cream-100 border border-cream-300 text-sm text-ink focus:outline-none focus:border-forest-sage focus:bg-white"
+          >
+            <option value="auto">自動判定（中國大陸優先高德，境外使用 OSM）</option>
+            <option value="osm">強制使用 OSM（Leaflet 免費地圖）</option>
+            <option value="amap">強制使用高德地圖（需填下方 BYO Key）</option>
+          </select>
+        </div>
+
+        <div class="rounded-2xl bg-cream-100/90 border border-cream-300/80 p-3.5 space-y-3">
+          <div class="flex items-center justify-between gap-2">
+            <span class="text-xs font-semibold text-ink">高德地圖 BYO Key（選配，僅存本機）</span>
+            <button
+              id="btn-clear-amap-key"
+              type="button"
+              class="text-[11px] font-medium text-forest-rose-dark hover:underline"
+            >
+              一鍵清除
+            </button>
+          </div>
+
+          <div>
+            <label for="amap-key-input" class="block text-[11px] text-ink-muted mb-1">高德 Web 端 API Key（JS API v2.0）</label>
+            <div class="relative">
+              <input
+                id="amap-key-input"
+                type="password"
+                autocomplete="off"
+                placeholder="輸入您的高德 Key"
+                class="w-full pl-3 pr-14 py-2 rounded-xl bg-cream-50 border border-cream-300 text-xs font-mono text-ink focus:outline-none focus:border-forest-sage"
+              />
+              <button
+                type="button"
+                data-toggle-pwd="amap-key-input"
+                class="absolute right-2 top-1/2 -translate-y-1/2 text-[11px] px-2 py-0.5 rounded-lg text-ink-muted hover:bg-cream-200"
+              >
+                顯示
+              </button>
+            </div>
+          </div>
+
+          <div>
+            <label for="amap-security-input" class="block text-[11px] text-ink-muted mb-1">安全密鑰（securityJsCode）</label>
+            <div class="relative">
+              <input
+                id="amap-security-input"
+                type="password"
+                autocomplete="off"
+                placeholder="輸入對應的 securityJsCode"
+                class="w-full pl-3 pr-14 py-2 rounded-xl bg-cream-50 border border-cream-300 text-xs font-mono text-ink focus:outline-none focus:border-forest-sage"
+              />
+              <button
+                type="button"
+                data-toggle-pwd="amap-security-input"
+                class="absolute right-2 top-1/2 -translate-y-1/2 text-[11px] px-2 py-0.5 rounded-lg text-ink-muted hover:bg-cream-200"
+              >
+                顯示
+              </button>
+            </div>
+          </div>
+
+          <p class="text-[11px] text-ink-muted leading-relaxed">
+            提醒：高德開放平台需完成<strong>實名認證</strong>方有額度，強烈建議於控制台<strong>綁定網域白名單</strong>，免費額度僅限個人研究學習用途。所有金鑰僅存於您本機 <code class="px-1 rounded bg-cream-200">localStorage</code>。
+          </p>
+
+          <div id="amap-usage-display" class="text-[11px] font-mono text-forest-sage-dark bg-forest-sage-soft/70 rounded-xl px-3 py-1.5">
+            今日高德粗估用量：0 次（UTC+8 計費日）
+          </div>
+        </div>
+
+        <!-- Coordinate Transform Debug Toggle -->
+        <label class="flex items-start justify-between gap-3 p-3 rounded-2xl bg-cream-100/80 border border-cream-200 cursor-pointer">
+          <div class="space-y-0.5">
+            <div class="text-xs font-medium text-ink">🔬 座標轉換除錯模式（WGS-84 / GCJ-02）</div>
+            <div class="text-[11px] text-ink-muted">於地圖上同時顯示轉換前後雙點位與偏移公尺數</div>
+          </div>
+          <input id="toggle-geo-debug" type="checkbox" class="forest-checkbox mt-0.5" />
+        </label>
+
+        <div class="flex items-center justify-end gap-2 pt-1">
+          <button
+            id="btn-cancel-map-settings"
+            type="button"
+            class="px-4 py-2 rounded-xl text-sm font-medium text-ink-muted hover:bg-cream-200 transition-colors"
+          >
+            取消
+          </button>
+          <button
+            type="submit"
+            class="px-5 py-2 rounded-xl text-sm font-medium bg-forest-sage hover:bg-forest-sage-dark text-white transition-colors"
+          >
+            儲存設定
+          </button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- ==================== MODAL: ☁️ Google 帳號雲端同步（Firebase Auth + Firestore） ==================== -->
+  <div
+    id="cloud-sync-modal"
+    class="fixed inset-0 z-50 hidden items-center justify-center p-4 bg-ink/35 backdrop-blur-[2px]"
+    role="dialog"
+    aria-modal="true"
+    aria-labelledby="cloud-sync-modal-title"
+  >
+    <div class="bg-cream-50 rounded-3xl border border-cream-300 shadow-xl w-full max-w-md p-5 sm:p-6 space-y-4 animate-modal-in max-h-[92vh] overflow-y-auto">
+      <div class="flex items-center justify-between border-b border-cream-200 pb-3">
+        <div>
+          <h3 id="cloud-sync-modal-title" class="font-serif text-lg font-semibold text-ink flex items-center gap-2">
+            <span>☁️</span>
+            <span>Google 帳號雲端同步</span>
+          </h3>
+          <p class="text-[11px] text-ink-muted mt-0.5">電腦、平板、手機三裝置自動同步・僅限本人帳號存取</p>
+        </div>
+        <button
+          id="btn-close-cloud-sync-modal"
+          type="button"
+          class="w-8 h-8 rounded-full hover:bg-cream-200 flex items-center justify-center text-ink-muted transition-colors"
+          aria-label="關閉視窗"
+        >
+          <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <line x1="18" y1="6" x2="6" y2="18" />
+            <line x1="6" y1="6" x2="18" y2="18" />
+          </svg>
+        </button>
+      </div>
+
+      <!-- Firebase Setup Needed Notice (shown only when firebaseConfig is empty) -->
+      <div id="cloud-config-missing-banner" class="hidden rounded-2xl bg-forest-ochre-soft/85 border border-forest-ochre/30 p-3.5 text-xs text-ink space-y-1">
+        <div class="font-semibold text-forest-ochre-dark">尚未設定 Firebase 專案資訊</div>
+        <p class="text-[11px] text-ink-muted leading-relaxed">
+          請先在 <code class="px-1 rounded bg-cream-50">cloud-sync.js</code> 填入您的 <code class="px-1 rounded bg-cream-50">firebaseConfig</code>，或展開下方「⚙️ Firebase 專案設定」直接貼上設定 JSON。未登入前仍可完全離線使用本機資料。
+        </p>
+      </div>
+
+      <!-- Signed-out View -->
+      <div id="cloud-auth-signed-out" class="rounded-2xl bg-cream-100/80 border border-cream-200 p-4 space-y-3 text-center">
+        <div class="text-xs text-ink-muted leading-relaxed">
+          登入您的 Google 帳號後，所有旅程資料將加密隔離儲存於專屬路徑 <code class="px-1 rounded bg-cream-200 font-mono text-[11px]">users/{uid}/travelData/main</code>。
+        </div>
+        <button
+          id="btn-cloud-google-login"
+          type="button"
+          class="w-full inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-2xl text-sm font-semibold bg-forest-sage hover:bg-forest-sage-dark text-white shadow-xs transition-colors disabled:opacity-60 disabled:cursor-wait"
+        >
+          <svg class="w-4 h-4" viewBox="0 0 24 24" fill="currentColor">
+            <path d="M21.35 11.1h-9.18v2.92h5.27c-.23 1.24-.92 2.29-1.97 2.99v2.48h3.18c1.86-1.71 2.93-4.23 2.93-7.21 0-.69-.06-1.35-.23-1.98z"/>
+            <path d="M12.17 21c2.65 0 4.88-.88 6.51-2.39l-3.18-2.48c-.88.59-2.01.94-3.33.94-2.56 0-4.73-1.73-5.51-4.05H3.38v2.55C5 18.78 8.33 21 12.17 21z"/>
+            <path d="M6.66 13.02c-.2-.59-.31-1.22-.31-1.87s.11-1.28.31-1.87V6.73H3.38A9.83 9.83 0 0 0 2.33 11.15c0 1.59.38 3.09 1.05 4.42l3.28-2.55z"/>
+            <path d="M12.17 5.23c1.44 0 2.74.5 3.76 1.47l2.82-2.82C17.04 2.29 14.82 1.3 12.17 1.3 8.33 1.3 5 3.52 3.38 6.73l3.28 2.55c.78-2.32 2.95-4.05 5.51-4.05z"/>
+          </svg>
+          <span>登入 Google 帳號</span>
+        </button>
+      </div>
+
+      <!-- Signed-in Account Profile & Sync Controls -->
+      <div id="cloud-auth-signed-in" class="hidden space-y-3.5">
+        <div class="rounded-2xl bg-cream-100/85 border border-cream-300/80 p-3.5 flex items-center justify-between gap-3">
+          <div class="flex items-center gap-2.5 min-w-0">
+            <img
+              id="cloud-user-avatar"
+              src=""
+              alt="使用者頭像"
+              referrerpolicy="no-referrer"
+              class="w-10 h-10 rounded-full border border-cream-300 object-cover bg-forest-sage-soft shrink-0"
+            />
+            <div class="min-w-0">
+              <div id="cloud-user-name" class="text-sm font-semibold text-ink truncate">已登入使用者</div>
+              <div id="cloud-user-email" class="text-[11px] text-ink-muted truncate">user@example.com</div>
+            </div>
+          </div>
+          <button
+            id="btn-cloud-logout"
+            type="button"
+            class="px-3 py-1.5 rounded-xl text-xs font-medium text-ink-muted hover:text-forest-rose-dark hover:bg-forest-rose-soft border border-cream-300 transition-colors shrink-0"
+          >
+            登出
+          </button>
+        </div>
+
+        <!-- Copyable UID (handy for optional Firestore UID whitelist) -->
+        <div class="flex items-center justify-between gap-2 px-3 py-2 rounded-xl bg-cream-100/70 border border-cream-200 text-[11px]">
+          <span class="text-ink-muted shrink-0">我的 UID</span>
+          <code id="cloud-user-uid" class="font-mono text-ink truncate select-all">--</code>
+          <button
+            id="btn-copy-cloud-uid"
+            type="button"
+            class="px-2 py-0.5 rounded-lg bg-forest-sage-soft hover:bg-forest-sage text-forest-sage-dark hover:text-white font-medium transition-colors shrink-0"
+          >
+            複製
+          </button>
+        </div>
+
+        <!-- Sync Status & Actions -->
+        <div id="cloud-sync-controls" class="space-y-3">
+          <div class="rounded-2xl bg-forest-sage-soft/55 border border-forest-sage/25 px-3.5 py-2.5 space-y-1 text-xs">
+            <div id="cloud-sync-status-text" class="font-medium text-forest-sage-dark">已連線至雲端</div>
+            <div id="cloud-last-sync-time" class="text-[11px] text-ink-muted">最後同步：尚未同步</div>
+          </div>
+
+          <div class="grid grid-cols-2 gap-2.5">
+            <button
+              id="btn-cloud-upload"
+              type="button"
+              class="inline-flex items-center justify-center gap-1.5 px-3.5 py-2.5 rounded-2xl text-xs sm:text-sm font-semibold bg-forest-sage hover:bg-forest-sage-dark text-white shadow-xs transition-colors disabled:opacity-60 disabled:cursor-wait"
+            >
+              <span>⬆️ 立即上傳</span>
+            </button>
+            <button
+              id="btn-cloud-download"
+              type="button"
+              class="inline-flex items-center justify-center gap-1.5 px-3.5 py-2.5 rounded-2xl text-xs sm:text-sm font-medium bg-cream-100 hover:bg-cream-200 text-ink border border-cream-300 transition-colors disabled:opacity-60 disabled:cursor-wait"
+            >
+              <span>⬇️ 從雲端同步</span>
+            </button>
+          </div>
+
+          <!-- Conflict-safe Download Confirmation Box -->
+          <div id="cloud-download-confirm-box" class="hidden rounded-2xl bg-forest-ochre-soft/85 border border-forest-ochre/35 p-3.5 space-y-2.5 text-xs">
+            <div class="font-semibold text-forest-ochre-dark">確認以雲端資料覆蓋本機？</div>
+            <div id="cloud-download-compare-text" class="text-[11px] text-ink-muted leading-relaxed"></div>
+            <div class="flex items-center justify-end gap-2">
+              <button
+                id="btn-cancel-cloud-download"
+                type="button"
+                class="px-3 py-1.5 rounded-xl text-xs font-medium text-ink-muted hover:bg-cream-200 transition-colors"
+              >
+                取消保留本機
+              </button>
+              <button
+                id="btn-confirm-cloud-download"
+                type="button"
+                class="px-3.5 py-1.5 rounded-xl text-xs font-semibold bg-forest-sage hover:bg-forest-sage-dark text-white transition-colors"
+              >
+                確認覆蓋本機
+              </button>
+            </div>
+          </div>
+
+          <!-- Auto-sync Toggle -->
+          <label class="flex items-center justify-between gap-3 px-3.5 py-2.5 rounded-2xl bg-cream-100/80 border border-cream-200 cursor-pointer">
+            <div class="space-y-0.5">
+              <div class="text-xs font-medium text-ink">自動上傳本機變更</div>
+              <div class="text-[11px] text-ink-muted">修改行程、記帳或憑證後自動於背景同步（離線自動略過）</div>
+            </div>
+            <input id="toggle-cloud-autosync" type="checkbox" checked class="forest-checkbox shrink-0" />
+          </label>
+        </div>
+      </div>
+
+      <!-- Sync Scope & Image Storage Transparency Note -->
+      <div class="rounded-2xl bg-cream-100/70 border border-cream-200 p-3 text-[11px] text-ink-muted leading-relaxed space-y-1">
+        <div><strong class="text-ink">同步範圍：</strong>所有旅程（城市／國家／貨幣／自訂匯率）、每日行程、行李清單、記帳紀錄、憑證文字資料、提醒設定、手帳文字與貼紙設定。</div>
+        <div><strong class="text-ink">大型圖片說明：</strong>憑證 QR Code 截圖與拍立得照片為避免超過 Firestore 單筆 1MB 上限，仍安全保留於各裝置本機 IndexedDB，不會隨雲端覆蓋而遺失。</div>
+      </div>
+
+      <!-- Optional In-Browser Firebase Config Override -->
+      <details id="cloud-firebase-config-details" class="rounded-2xl border border-cream-300/80 bg-cream-100/40 overflow-hidden">
+        <summary class="list-none cursor-pointer px-3.5 py-2.5 flex items-center justify-between text-xs font-medium text-ink-muted hover:bg-cream-200/50 transition-colors select-none">
+          <span>⚙️ Firebase 專案設定（選填本機貼上）</span>
+          <span class="text-[11px] text-forest-sage-dark">展開 ▾</span>
+        </summary>
+        <div class="px-3.5 pb-3.5 pt-2 space-y-2 border-t border-cream-200">
+          <textarea
+            id="cloud-firebase-config-input"
+            rows="4"
+            placeholder='貼上 Firebase Console 的 firebaseConfig JSON（含 apiKey, authDomain, projectId, appId）...'
+            class="w-full px-3 py-2 rounded-xl bg-cream-50 border border-cream-300 text-[11px] font-mono text-ink placeholder:text-ink-light focus:outline-none focus:border-forest-sage resize-y"
+          ></textarea>
+          <div class="flex items-center justify-between gap-2">
+            <button
+              id="btn-clear-firebase-config"
+              type="button"
+              class="px-2.5 py-1.5 rounded-xl text-[11px] font-medium text-forest-rose-dark hover:bg-forest-rose-soft transition-colors"
+            >
+              清除本機覆寫
+            </button>
+            <button
+              id="btn-save-firebase-config"
+              type="button"
+              class="px-3.5 py-1.5 rounded-xl text-xs font-medium bg-forest-sage hover:bg-forest-sage-dark text-white transition-colors"
+            >
+              套用並連線
+            </button>
+          </div>
+        </div>
+      </details>
+    </div>
+  </div>
+
   <!-- Toast Notification Container -->
   <div id="toast-container" class="fixed bottom-5 right-5 z-50 flex flex-col gap-2 pointer-events-none"></div>
 
   <!-- Dedicated Multi-Page Print Container (populated automatically for printing all days as 1 page/day) -->
   <div id="journal-print-all-pages" class="journal-print-only" aria-hidden="true"></div>
 
+  <script src="storage.js"></script>
   <script src="cities.js"></script>
+  <script src="geo-transform.js"></script>
+  <script src="map-core.js"></script>
+  <script src="map-osm.js"></script>
+  <script src="map-amap.js"></script>
   <script src="app.js"></script>
+  <script src="map-ui.js"></script>
   <script src="journal.js"></script>
   <script src="advisor.js"></script>
   <script src="vouchers.js"></script>
+  <script src="reminders.js"></script>
+  <script type="module" src="cloud-sync.js"></script>
 </body>
 </html>

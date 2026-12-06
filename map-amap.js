@@ -1,0 +1,382 @@
+(() => {
+  'use strict';
+
+  /**
+   * map-amap.js — 中國大陸高德引擎（階段 5）
+   *
+   * 嚴格合規與安全規範：
+   * 1. 僅使用高德官方 JS API v2.0，絕不直接抓取瓦片。
+   * 2. BYO Key（使用者自備），注入高德 script 前必先設定 window._AMapSecurityConfig = { securityJsCode }。
+   * 3. 單例載入 SDK，切換旅程或切換引擎不重複注入；切換時銷毀實例防 WebGL／DOM 洩漏。
+   * 4. 座標鐵律：輸入高德前由 WGS-84 轉 GCJ-02；高德回傳的 polyline（含公交／地鐵）與 geocode 結果
+   *    一律在適配器出口轉回 WGS-84，對業務層永遠只輸出 WGS-84。
+   * 5. 支援步行／騎行／駕車／公交（含地鐵），所有呼叫皆計入當日（UTC+8 計費日）用量統計。
+   */
+
+  const AMAP_SCRIPT_ID = 'amap-js-sdk-v2';
+
+  async function ensureAmapSdkLoaded() {
+    const cfg = window.TravelMapCore.getAmapConfig();
+    if (!cfg.key) {
+      throw new Error('尚未設定高德 API Key');
+    }
+
+    // (1) 注入高德 v2.0 腳本前，必須先設定安全密鑰配置
+    if (cfg.securityJsCode) {
+      window._AMapSecurityConfig = { securityJsCode: cfg.securityJsCode };
+    }
+
+    if (typeof window.AMap !== 'undefined' && typeof window.AMap.Map === 'function') {
+      return window.AMap;
+    }
+
+    const plugins = 'AMap.Walking,AMap.Riding,AMap.Driving,AMap.Transfer,AMap.Geocoder';
+    const src = `https://webapi.amap.com/maps?v=2.0&key=${encodeURIComponent(cfg.key)}&plugin=${plugins}`;
+    await window.TravelMapCore.loadScriptOnce(AMAP_SCRIPT_ID, src, 10000);
+
+    if (typeof window.AMap === 'undefined' || typeof window.AMap.Map !== 'function') {
+      throw new Error('高德 JS API v2.0 初始化失敗，請檢查 Key 與網域白名單');
+    }
+    return window.AMap;
+  }
+
+  function toGcjLngLat(lat, lon) {
+    const pt = window.TravelGeo ? window.TravelGeo.wgs84ToGcj02(lat, lon) : { lat, lon };
+    return [pt.lon, pt.lat];
+  }
+
+  function fromGcjPointToWgs84(pt) {
+    const gcjLng = typeof pt?.getLng === 'function' ? pt.getLng() : Number(pt?.lng ?? pt?.[0]);
+    const gcjLat = typeof pt?.getLat === 'function' ? pt.getLat() : Number(pt?.lat ?? pt?.[1]);
+    if (!Number.isFinite(gcjLat) || !Number.isFinite(gcjLng)) return null;
+    const wgs = window.TravelGeo ? window.TravelGeo.gcj02ToWgs84(gcjLat, gcjLng) : { lat: gcjLat, lon: gcjLng };
+    return { lat: wgs.lat, lon: wgs.lon };
+  }
+
+  function downsampleRawPoints(rawPts, maxPoints = 90) {
+    if (!Array.isArray(rawPts) || rawPts.length <= maxPoints) return rawPts || [];
+    const step = (rawPts.length - 1) / (maxPoints - 1);
+    const sampled = [];
+    for (let i = 0; i < maxPoints - 1; i++) {
+      sampled.push(rawPts[Math.round(i * step)]);
+    }
+    sampled.push(rawPts[rawPts.length - 1]);
+    return sampled;
+  }
+
+  function createAmapEngine() {
+    let map = null;
+    let markers = [];
+    let polylines = [];
+    let debugOverlays = [];
+    let infoWindow = null;
+    const markersBySpotId = new Map();
+
+    async function init(containerEl, options = {}) {
+      const AMap = await ensureAmapSdkLoaded();
+      const centerWgs = options.centerWgs84 || { lat: 31.2304, lon: 121.4737 };
+      const centerGcj = toGcjLngLat(centerWgs.lat, centerWgs.lon);
+
+      map = new AMap.Map(containerEl, {
+        viewMode: '2D',
+        zoom: options.zoom || 13,
+        center: centerGcj,
+        resizeEnable: true,
+      });
+
+      infoWindow = new AMap.InfoWindow({ offset: new AMap.Pixel(0, -24) });
+      window.TravelMapCore.recordAmapUsage('map');
+    }
+
+    function clearMarkers() {
+      if (map && markers.length > 0) map.remove(markers);
+      if (map && debugOverlays.length > 0) map.remove(debugOverlays);
+      markers = [];
+      debugOverlays = [];
+      markersBySpotId.clear();
+    }
+
+    function clearRoutes() {
+      if (map && polylines.length > 0) map.remove(polylines);
+      polylines = [];
+    }
+
+    function destroy() {
+      clearMarkers();
+      clearRoutes();
+      infoWindow?.close?.();
+      infoWindow = null;
+      if (map) {
+        try {
+          map.destroy();
+        } catch {}
+      }
+      map = null;
+    }
+
+    function setMarkers(spots, options = {}) {
+      if (!map || typeof window.AMap === 'undefined') return;
+      const AMap = window.AMap;
+      clearMarkers();
+
+      const { onMarkerClick, activeSpotId, debugGeo } = options;
+
+      spots.forEach((spot, idx) => {
+        if (typeof spot.lat !== 'number' || typeof spot.lon !== 'number') return;
+        const isActive = spot.id === activeSpotId;
+        const badgeLabel = spot._mapBadge || String(idx + 1);
+        const bg = isActive ? '#D98A6C' : '#6B8E78';
+        const gcjPos = toGcjLngLat(spot.lat, spot.lon);
+
+        const marker = new AMap.Marker({
+          position: gcjPos,
+          offset: new AMap.Pixel(-14, -14),
+          content: `<div style="width:28px;height:28px;border-radius:9999px;background:${bg};color:#fff;border:2px solid #fff;display:flex;align-items:center;justify-content:center;font-size:12px;font-weight:700;box-shadow:0 2px 6px rgba(44,62,53,0.28);">${badgeLabel}</div>`,
+        });
+
+        marker.on('click', () => {
+          const safeName = window.TravelApp?.escapeHtml ? window.TravelApp.escapeHtml(spot.name) : spot.name;
+          const safeTime = window.TravelApp?.escapeHtml ? window.TravelApp.escapeHtml(spot.time || '') : spot.time || '';
+          infoWindow?.setContent(
+            `<div style="font-size:12px;line-height:1.45;color:#2C3E35;padding:2px 4px;"><strong>${safeName}</strong>${
+              safeTime ? `<div style="color:#6B8E78;font-family:monospace;">${safeTime}</div>` : ''
+            }</div>`
+          );
+          infoWindow?.open(map, gcjPos);
+          if (typeof onMarkerClick === 'function') onMarkerClick(spot.id);
+        });
+
+        markers.push(marker);
+        markersBySpotId.set(spot.id, { marker, gcjPos, spot });
+
+        // 除錯開關：同時畫出未轉換的原始 WGS-84 灰點與轉換後 GCJ-02 綠點，驗證高德打點無偏移
+        if (debugGeo && window.TravelGeo) {
+          const pair = window.TravelGeo.getDebugPair(spot.lat, spot.lon);
+          if (pair.inMainland) {
+            const rawDot = new AMap.CircleMarker({
+              center: [pair.wgs84.lon, pair.wgs84.lat],
+              radius: 5,
+              strokeColor: '#64756C',
+              fillColor: '#889990',
+              fillOpacity: 0.8,
+            });
+            const diffLine = new AMap.Polyline({
+              path: [[pair.wgs84.lon, pair.wgs84.lat], gcjPos],
+              strokeColor: '#D98A6C',
+              strokeWeight: 1.5,
+              strokeStyle: 'dashed',
+            });
+            debugOverlays.push(rawDot, diffLine);
+          }
+        }
+      });
+
+      if (markers.length > 0) map.add(markers);
+      if (debugOverlays.length > 0) map.add(debugOverlays);
+    }
+
+    function drawRoute(polylineWgs84, style = {}) {
+      if (!map || typeof window.AMap === 'undefined') return;
+      if (!Array.isArray(polylineWgs84) || polylineWgs84.length < 2) return;
+
+      const gcjPath = polylineWgs84.map((pt) => toGcjLngLat(pt.lat, pt.lon));
+      const line = new window.AMap.Polyline({
+        path: gcjPath,
+        strokeColor: style.color || '#6B8E78',
+        strokeWeight: style.weight || 4,
+        strokeOpacity: style.opacity ?? 0.85,
+        strokeStyle: style.dashed ? 'dashed' : 'solid',
+      });
+      polylines.push(line);
+      map.add(line);
+    }
+
+    function fitBounds(coordsWgs84) {
+      if (!map) return;
+      if (!Array.isArray(coordsWgs84) || coordsWgs84.length === 0) return;
+      if (coordsWgs84.length === 1) {
+        map.setZoomAndCenter(15, toGcjLngLat(coordsWgs84[0].lat, coordsWgs84[0].lon));
+        return;
+      }
+      const gcjPts = coordsWgs84.map((c) => toGcjLngLat(c.lat, c.lon));
+      if (typeof window.AMap !== 'undefined' && typeof window.AMap.Bounds === 'function') {
+        let minLon = Infinity;
+        let maxLon = -Infinity;
+        let minLat = Infinity;
+        let maxLat = -Infinity;
+        for (const [lon, lat] of gcjPts) {
+          if (lon < minLon) minLon = lon;
+          if (lon > maxLon) maxLon = lon;
+          if (lat < minLat) minLat = lat;
+          if (lat > maxLat) maxLat = lat;
+        }
+        const bounds = new window.AMap.Bounds([minLon, minLat], [maxLon, maxLat]);
+        map.setBounds(bounds, false, [40, 40, 40, 40]);
+        return;
+      }
+      if (markers.length > 0) {
+        map.setFitView(markers, false, [40, 40, 40, 40], 16);
+      }
+    }
+
+    function focusSpot(spotId) {
+      if (!map) return;
+      const entry = markersBySpotId.get(spotId);
+      if (!entry) return;
+      map.setCenter(entry.gcjPos);
+      const safeName = window.TravelApp?.escapeHtml ? window.TravelApp.escapeHtml(entry.spot.name) : entry.spot.name;
+      infoWindow?.setContent(`<div style="font-size:12px;color:#2C3E35;"><strong>${safeName}</strong></div>`);
+      infoWindow?.open(map, entry.gcjPos);
+    }
+
+    function extractStepsPolylineToWgs84(steps, fallbackFrom, fallbackTo) {
+      const rawPts = [];
+      if (Array.isArray(steps)) {
+        for (const step of steps) {
+          const path = step?.path || step?.tmcs?.flatMap?.((t) => t.polyline || []) || [];
+          for (const p of path) rawPts.push(p);
+        }
+      }
+      // 先抽稀至 <=90 點再做固定點反算，兼顧折線流暢度、渲染效能與 localStorage 快取體積
+      const pts = downsampleRawPoints(rawPts, 90)
+        .map(fromGcjPointToWgs84)
+        .filter(Boolean);
+      return pts.length >= 2 ? pts : [fallbackFrom, fallbackTo];
+    }
+
+    function extractTransferPolylineToWgs84(plan, fallbackFrom, fallbackTo) {
+      const rawPts = [];
+      const segments = plan?.segments || [];
+      for (const seg of segments) {
+        const candidates = [
+          ...(seg?.transit?.path || []),
+          ...(seg?.walking?.steps?.flatMap?.((s) => s.path || []) || []),
+        ];
+        for (const p of candidates) rawPts.push(p);
+      }
+      const pts = downsampleRawPoints(rawPts, 90)
+        .map(fromGcjPointToWgs84)
+        .filter(Boolean);
+      return pts.length >= 2 ? pts : [fallbackFrom, fallbackTo];
+    }
+
+    async function planRoute(fromWgs84, toWgs84, mode = 'walking') {
+      const AMap = await ensureAmapSdkLoaded();
+      const originGcj = toGcjLngLat(fromWgs84.lat, fromWgs84.lon);
+      const destGcj = toGcjLngLat(toWgs84.lat, toWgs84.lon);
+
+      return new Promise((resolve, reject) => {
+        const timer = setTimeout(() => reject(new Error('高德路徑規劃逾時')), 8000);
+        const done = (res) => {
+          clearTimeout(timer);
+          window.TravelMapCore.recordAmapUsage('route');
+          resolve(res);
+        };
+        const fail = (msg) => {
+          clearTimeout(timer);
+          reject(new Error(msg));
+        };
+
+        try {
+          if (mode === 'transit') {
+            const transfer = new AMap.Transfer({ policy: AMap.TransferPolicy?.LEAST_TIME || 0 });
+            transfer.search(originGcj, destGcj, (status, result) => {
+              const plan = result?.plans?.[0];
+              if (status === 'complete' && plan) {
+                done({
+                  distanceMeters: Math.round(plan.distance || 0),
+                  durationSeconds: Math.max(60, Math.round(plan.time || 0)),
+                  polylineWgs84: extractTransferPolylineToWgs84(plan, fromWgs84, toWgs84),
+                  mode: 'transit',
+                  estimated: false,
+                  source: 'amap',
+                  note: '高德公交／地鐵規劃',
+                });
+              } else {
+                fail(`高德公交規劃無結果（${status}）`);
+              }
+            });
+            return;
+          }
+
+          let planner;
+          if (mode === 'cycling' && AMap.Riding) {
+            planner = new AMap.Riding({});
+          } else if (mode === 'driving' && AMap.Driving) {
+            planner = new AMap.Driving({ policy: AMap.DrivingPolicy?.LEAST_TIME || 0 });
+          } else {
+            planner = new AMap.Walking({});
+          }
+
+          planner.search(originGcj, destGcj, (status, result) => {
+            const route = result?.routes?.[0];
+            if (status === 'complete' && route) {
+              done({
+                distanceMeters: Math.round(route.distance || 0),
+                durationSeconds: Math.max(60, Math.round(route.time || 0)),
+                polylineWgs84: extractStepsPolylineToWgs84(route.steps, fromWgs84, toWgs84),
+                mode,
+                estimated: false,
+                source: 'amap',
+                note: '',
+              });
+            } else {
+              fail(`高德路徑規劃失敗（${status}）`);
+            }
+          });
+        } catch (err) {
+          fail(err?.message || '高德規劃呼叫異常');
+        }
+      });
+    }
+
+    async function geocode(query) {
+      const AMap = await ensureAmapSdkLoaded();
+      return new Promise((resolve, reject) => {
+        const timer = setTimeout(() => reject(new Error('高德地理編碼逾時')), 8000);
+        try {
+          const geocoder = new AMap.Geocoder({});
+          geocoder.getLocation(query, (status, result) => {
+            clearTimeout(timer);
+            const loc = result?.geocodes?.[0]?.location;
+            if (status === 'complete' && loc) {
+              // 僅於查詢成功時計入用量，與 planRoute 口徑一致
+              window.TravelMapCore.recordAmapUsage('geocode');
+              // (2) 適配器出口轉回 WGS-84，對業務層只準輸出 WGS-84
+              const wgs = fromGcjPointToWgs84(loc);
+              if (wgs) {
+                resolve({
+                  lat: wgs.lat,
+                  lon: wgs.lon,
+                  name: query,
+                  address: result.geocodes[0].formattedAddress || '',
+                });
+                return;
+              }
+            }
+            resolve(null);
+          });
+        } catch (err) {
+          clearTimeout(timer);
+          reject(err);
+        }
+      });
+    }
+
+    return {
+      name: 'amap',
+      label: '高德地圖',
+      init,
+      destroy,
+      setMarkers,
+      drawRoute,
+      clearRoutes,
+      fitBounds,
+      focusSpot,
+      planRoute,
+      geocode,
+    };
+  }
+
+  window.TravelMapCore?.registerEngine('amap', createAmapEngine);
+})();

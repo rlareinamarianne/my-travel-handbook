@@ -293,9 +293,15 @@
       rateUpdatedAt: typeof overrides.rateUpdatedAt === 'string' ? overrides.rateUpdatedAt : '',
       rateSource: ['live', 'manual', 'cache'].includes(overrides.rateSource) ? overrides.rateSource : '',
       itinerary: [],
+      manualOrderDays: [],
       packing: [],
       expenses: [],
       vouchers: [],
+      reminders: {
+        departEveEnabled: true,
+        checkinEnabled: true,
+        notifiedKeys: [],
+      },
       journal: {
         theme: 'japanese',
         days: {},
@@ -397,6 +403,29 @@
       });
   }
 
+  function isDayManuallyOrdered(trip, dayNum) {
+    return Array.isArray(trip?.manualOrderDays) && trip.manualOrderDays.includes(Number(dayNum));
+  }
+
+  function markDayManuallyOrdered(trip, dayNum) {
+    if (!trip) return;
+    if (!Array.isArray(trip.manualOrderDays)) trip.manualOrderDays = [];
+    const d = Number(dayNum);
+    if (!trip.manualOrderDays.includes(d)) trip.manualOrderDays.push(d);
+  }
+
+  function clearDayManuallyOrdered(trip, dayNum) {
+    if (!trip || !Array.isArray(trip.manualOrderDays)) return;
+    const d = Number(dayNum);
+    trip.manualOrderDays = trip.manualOrderDays.filter((x) => x !== d);
+  }
+
+  function isTimeEarlier(timeA, timeB) {
+    const validRe = /^\d{2}:\d{2}$/;
+    if (!validRe.test(String(timeA || '')) || !validRe.test(String(timeB || ''))) return false;
+    return String(timeA) < String(timeB);
+  }
+
   function moveSpotInDay(spotId, delta) {
     const trip = getActiveTrip();
     const daySpots = getSortedDaySpots(uiState.activeDay, trip);
@@ -404,7 +433,7 @@
     const targetIdx = idx + delta;
     if (idx === -1 || targetIdx < 0 || targetIdx >= daySpots.length) return;
 
-    // Normalize sequential order for this day, then swap adjacent spots
+    // 保留各景點原本時間，僅透過 order 欄位更新顯示順序
     daySpots.forEach((s, i) => {
       s.order = i;
     });
@@ -412,8 +441,60 @@
     daySpots[idx].order = daySpots[targetIdx].order;
     daySpots[targetIdx].order = tempOrder;
 
+    markDayManuallyOrdered(trip, uiState.activeDay);
     saveState();
     renderAll();
+    showToast('已調整顯示順序，各景點時間未變動', 'info');
+  }
+
+  function reorderSpotWithinDay(draggedId, targetId, placeAfter) {
+    if (!draggedId || !targetId || draggedId === targetId) return;
+    const trip = getActiveTrip();
+    const daySpots = getSortedDaySpots(uiState.activeDay, trip);
+    const fromIdx = daySpots.findIndex((s) => s.id === draggedId);
+    if (fromIdx === -1) return;
+
+    const [moved] = daySpots.splice(fromIdx, 1);
+    let toIdx = daySpots.findIndex((s) => s.id === targetId);
+    if (toIdx === -1) return;
+    if (placeAfter) toIdx += 1;
+
+    daySpots.splice(toIdx, 0, moved);
+    // 僅更新 order，保留每個景點原本預約的時間不覆蓋
+    daySpots.forEach((s, i) => {
+      s.order = i;
+    });
+
+    markDayManuallyOrdered(trip, uiState.activeDay);
+    saveState();
+    renderAll();
+    showToast('已調整顯示順序，各景點時間未變動', 'info');
+  }
+
+  function moveSpotToAnotherDay(spotId, targetDay) {
+    const trip = getActiveTrip();
+    const d = Number(targetDay);
+    const spot = trip.itinerary.find((s) => s.id === spotId);
+    if (!spot || !Number.isInteger(d) || d < 1 || d > getTripDays()) return;
+    if (Number(spot.day) === d) return;
+
+    const oldDay = Number(spot.day);
+    const targetDaySpots = getSortedDaySpots(d, trip);
+    // 跨日規則：放入目標日末尾，保留原時間（若原時間為空則補 10:00）
+    spot.day = d;
+    if (!spot.time) spot.time = '10:00';
+    spot.order = targetDaySpots.length;
+
+    // 重新正規化原天數剩餘景點的 order
+    getSortedDaySpots(oldDay, trip).forEach((s, i) => {
+      s.order = i;
+    });
+
+    markDayManuallyOrdered(trip, d);
+    uiState.activeDay = d;
+    saveState();
+    renderAll();
+    showToast(`已將「${spot.name}」移至 Day ${d}（原時間已保留）`, 'success');
   }
 
   function getHomeCurrency() {
@@ -455,6 +536,24 @@
       maximumFractionDigits: 2,
     });
     return `MOP $${formatted}`;
+  }
+
+  // 精簡金額顯示（用於已有單位標註的統計卡與分類小卡，避免每格重複出現 MOP 代碼）
+  function formatShortAmount(num, currencyCode, compactInt = false) {
+    const code = CURRENCIES[currencyCode] ? currencyCode : 'MOP';
+    const raw = Number(num);
+    const value = Number.isFinite(raw) ? raw : 0;
+    const rounded = Math.round(value * 100) / 100;
+    const hasFraction = Math.abs(rounded - Math.round(rounded)) > 0.001;
+    const forceTwoDecimals = code === 'MOP' && !compactInt;
+    const digits = forceTwoDecimals || hasFraction ? 2 : 0;
+    const formatted = rounded.toLocaleString('zh-TW', {
+      minimumFractionDigits: digits,
+      maximumFractionDigits: digits,
+    });
+    if (code === 'MOP') return `$${formatted}`;
+    const sym = CURRENCIES[code].symbol;
+    return `${sym}${sym.endsWith('$') ? '' : ' '}${formatted}`;
   }
 
   function formatCurrency(num) {
@@ -650,6 +749,7 @@
         spot.order = idx;
       });
 
+      clearDayManuallyOrdered(trip, uiState.activeDay);
       saveState();
       renderAll();
       showToast(
@@ -723,9 +823,19 @@
       rateUpdatedAt: typeof raw.rateUpdatedAt === 'string' ? raw.rateUpdatedAt : '',
       rateSource: ['live', 'manual', 'cache'].includes(raw.rateSource) ? raw.rateSource : '',
       itinerary: Array.isArray(raw.itinerary) ? raw.itinerary : [],
+      manualOrderDays: Array.isArray(raw.manualOrderDays)
+        ? raw.manualOrderDays.map(Number).filter((d) => Number.isInteger(d) && d >= 1)
+        : [],
       packing: Array.isArray(raw.packing) ? raw.packing : [],
       expenses: Array.isArray(raw.expenses) ? raw.expenses : [],
       vouchers: Array.isArray(raw.vouchers) ? raw.vouchers : [],
+      reminders: {
+        departEveEnabled:
+          typeof raw.reminders?.departEveEnabled === 'boolean' ? raw.reminders.departEveEnabled : true,
+        checkinEnabled:
+          typeof raw.reminders?.checkinEnabled === 'boolean' ? raw.reminders.checkinEnabled : true,
+        notifiedKeys: Array.isArray(raw.reminders?.notifiedKeys) ? raw.reminders.notifiedKeys : [],
+      },
       journal: {
         theme: ['japanese', 'vintage', 'magazine', 'morandi'].includes(raw.journal?.theme)
           ? raw.journal.theme
@@ -817,15 +927,31 @@
     }
   }
 
-  let savePulseTimer = null;
-  function saveState() {
+  const LOCAL_UPDATED_AT_KEY = 'voyage_local_updated_at_v1';
+
+  function getLocalUpdatedAt() {
+    try {
+      const n = Number(localStorage.getItem(LOCAL_UPDATED_AT_KEY));
+      return Number.isFinite(n) && n > 0 ? n : 0;
+    } catch {
+      return 0;
+    }
+  }
+
+  function setLocalUpdatedAt(ts) {
+    try {
+      localStorage.setItem(LOCAL_UPDATED_AT_KEY, String(Number(ts) || Date.now()));
+    } catch {}
+  }
+
+  function saveState(options = {}) {
     try {
       localStorage.setItem(STORAGE_KEY, JSON.stringify(store));
-      const indicator = document.getElementById('autosave-indicator');
-      if (indicator) {
-        indicator.classList.add('opacity-50');
-        clearTimeout(savePulseTimer);
-        savePulseTimer = setTimeout(() => indicator.classList.remove('opacity-50'), 220);
+      if (!options.skipTimestamp) {
+        setLocalUpdatedAt(Date.now());
+      }
+      if (!options.fromCloud) {
+        window.TravelCloudSync?.notifyLocalChange?.();
       }
     } catch (err) {
       console.error('儲存失敗：', err);
@@ -833,23 +959,93 @@
     }
   }
 
-  // ==================== EXPORT / IMPORT JSON ====================
-  function exportBackupJson() {
+  // ==================== STORAGE QUOTA & FALLBACK WARNING BANNER ====================
+  async function refreshStorageWarning() {
+    const banner = document.getElementById('storage-warning-banner');
+    const textEl = document.getElementById('storage-warning-text');
+    if (!banner || !textEl || !window.TravelStorage) return;
+
+    const info = await window.TravelStorage.checkStorageQuota();
+    if (info.fallbackMode) {
+      textEl.textContent = `目前處於瀏覽器隱私模式或 IndexedDB 已停用（${info.fallbackReason}），圖片將降級暫存於 localStorage（容量約 5MB），建議定期匯出 JSON 備份。`;
+      banner.classList.remove('hidden');
+    } else if (info.nearLimit) {
+      const pct = Math.round(info.usageRatio * 100);
+      const usedStr = window.TravelStorage.formatBytes(info.usageBytes);
+      const quotaStr = window.TravelStorage.formatBytes(info.quotaBytes);
+      textEl.textContent = `瀏覽器儲存空間已使用 ${pct}%（${usedStr} / ${quotaStr}），接近配額上限，建議立即匯出 JSON 備份！`;
+      banner.classList.remove('hidden');
+    } else {
+      banner.classList.add('hidden');
+    }
+  }
+
+  // ==================== EXPORT / IMPORT JSON (WITH INDEXEDDB IMAGE BUNDLING) ====================
+  async function embedImagesForExport(storeSnapshot) {
+    if (!window.TravelStorage || window.TravelStorage.isFallbackMode()) return storeSnapshot;
+    const cloned = JSON.parse(JSON.stringify(storeSnapshot));
+
+    for (const trip of cloned.trips || []) {
+      // 1. Embed Journal Polaroid photos from IndexedDB
+      const days = trip.journal?.days;
+      if (days && typeof days === 'object') {
+        for (const dayKey of Object.keys(days)) {
+          const photos = days[dayKey]?.photos;
+          if (!Array.isArray(photos)) continue;
+          for (const photo of photos) {
+            if (photo && photo.imageRef && !photo.dataUrl) {
+              const blob = await window.TravelStorage.getImageBlob(photo.imageRef);
+              if (blob) {
+                photo.dataUrl = await window.TravelStorage.blobToDataUrl(blob);
+              }
+            }
+          }
+        }
+      }
+
+      // 2. Embed Voucher screenshots / QR codes from IndexedDB
+      if (Array.isArray(trip.vouchers)) {
+        for (const voucher of trip.vouchers) {
+          if (!Array.isArray(voucher.images)) continue;
+          for (let i = 0; i < voucher.images.length; i++) {
+            const entry = voucher.images[i];
+            if (entry && typeof entry === 'object' && entry.imageRef && !entry.dataUrl) {
+              const blob = await window.TravelStorage.getImageBlob(entry.imageRef);
+              if (blob) {
+                entry.dataUrl = await window.TravelStorage.blobToDataUrl(blob);
+              }
+            }
+          }
+        }
+      }
+    }
+
+    return cloned;
+  }
+
+  async function exportBackupJson() {
     const dateStamp = formatDateInput(new Date()).replace(/-/g, '');
     const count = store.trips.length;
     const filename = `旅途拾光備份_${count}趟旅程_${dateStamp}.json`;
 
-    const blob = new Blob([JSON.stringify(store, null, 2)], { type: 'application/json;charset=utf-8' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = filename;
-    document.body.appendChild(a);
-    a.click();
-    a.remove();
-    URL.revokeObjectURL(url);
+    try {
+      showToast('正在打包旅程資料與高畫質圖片備份...', 'info');
+      const exportPayload = await embedImagesForExport(store);
+      const blob = new Blob([JSON.stringify(exportPayload, null, 2)], { type: 'application/json;charset=utf-8' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = filename;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      URL.revokeObjectURL(url);
 
-    showToast(`已匯出全部 ${count} 趟旅程的 JSON 備份`, 'success');
+      showToast(`已匯出全部 ${count} 趟旅程的完整 JSON 備份`, 'success');
+    } catch (err) {
+      console.error('匯出 JSON 備份失敗：', err);
+      showToast('匯出備份失敗，請稍後再試', 'error');
+    }
   }
 
   function handleImportJson(event) {
@@ -857,7 +1053,7 @@
     if (!file) return;
 
     const reader = new FileReader();
-    reader.onload = (e) => {
+    reader.onload = async (e) => {
       try {
         const parsed = JSON.parse(e.target.result);
         if (!parsed || typeof parsed !== 'object') {
@@ -867,22 +1063,32 @@
         if (Array.isArray(parsed.trips)) {
           const { store: importedStore } = normalizeStore(parsed);
           store = importedStore;
+          // 將匯入檔中的內嵌 base64 圖片還原至 IndexedDB，釋放 localStorage 空間
+          if (window.TravelStorage) {
+            await window.TravelStorage.migrateLegacyBase64Images(store);
+          }
           switchActiveTrip(store.activeTripId, { silentSave: true });
           saveState();
           renderAll();
-          showToast(`備份匯入成功，已還原 ${store.trips.length} 趟旅程！`, 'success');
+          refreshStorageWarning();
+          showToast(`備份匯入成功，已還原 ${store.trips.length} 趟旅程與所有圖片！`, 'success');
         } else if (parsed.trip && typeof parsed.trip === 'object') {
           // Legacy v1 single-trip JSON -> import as a new trip without losing existing trips
           const migrated = migrateLegacySingleTrip(parsed);
           store.trips.push(migrated);
+          if (window.TravelStorage) {
+            await window.TravelStorage.migrateLegacyBase64Images(store);
+          }
           switchActiveTrip(migrated.id, { silentSave: true });
           saveState();
           renderAll();
+          refreshStorageWarning();
           showToast(`已將舊版單一旅程匯入為「${migrated.title}」！`, 'success');
         } else {
           throw new Error('格式不符');
         }
       } catch (err) {
+        console.error('匯入失敗：', err);
         showToast('匯入失敗：請確認檔案為有效的旅行管家 JSON 備份', 'error');
       } finally {
         event.target.value = '';
@@ -905,6 +1111,12 @@
     }
     if (window.TravelVouchers && typeof window.TravelVouchers.resetForTrip === 'function') {
       window.TravelVouchers.resetForTrip();
+    }
+    if (window.TravelReminders && typeof window.TravelReminders.resetForTrip === 'function') {
+      window.TravelReminders.resetForTrip();
+    }
+    if (window.TravelMapUI && typeof window.TravelMapUI.resetForTrip === 'function') {
+      window.TravelMapUI.resetForTrip();
     }
     if (!options.silentSave) {
       saveState();
@@ -953,28 +1165,13 @@
     const durationBadge = document.getElementById('trip-duration-badge');
     const coverStrip = document.getElementById('trip-cover-strip');
     const ambientGlow = document.getElementById('trip-ambient-glow');
-    const eyebrowLine = document.getElementById('trip-eyebrow-line');
-    const tagBadge = document.getElementById('trip-tag-badge');
     const destPill = document.getElementById('trip-destination-pill');
-    const countPill = document.getElementById('trip-count-pill');
 
     if (coverStrip) {
       coverStrip.className = `absolute top-0 inset-x-0 h-1.5 ${colorMeta.strip} transition-colors duration-300`;
     }
     if (ambientGlow) {
       ambientGlow.className = `pointer-events-none absolute -top-16 -right-12 w-48 h-48 rounded-full ${colorMeta.glow} blur-2xl transition-colors duration-300`;
-    }
-    if (eyebrowLine) {
-      eyebrowLine.className = `w-5 h-[1px] ${colorMeta.eyebrow}`;
-    }
-    if (tagBadge) {
-      if (trip.tag && trip.tag.trim()) {
-        tagBadge.textContent = trip.tag.trim();
-        tagBadge.className = `inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-medium ${colorMeta.badgeBg} ${colorMeta.badgeText}`;
-        tagBadge.classList.remove('hidden');
-      } else {
-        tagBadge.classList.add('hidden');
-      }
     }
     if (destPill) {
       const parts = [trip.destinationCity, trip.country].filter(Boolean);
@@ -987,9 +1184,6 @@
         destPill.classList.add('hidden');
         destPill.classList.remove('inline-flex');
       }
-    }
-    if (countPill) {
-      countPill.textContent = `共 ${store.trips.length} 趟旅程`;
     }
 
     if (document.activeElement !== titleInput) {
@@ -1017,9 +1211,9 @@
     document.getElementById('stat-packing-detail').textContent = `${packDone} / ${packTotal} 項`;
 
     const expenseTotalMop = trip.expenses.reduce((sum, item) => sum + getExpenseInMop(item), 0);
-    document.getElementById('stat-expense-total').textContent = formatMop(expenseTotalMop);
+    document.getElementById('stat-expense-total').textContent = formatShortAmount(expenseTotalMop, 'MOP', true);
     const statUnitEl = document.getElementById('stat-expense-unit');
-    if (statUnitEl) statUnitEl.textContent = '折合澳門元 (MOP)';
+    if (statUnitEl) statUnitEl.textContent = 'MOP 總計';
   }
 
   // -------------------- A. ITINERARY --------------------
@@ -1199,19 +1393,20 @@
     timelineEl.innerHTML = spots
       .map((spot, idx) => {
         const meta = SPOT_CATEGORIES[spot.category] || SPOT_CATEGORIES['景點'];
+        const prevSpot = idx > 0 ? spots[idx - 1] : null;
+        const hasTimeInversion = prevSpot && isTimeEarlier(spot.time, prevSpot.time);
         const nextSpot = spots[idx + 1];
         const legBadgeHtml =
           nextSpot && hasValidCoords(spot) && hasValidCoords(nextSpot)
-            ? `<div class="relative pl-12 pt-3">
+            ? `<div class="relative pl-12 pt-3" data-leg-from-id="${spot.id}" data-leg-to-id="${nextSpot.id}">
                 <div class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-forest-sage-soft/85 border border-forest-sage/25 text-[11px] font-medium text-forest-sage-dark">
-                  <span>🧭</span>
-                  <span>${escapeHtml(formatLegDistanceText(haversineKm(spot.lat, spot.lon, nextSpot.lat, nextSpot.lon)))}</span>
+                  <span data-leg-text>${escapeHtml(formatLegDistanceText(haversineKm(spot.lat, spot.lon, nextSpot.lat, nextSpot.lon)))}</span>
                 </div>
               </div>`
             : '';
 
         return `
-          <article class="relative pl-12 group">
+          <article class="relative pl-12 group" data-spot-card="${spot.id}">
             <!-- Timeline Dot -->
             <div class="absolute left-[11px] top-4 w-[18px] h-[18px] rounded-full bg-cream-50 border-2 border-cream-300 flex items-center justify-center z-10">
               <span class="w-2.5 h-2.5 rounded-full ${meta.dot}"></span>
@@ -1220,7 +1415,23 @@
             <!-- Card -->
             <div class="rounded-2xl bg-cream-100/65 hover:bg-cream-100 border border-cream-300/80 p-4 sm:p-5 transition-all">
               <div class="flex flex-wrap items-start justify-between gap-2">
-                <div class="flex flex-wrap items-center gap-2">
+                <div class="flex flex-wrap items-center gap-2 min-w-0">
+                  <button
+                    type="button"
+                    data-spot-drag-handle="${spot.id}"
+                    title="按住拖曳調整順序，或拖至上方天數標籤跨日移動"
+                    aria-label="拖曳調整「${escapeHtml(spot.name)}」順序"
+                    class="spot-drag-handle inline-flex items-center justify-center w-6 h-7 rounded-lg text-ink-light hover:text-forest-sage-dark hover:bg-forest-sage-soft/80 transition-colors shrink-0"
+                  >
+                    <svg class="w-3.5 h-3.5" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">
+                      <circle cx="5.5" cy="3.5" r="1.2" />
+                      <circle cx="10.5" cy="3.5" r="1.2" />
+                      <circle cx="5.5" cy="8" r="1.2" />
+                      <circle cx="10.5" cy="8" r="1.2" />
+                      <circle cx="5.5" cy="12.5" r="1.2" />
+                      <circle cx="10.5" cy="12.5" r="1.2" />
+                    </svg>
+                  </button>
                   <span class="font-mono text-xs font-semibold px-2.5 py-1 rounded-lg bg-cream-50 border border-cream-300 text-ink">
                     ${escapeHtml(spot.time || '--:--')}
                   </span>
@@ -1230,6 +1441,11 @@
                   <h3 class="font-serif text-base sm:text-lg font-semibold text-ink">
                     ${escapeHtml(spot.name)}
                   </h3>
+                  ${
+                    hasTimeInversion
+                      ? '<span class="inline-flex items-center gap-1 text-[10px] px-2 py-0.5 rounded-full bg-forest-ochre-soft text-forest-ochre-dark border border-forest-ochre/25" title="此景點時間早於上一個景點，僅提示不自動改動時間">⏰ 時間順序與排列不一致</span>'
+                      : ''
+                  }
                 </div>
 
                 <!-- Actions: Reorder Up/Down + Edit + Delete -->
@@ -1286,11 +1502,20 @@
                           <circle cx="12" cy="10" r="3" />
                         </svg>
                         <span class="truncate">${escapeHtml(spot.location)}</span>
-                        ${hasValidCoords(spot) ? '<span class="text-[10px] px-1.5 py-0.5 rounded-md bg-forest-sage-soft/70 text-forest-sage-dark shrink-0">已定位</span>' : ''}
+                        ${
+                          hasValidCoords(spot)
+                            ? `<button type="button" data-focus-map-spot="${spot.id}" class="text-[10px] px-1.5 py-0.5 rounded-md bg-forest-sage-soft hover:bg-forest-sage text-forest-sage-dark hover:text-white transition-colors shrink-0">📍 地圖定位</button>`
+                            : '<span class="text-[10px] px-1.5 py-0.5 rounded-md bg-cream-200 text-ink-light shrink-0" title="此景點無經緯度，已排除於地圖打點與路線計算">無座標</span>'
+                        }
                       </div>
                       ${buildDualMapButtonsHtml(`${spot.name} ${spot.location}`)}
                     </div>`
-                  : `<div class="mt-2.5 flex items-center justify-end">
+                  : `<div class="mt-2.5 flex flex-wrap items-center justify-between gap-2">
+                      ${
+                        hasValidCoords(spot)
+                          ? `<button type="button" data-focus-map-spot="${spot.id}" class="text-[10px] px-2 py-0.5 rounded-md bg-forest-sage-soft hover:bg-forest-sage text-forest-sage-dark hover:text-white transition-colors">📍 地圖定位</button>`
+                          : '<span class="text-[10px] px-2 py-0.5 rounded-md bg-cream-200 text-ink-light" title="此景點無經緯度，已排除於地圖打點與路線計算">無座標</span>'
+                      }
                       ${buildDualMapButtonsHtml(spot.name)}
                     </div>`
               }
@@ -1454,7 +1679,7 @@
 
     const cur = CURRENCIES[curSelect.value] ? curSelect.value : getLocalCurrency();
     if (curBadge && CURRENCIES[cur]) {
-      curBadge.textContent = `${cur} ${CURRENCIES[cur].symbol.trim()}`;
+      curBadge.textContent = cur;
     }
 
     if (!previewEl) return;
@@ -1479,8 +1704,13 @@
     const localSel = document.getElementById('trip-local-currency');
     const rateInput = document.getElementById('trip-exchange-rate');
     const pairLabel = document.getElementById('rate-label-pair');
+    const summaryText = document.getElementById('rate-summary-text');
     const budgetLabel = document.getElementById('trip-budget-label');
     const statusEl = document.getElementById('rate-sync-status');
+    const resetRateBtn = document.getElementById('btn-reset-rate');
+    const toggleCurrencyBody = document.getElementById('currency-bar-body');
+    const toggleCurrencyLabel = document.getElementById('btn-toggle-currency-bar-label');
+    const isSameCurrency = home === local;
 
     if (homeSel) homeSel.value = home;
     if (localSel) localSel.value = local;
@@ -1488,24 +1718,38 @@
       rateInput.value = rate;
     }
     if (pairLabel) pairLabel.textContent = `1 ${local} = ? ${home}`;
-    if (budgetLabel) budgetLabel.textContent = `旅費預算 (${home})`;
+    if (summaryText) {
+      summaryText.textContent = isSameCurrency
+        ? `幣別：${home} ${CURRENCIES[home]?.name || ''}`
+        : `1 ${local} ≈ ${rate} ${home}`;
+    }
+    if (budgetLabel) budgetLabel.textContent = '旅費預算';
+    if (resetRateBtn) {
+      resetRateBtn.classList.toggle('hidden', isSameCurrency);
+    }
+    if (toggleCurrencyLabel && toggleCurrencyBody?.classList.contains('hidden')) {
+      toggleCurrencyLabel.textContent = isSameCurrency ? '切換外幣／匯率 ▾' : '調整與試算 ▾';
+    }
 
     if (statusEl) {
-      if (home === local) {
-        statusEl.textContent = '同幣別 1 : 1 結算';
-        statusEl.className = 'text-[11px] font-medium text-ink-light';
-      } else if (trip.rateSource === 'live' && trip.rateUpdatedAt) {
-        statusEl.textContent = `✓ 已同步即時匯率（${trip.rateUpdatedAt}）`;
-        statusEl.className = 'text-[11px] font-medium text-forest-sage-dark';
-      } else if (trip.rateSource === 'cache' && trip.rateUpdatedAt) {
-        statusEl.textContent = `📦 快取匯率（${trip.rateUpdatedAt}）`;
-        statusEl.className = 'text-[11px] font-medium text-forest-slate-dark';
-      } else if (trip.rateSource === 'manual') {
-        statusEl.textContent = '✎ 已手動微調匯率';
-        statusEl.className = 'text-[11px] font-medium text-forest-ochre-dark';
+      if (isSameCurrency) {
+        statusEl.textContent = '';
+        statusEl.classList.add('hidden');
       } else {
-        statusEl.textContent = '點擊右側按鈕同步即時匯率';
-        statusEl.className = 'text-[11px] font-medium text-ink-light';
+        statusEl.classList.remove('hidden');
+        if (trip.rateSource === 'live' && trip.rateUpdatedAt) {
+          statusEl.textContent = `✓ 已同步即時匯率（${trip.rateUpdatedAt}）`;
+          statusEl.className = 'text-[11px] font-medium text-forest-sage-dark';
+        } else if (trip.rateSource === 'cache' && trip.rateUpdatedAt) {
+          statusEl.textContent = `📦 快取匯率（${trip.rateUpdatedAt}）`;
+          statusEl.className = 'text-[11px] font-medium text-forest-slate-dark';
+        } else if (trip.rateSource === 'manual') {
+          statusEl.textContent = '✎ 已手動微調匯率';
+          statusEl.className = 'text-[11px] font-medium text-forest-ochre-dark';
+        } else {
+          statusEl.textContent = '點擊更新同步即時匯率';
+          statusEl.className = 'text-[11px] font-medium text-ink-light';
+        }
       }
     }
 
@@ -1524,14 +1768,14 @@
         addedCodes.add(code);
         options.push({
           code,
-          label: `${code} ${CURRENCIES[code].name} (${CURRENCIES[code].symbol})${suffix}`,
+          label: `${code} ${CURRENCIES[code].name}${suffix}`,
         });
       };
 
       if (local !== home) {
-        pushOpt(local, ' · 當地預設');
+        pushOpt(local, ' · 當地');
       }
-      pushOpt(home, ' · 基準');
+      pushOpt(home, '');
       Object.keys(CURRENCIES).forEach((code) => pushOpt(code, ''));
 
       expCurSel.innerHTML = options
@@ -1572,25 +1816,13 @@
     }
 
     const localEntry = byCurrency.get(local) || { raw: 0, mop: 0 };
+    const home = getHomeCurrency();
     const primaryLabelEl = document.getElementById('expense-local-primary-label');
     const primaryTotalEl = document.getElementById('expense-local-primary-total');
     const localMopSubEl = document.getElementById('expense-local-mop-sub');
     const otherBoxEl = document.getElementById('expense-other-currencies-box');
     const subtotalsEl = document.getElementById('expense-currency-subtotals');
-
-    if (primaryLabelEl) {
-      primaryLabelEl.textContent = `當地貨幣支出小計（${CURRENCIES[local]?.name || local}）`;
-    }
-    if (primaryTotalEl) {
-      primaryTotalEl.textContent = `${formatMoney(localEntry.raw, local)} ${local}`;
-    }
-    if (localMopSubEl) {
-      if (local === 'MOP') {
-        localMopSubEl.textContent = '以澳門元原幣直接結算';
-      } else {
-        localMopSubEl.textContent = `折合 約 ${formatMop(localEntry.mop)}`;
-      }
-    }
+    const finalTotalBoxEl = document.getElementById('expense-final-total-box');
 
     // Section 2: Other currencies / pre-trip bookings (MOP, HKD, etc., kept separate from local currency sum)
     const otherCodes = Array.from(byCurrency.keys())
@@ -1602,6 +1834,31 @@
         if (b === 'HKD') return 1;
         return a.localeCompare(b);
       });
+
+    // 同幣別且無混用其他外幣時，隱藏重複的綠色折合方塊，只保留單一清晰的總支出顯示
+    const isSameCurrencySingle = local === home && otherCodes.length === 0;
+
+    if (primaryLabelEl) {
+      primaryLabelEl.textContent = isSameCurrencySingle
+        ? '旅程總支出'
+        : `當地貨幣支出小計（${CURRENCIES[local]?.name || local}）`;
+    }
+    if (primaryTotalEl) {
+      primaryTotalEl.textContent =
+        local === 'MOP' ? formatMop(localEntry.raw) : formatMoney(localEntry.raw, local);
+    }
+    if (localMopSubEl) {
+      if (isSameCurrencySingle) {
+        localMopSubEl.classList.add('hidden');
+      } else {
+        localMopSubEl.classList.remove('hidden');
+        localMopSubEl.textContent =
+          local === 'MOP' ? '澳門元原幣小計' : `折合 約 ${formatMop(localEntry.mop)}`;
+      }
+    }
+    if (finalTotalBoxEl) {
+      finalTotalBoxEl.classList.toggle('hidden', isSameCurrencySingle);
+    }
 
     if (otherBoxEl && subtotalsEl) {
       if (otherCodes.length > 0) {
@@ -1642,9 +1899,9 @@
     const localEqEl = document.getElementById('expense-local-equivalent');
     if (localEqEl) {
       if (local !== 'MOP') {
-        localEqEl.textContent = `目前當地匯率 1 ${local} = ${getRateToMop(local)} MOP`;
+        localEqEl.textContent = `匯率 1 ${local} = ${getRateToMop(local)} MOP`;
       } else {
-        localEqEl.textContent = '以澳門元 (MOP) 統一結算';
+        localEqEl.textContent = '包含所有外幣折算合計';
       }
     }
 
@@ -1675,7 +1932,7 @@
     } else {
       bar.style.width = '0%';
       statusLabel.textContent = '尚未設定預算';
-      remainingText.textContent = '可於右上方輸入預算上限 (MOP)';
+      remainingText.textContent = '可於右上方設定預算上限';
       remainingText.className = 'text-ink-light';
     }
 
@@ -1685,13 +1942,18 @@
     const btnLocal = document.getElementById('btn-breakdown-local');
     const btnMop = document.getElementById('btn-breakdown-mop');
     const hintEl = document.getElementById('expense-breakdown-hint');
+    const unitBadgeEl = document.getElementById('expense-breakdown-unit-badge');
     const effectiveMode = local === 'MOP' ? 'mop' : uiState.expenseBreakdownMode;
+    const displayUnitCode = effectiveMode === 'local' ? local : 'MOP';
 
+    if (unitBadgeEl) {
+      unitBadgeEl.textContent = `單位：${displayUnitCode}`;
+    }
     if (modeToggle) {
       modeToggle.classList.toggle('hidden', local === 'MOP');
     }
     if (btnLocal && btnMop) {
-      btnLocal.textContent = `當地貨幣 (${local})`;
+      btnLocal.textContent = `當地 (${local})`;
       const isLocalMode = effectiveMode === 'local';
       btnLocal.className = isLocalMode
         ? 'px-2.5 py-1 rounded-lg font-medium transition-colors bg-cream-50 text-ink shadow-xs'
@@ -1701,15 +1963,16 @@
         : 'px-2.5 py-1 rounded-lg font-medium transition-colors text-ink-muted hover:text-ink';
     }
     if (hintEl) {
-      if (local === 'MOP') {
-        hintEl.textContent = '以澳門元 (MOP) 統計各分類支出';
-      } else if (effectiveMode === 'local') {
-        hintEl.textContent =
-          otherCodes.length > 0
-            ? `以 ${local} 當地貨幣統計（不含 ${otherCodes.join(' / ')} 原幣，可切換「全幣別折合 MOP」檢視全額）`
-            : `以 ${local} 當地貨幣統計各分類支出`;
+      if (local === 'MOP' && otherCodes.length === 0) {
+        hintEl.classList.add('hidden');
+      } else if (effectiveMode === 'local' && otherCodes.length > 0) {
+        hintEl.textContent = `不含 ${otherCodes.join(' / ')} 原幣，可切換「全幣別折合 MOP」檢視全額`;
+        hintEl.classList.remove('hidden');
+      } else if (effectiveMode === 'mop' && (local !== 'MOP' || otherCodes.length > 0)) {
+        hintEl.textContent = '已將所有幣別依匯率折算為澳門元統計';
+        hintEl.classList.remove('hidden');
       } else {
-        hintEl.textContent = '已將行程內所有幣別依各自匯率折合為澳門元 (MOP) 統計';
+        hintEl.classList.add('hidden');
       }
     }
 
@@ -1726,13 +1989,13 @@
             .filter((e) => e.category === cat && (CURRENCIES[e.currency] ? e.currency : local) === local)
             .reduce((acc, e) => acc + (Number(e.amount) || 0), 0);
           pct = localEntry.raw > 0 ? Math.round((sumLocal / localEntry.raw) * 100) : 0;
-          amountDisplay = formatMoney(sumLocal, local);
+          amountDisplay = formatShortAmount(sumLocal, local);
         } else {
           const sumMop = trip.expenses
             .filter((e) => e.category === cat)
             .reduce((acc, e) => acc + getExpenseInMop(e), 0);
           pct = totalMop > 0 ? Math.round((sumMop / totalMop) * 100) : 0;
-          amountDisplay = formatMop(sumMop);
+          amountDisplay = formatShortAmount(sumMop, 'MOP');
         }
 
         return `
@@ -1870,6 +2133,12 @@
     }
     if (window.TravelVouchers && typeof window.TravelVouchers.render === 'function') {
       window.TravelVouchers.render();
+    }
+    if (window.TravelReminders && typeof window.TravelReminders.refresh === 'function') {
+      window.TravelReminders.refresh();
+    }
+    if (window.TravelMapUI && typeof window.TravelMapUI.refresh === 'function') {
+      window.TravelMapUI.refresh();
     }
   }
 
@@ -2028,6 +2297,11 @@
     document.getElementById('trip-modal-mode').value = isEdit ? 'edit' : 'create';
     document.getElementById('trip-modal-title').textContent = isEdit ? '編輯旅程資訊' : '新增旅程';
     document.getElementById('btn-submit-trip-modal').textContent = isEdit ? '儲存變更' : '建立旅程';
+    const deleteTripBtn = document.getElementById('btn-delete-trip');
+    if (deleteTripBtn) {
+      deleteTripBtn.classList.toggle('hidden', !isEdit);
+      deleteTripBtn.classList.toggle('inline-flex', isEdit);
+    }
 
     const countrySel = document.getElementById('trip-modal-country');
     const currencySel = document.getElementById('trip-modal-currency');
@@ -2115,6 +2389,208 @@
     modal.classList.remove('flex');
   }
 
+  function openOptimizeConfirmModal() {
+    const modal = document.getElementById('optimize-confirm-modal');
+    if (!modal) return;
+    const descEl = document.getElementById('optimize-confirm-desc');
+    if (descEl) {
+      descEl.textContent = `您已手動調整過 Day ${uiState.activeDay} 的行程順序，執行「自動排順路」將以第一個景點為起點重新計算最短路徑並覆蓋目前的排列順序。`;
+    }
+    modal.classList.remove('hidden');
+    modal.classList.add('flex');
+  }
+
+  function closeOptimizeConfirmModal() {
+    const modal = document.getElementById('optimize-confirm-modal');
+    if (!modal) return;
+    modal.classList.add('hidden');
+    modal.classList.remove('flex');
+  }
+
+  // ==================== POINTER EVENTS DRAG & DROP (SAME-DAY + CROSS-DAY) ====================
+  function setupItineraryDragAndDrop() {
+    const timelineEl = document.getElementById('itinerary-timeline');
+    if (!timelineEl) return;
+
+    let dragState = null;
+    let autoScrollRaf = null;
+    const EDGE_SCROLL_ZONE = 88; // 距視窗上下緣 88px 內觸發平滑自動滾動
+    const MAX_SCROLL_STEP = 14;
+
+    function stopAutoScroll() {
+      if (autoScrollRaf !== null) {
+        cancelAnimationFrame(autoScrollRaf);
+        autoScrollRaf = null;
+      }
+    }
+
+    function runAutoScrollStep() {
+      if (!dragState) {
+        stopAutoScroll();
+        return;
+      }
+      const y = dragState.lastClientY;
+      const vh = window.innerHeight;
+      let deltaY = 0;
+
+      if (y < EDGE_SCROLL_ZONE) {
+        const ratio = Math.min(1, (EDGE_SCROLL_ZONE - y) / EDGE_SCROLL_ZONE);
+        deltaY = -Math.ceil(MAX_SCROLL_STEP * ratio);
+      } else if (y > vh - EDGE_SCROLL_ZONE) {
+        const ratio = Math.min(1, (y - (vh - EDGE_SCROLL_ZONE)) / EDGE_SCROLL_ZONE);
+        deltaY = Math.ceil(MAX_SCROLL_STEP * ratio);
+      }
+
+      if (deltaY !== 0) {
+        window.scrollBy(0, deltaY);
+        autoScrollRaf = requestAnimationFrame(runAutoScrollStep);
+      } else {
+        stopAutoScroll();
+      }
+    }
+
+    function clearDropIndicators() {
+      document.querySelectorAll('.spot-drop-before, .spot-drop-after').forEach((el) => {
+        el.classList.remove('spot-drop-before', 'spot-drop-after');
+      });
+      document.querySelectorAll('[data-day-tab]').forEach((tab) => {
+        tab.classList.remove('day-tab-drop-ready', 'day-tab-drop-hover');
+      });
+    }
+
+    function cancelDrag() {
+      stopAutoScroll();
+      document.body.classList.remove('is-spot-dragging');
+      if (!dragState) return;
+      dragState.cardEl?.classList.remove('spot-card-dragging');
+      dragState.ghostEl?.remove();
+      clearDropIndicators();
+      dragState = null;
+    }
+
+    timelineEl.addEventListener('pointerdown', (e) => {
+      const handle = e.target.closest('[data-spot-drag-handle]');
+      if (!handle) return;
+      if (e.pointerType === 'mouse' && e.button !== 0) return;
+
+      const spotId = handle.dataset.spotDragHandle;
+      const cardEl = handle.closest('[data-spot-card]');
+      const trip = getActiveTrip();
+      const spot = trip.itinerary.find((s) => s.id === spotId);
+      if (!cardEl || !spot) return;
+
+      e.preventDefault();
+      handle.setPointerCapture?.(e.pointerId);
+      document.body.classList.add('is-spot-dragging');
+
+      // Build floating ghost preview
+      const ghost = document.createElement('div');
+      ghost.className = 'spot-drag-ghost text-xs text-ink space-y-0.5';
+      ghost.innerHTML = `
+        <div class="flex items-center gap-2">
+          <span class="font-mono font-semibold text-forest-sage-dark">${escapeHtml(spot.time || '--:--')}</span>
+          <span class="font-serif font-semibold truncate">${escapeHtml(spot.name)}</span>
+        </div>
+        <div class="text-[10px] text-ink-muted" data-ghost-hint>拖曳至目標位置，或移至上方 Day 標籤跨日</div>
+      `;
+      ghost.style.left = `${Math.min(window.innerWidth - 220, Math.max(12, e.clientX - 28))}px`;
+      ghost.style.top = `${Math.max(12, e.clientY - 26)}px`;
+      document.body.appendChild(ghost);
+
+      cardEl.classList.add('spot-card-dragging');
+
+      // Highlight other Day tabs as cross-day drop targets
+      document.querySelectorAll('[data-day-tab]').forEach((tab) => {
+        if (Number(tab.dataset.dayTab) !== uiState.activeDay) {
+          tab.classList.add('day-tab-drop-ready');
+        }
+      });
+
+      dragState = {
+        spotId,
+        cardEl,
+        ghostEl: ghost,
+        lastClientY: e.clientY,
+        targetDay: null,
+        targetSpotId: null,
+        placeAfter: false,
+      };
+    });
+
+    window.addEventListener('pointermove', (e) => {
+      if (!dragState) return;
+      const { ghostEl, spotId } = dragState;
+      dragState.lastClientY = e.clientY;
+      ghostEl.style.left = `${Math.min(window.innerWidth - 220, Math.max(12, e.clientX - 28))}px`;
+      ghostEl.style.top = `${Math.max(12, e.clientY - 26)}px`;
+
+      // Edge auto-scroll for long itineraries & dragging up to Day tabs
+      if (e.clientY < EDGE_SCROLL_ZONE || e.clientY > window.innerHeight - EDGE_SCROLL_ZONE) {
+        if (autoScrollRaf === null) {
+          autoScrollRaf = requestAnimationFrame(runAutoScrollStep);
+        }
+      } else {
+        stopAutoScroll();
+      }
+
+      // Reset current hover visuals (keep day-tab-drop-ready)
+      document.querySelectorAll('.spot-drop-before, .spot-drop-after').forEach((el) => {
+        el.classList.remove('spot-drop-before', 'spot-drop-after');
+      });
+      document.querySelectorAll('.day-tab-drop-hover').forEach((el) => {
+        el.classList.remove('day-tab-drop-hover');
+      });
+
+      dragState.targetDay = null;
+      dragState.targetSpotId = null;
+
+      const elemUnder = document.elementFromPoint(e.clientX, e.clientY);
+      const hintEl = ghostEl.querySelector('[data-ghost-hint]');
+
+      // 1. Check cross-day drop over Day Tab
+      const dayTab = elemUnder?.closest?.('[data-day-tab]');
+      if (dayTab && Number(dayTab.dataset.dayTab) !== uiState.activeDay) {
+        const d = Number(dayTab.dataset.dayTab);
+        dayTab.classList.add('day-tab-drop-hover');
+        dragState.targetDay = d;
+        if (hintEl) hintEl.textContent = `放開移至 Day ${d}（原時間保留）`;
+        return;
+      }
+
+      // 2. Check same-day drop over another spot card
+      const overCard = elemUnder?.closest?.('[data-spot-card]');
+      if (overCard && overCard.dataset.spotCard !== spotId) {
+        const rect = overCard.getBoundingClientRect();
+        const isAfter = e.clientY > rect.top + rect.height / 2;
+        const innerBox = overCard.querySelector('.rounded-2xl') || overCard;
+        innerBox.classList.add(isAfter ? 'spot-drop-after' : 'spot-drop-before');
+        dragState.targetSpotId = overCard.dataset.spotCard;
+        dragState.placeAfter = isAfter;
+        if (hintEl) hintEl.textContent = isAfter ? '放開插在此景點下方' : '放開插在此景點上方';
+        return;
+      }
+
+      if (hintEl) hintEl.textContent = '拖曳至目標位置，或移至上方 Day 標籤跨日';
+    });
+
+    window.addEventListener('pointerup', () => {
+      if (!dragState) return;
+      const { spotId, targetDay, targetSpotId, placeAfter } = dragState;
+      cancelDrag();
+
+      if (targetDay !== null) {
+        moveSpotToAnotherDay(spotId, targetDay);
+      } else if (targetSpotId) {
+        reorderSpotWithinDay(spotId, targetSpotId, placeAfter);
+      }
+    });
+
+    window.addEventListener('pointercancel', cancelDrag);
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape' && dragState) cancelDrag();
+    });
+  }
+
   // ==================== TAB SWITCHING ====================
   function switchMainTab(tabName) {
     uiState.mainTab = tabName;
@@ -2163,6 +2639,11 @@
       btn.addEventListener('click', () => switchSubTab(btn.dataset.subTab));
     });
 
+    // Dismiss storage warning banner
+    document.getElementById('btn-dismiss-storage-warning')?.addEventListener('click', () => {
+      document.getElementById('storage-warning-banner')?.classList.add('hidden');
+    });
+
     // Export / Import JSON (Desktop & Mobile compact trigger)
     document.getElementById('btn-export-json').addEventListener('click', exportBackupJson);
     document.querySelectorAll('[data-trigger-export]').forEach((btn) => {
@@ -2179,7 +2660,40 @@
 
     document.getElementById('btn-open-new-trip')?.addEventListener('click', () => openTripModal('create'));
     document.getElementById('btn-edit-trip')?.addEventListener('click', () => openTripModal('edit'));
-    document.getElementById('btn-delete-trip')?.addEventListener('click', openDeleteTripModal);
+    document.getElementById('btn-delete-trip')?.addEventListener('click', () => {
+      closeTripModal();
+      openDeleteTripModal();
+    });
+
+    // Collapsible Destination Advisor Strip (collapsed by default so Timeline stays primary)
+    document.getElementById('btn-toggle-advisor')?.addEventListener('click', () => {
+      const body = document.getElementById('advisor-collapsible-body');
+      const btn = document.getElementById('btn-toggle-advisor');
+      const label = document.getElementById('btn-toggle-advisor-label');
+      if (!body || !btn) return;
+      const willOpen = body.classList.contains('hidden');
+      body.classList.toggle('hidden', !willOpen);
+      btn.setAttribute('aria-expanded', willOpen ? 'true' : 'false');
+      if (label) label.textContent = willOpen ? '收合探索 ▴' : '展開探索 ▾';
+      if (willOpen) {
+        setTimeout(() => document.getElementById('advisor-query-input')?.focus(), 40);
+      }
+    });
+
+    // Collapsible Currency & Exchange Rate Bar in Expenses (collapsed by default)
+    document.getElementById('btn-toggle-currency-bar')?.addEventListener('click', () => {
+      const body = document.getElementById('currency-bar-body');
+      const btn = document.getElementById('btn-toggle-currency-bar');
+      const label = document.getElementById('btn-toggle-currency-bar-label');
+      if (!body || !btn) return;
+      const willOpen = body.classList.contains('hidden');
+      body.classList.toggle('hidden', !willOpen);
+      btn.setAttribute('aria-expanded', willOpen ? 'true' : 'false');
+      if (label) {
+        const closedLabel = getHomeCurrency() === getLocalCurrency() ? '切換外幣／匯率 ▾' : '調整與試算 ▾';
+        label.textContent = willOpen ? '收合設定 ▴' : closedLabel;
+      }
+    });
 
     document.getElementById('btn-close-trip-modal')?.addEventListener('click', closeTripModal);
     document.getElementById('btn-cancel-trip-modal')?.addEventListener('click', closeTripModal);
@@ -2330,10 +2844,16 @@
       if (e.target.id === 'delete-trip-modal') closeDeleteTripModal();
     });
 
-    document.getElementById('btn-confirm-delete-trip')?.addEventListener('click', () => {
+    document.getElementById('btn-confirm-delete-trip')?.addEventListener('click', async () => {
       const active = getActiveTrip();
+      const deletedId = active.id;
       const deletedTitle = active.title || '未命名旅程';
-      store.trips = store.trips.filter((t) => t.id !== active.id);
+      store.trips = store.trips.filter((t) => t.id !== deletedId);
+
+      // Clean up orphaned blobs for the deleted trip in IndexedDB
+      if (window.TravelStorage) {
+        await window.TravelStorage.deleteImagesByTrip(deletedId);
+      }
 
       if (store.trips.length === 0) {
         const fresh = createBlankTrip({ title: '我的新旅程' });
@@ -2342,6 +2862,7 @@
 
       closeDeleteTripModal();
       switchActiveTrip(store.trips[0].id);
+      refreshStorageWarning();
       showToast(`已刪除旅程「${deletedTitle}」`, 'info');
     });
 
@@ -2381,9 +2902,29 @@
       if (!btn) return;
       uiState.activeDay = Number(btn.dataset.dayTab);
       renderItinerary();
+      window.TravelMapUI?.refresh?.();
     });
 
-    document.getElementById('btn-optimize-route')?.addEventListener('click', optimizeActiveDayRoute);
+    document.getElementById('btn-optimize-route')?.addEventListener('click', () => {
+      const trip = getActiveTrip();
+      const daySpots = getSortedDaySpots(uiState.activeDay, trip);
+      if (daySpots.length >= 2 && isDayManuallyOrdered(trip, uiState.activeDay)) {
+        openOptimizeConfirmModal();
+      } else {
+        optimizeActiveDayRoute();
+      }
+    });
+
+    document.getElementById('btn-cancel-optimize-confirm')?.addEventListener('click', closeOptimizeConfirmModal);
+    document.getElementById('optimize-confirm-modal')?.addEventListener('click', (e) => {
+      if (e.target.id === 'optimize-confirm-modal') closeOptimizeConfirmModal();
+    });
+    document.getElementById('btn-confirm-optimize-route')?.addEventListener('click', () => {
+      closeOptimizeConfirmModal();
+      optimizeActiveDayRoute();
+    });
+
+    setupItineraryDragAndDrop();
     document.getElementById('btn-open-spot-modal').addEventListener('click', () => openSpotModal());
     document.getElementById('btn-close-spot-modal').addEventListener('click', closeSpotModal);
     document.getElementById('btn-cancel-spot-modal').addEventListener('click', closeSpotModal);
@@ -2397,6 +2938,7 @@
         closeSpotModal();
         closeTripModal();
         closeDeleteTripModal();
+        closeOptimizeConfirmModal();
       }
     });
 
@@ -2453,6 +2995,12 @@
     });
 
     document.getElementById('itinerary-timeline').addEventListener('click', (e) => {
+      const focusMapBtn = e.target.closest('[data-focus-map-spot]');
+      if (focusMapBtn) {
+        window.TravelMapUI?.focusSpotOnMap?.(focusMapBtn.dataset.focusMapSpot);
+        return;
+      }
+
       const moveUpBtn = e.target.closest('[data-move-spot-up]');
       if (moveUpBtn) {
         moveSpotInDay(moveUpBtn.dataset.moveSpotUp, -1);
@@ -2525,6 +3073,7 @@
         saveState();
         renderTripHeader();
         renderPacking();
+        window.TravelReminders?.refresh?.();
       }
     });
 
@@ -2834,15 +3383,100 @@
     return addedCount;
   }
 
-  // Expose shared bridge for journal.js, advisor.js & vouchers.js (returns currently active trip)
+  function setActiveDay(dayNum) {
+    const totalDays = getTripDays();
+    const target = Math.min(Math.max(Number(dayNum) || 1, 1), totalDays);
+    uiState.activeDay = target;
+    renderItinerary();
+    window.TravelMapUI?.refresh?.();
+  }
+
+  function preserveLocalMediaRefs(prevStore, nextStore) {
+    if (!prevStore?.trips || !nextStore?.trips) return;
+    const prevById = new Map(prevStore.trips.map((t) => [t.id, t]));
+    for (const nextTrip of nextStore.trips) {
+      const prevTrip = prevById.get(nextTrip.id);
+      if (!prevTrip) continue;
+
+      // 保留本機既有憑證截圖（IndexedDB imageRef / dataUrl）
+      if (Array.isArray(nextTrip.vouchers) && Array.isArray(prevTrip.vouchers)) {
+        const prevVchMap = new Map(prevTrip.vouchers.map((v) => [v.id, v]));
+        for (const v of nextTrip.vouchers) {
+          const prevV = prevVchMap.get(v.id);
+          if (prevV && Array.isArray(prevV.images) && prevV.images.length > 0) {
+            if (!Array.isArray(v.images) || v.images.length === 0) {
+              v.images = prevV.images;
+            } else {
+              const prevImgMap = new Map(
+                prevV.images.filter((i) => i && typeof i === 'object' && i.id).map((i) => [i.id, i])
+              );
+              v.images = v.images.map((img) => {
+                if (img && typeof img === 'object' && img.id && prevImgMap.has(img.id)) {
+                  const localImg = prevImgMap.get(img.id);
+                  return { ...img, imageRef: img.imageRef || localImg.imageRef || '', dataUrl: img.dataUrl || localImg.dataUrl || '' };
+                }
+                return img;
+              });
+            }
+          }
+        }
+      }
+
+      // 保留本機既有手帳拍立得照片（IndexedDB imageRef / dataUrl）
+      if (prevTrip.journal?.photosByDay && nextTrip.journal) {
+        const nextPhotos = nextTrip.journal.photosByDay || {};
+        const prevPhotos = prevTrip.journal.photosByDay;
+        for (const [dayKey, prevArr] of Object.entries(prevPhotos)) {
+          if (!Array.isArray(prevArr) || prevArr.length === 0) continue;
+          const nextArr = Array.isArray(nextPhotos[dayKey]) ? nextPhotos[dayKey] : [];
+          if (nextArr.length === 0) {
+            nextPhotos[dayKey] = prevArr;
+          } else {
+            const prevPhotoMap = new Map(prevArr.filter((p) => p && p.id).map((p) => [p.id, p]));
+            nextPhotos[dayKey] = nextArr.map((p) => {
+              const localP = p && p.id ? prevPhotoMap.get(p.id) : null;
+              return localP
+                ? { ...p, imageRef: p.imageRef || localP.imageRef || '', dataUrl: p.dataUrl || localP.dataUrl || '' }
+                : p;
+            });
+          }
+        }
+        nextTrip.journal.photosByDay = nextPhotos;
+      }
+    }
+  }
+
+  function applyCloudStore(incomingStore, cloudUpdatedAt = Date.now()) {
+    const { store: normalized } = normalizeStore(incomingStore);
+    preserveLocalMediaRefs(store, normalized);
+    store = normalized;
+    uiState.activeDay = 1;
+    uiState.expenseFilter = '全部';
+    uiState.packingFilter = '全部';
+    saveState({ fromCloud: true, skipTimestamp: true });
+    setLocalUpdatedAt(cloudUpdatedAt);
+    window.TravelMapUI?.resetForTrip?.();
+    renderAll();
+    window.TravelVouchers?.render?.();
+    window.TravelJournal?.render?.();
+    window.TravelReminders?.refresh?.();
+    window.TravelMapUI?.refresh?.();
+  }
+
+  // Expose shared bridge for journal.js, advisor.js, vouchers.js, reminders.js, map-ui.js & cloud-sync.js
   window.TravelApp = {
     getState: () => getActiveTrip(),
     getStore: () => store,
+    getLocalUpdatedAt,
+    applyCloudStore,
     getActiveDay: () => uiState.activeDay,
+    setActiveDay,
     getSortedDaySpots,
     addSpotToItinerary,
     importSpotsBatch,
     buildDualMapButtonsHtml,
+    refreshStorageWarning,
+    switchSubTab,
     saveState,
     getTripDays,
     getDateForDay,
@@ -2852,12 +3486,29 @@
     uid,
   };
 
-  // ==================== INIT ====================
-  function init() {
+  // ==================== INIT (ASYNC STORAGE INIT & LEGACY IMAGE MIGRATION) ====================
+  async function init() {
     const trip = getActiveTrip();
     document.getElementById('expense-date').value = trip.startDate || formatDateInput(new Date());
     bindEvents();
     renderAll();
+
+    // 初始化 IndexedDB 並自動將舊版 localStorage 中的 base64 圖片無感遷移至 IndexedDB
+    if (window.TravelStorage) {
+      await window.TravelStorage.init();
+      const migration = await window.TravelStorage.migrateLegacyBase64Images(store);
+      if (migration.dirty) {
+        saveState();
+        renderAll();
+        if (migration.migrated > 0) {
+          showToast(`已自動將 ${migration.migrated} 張舊版圖片升級至大容量 IndexedDB 儲存空間 ✨`, 'success');
+        }
+      }
+      if (migration.failed > 0) {
+        showToast(`有 ${migration.failed} 張舊版圖片遷移暫時失敗，已保留原資料並將於下次啟動重試`, 'info');
+      }
+      await refreshStorageWarning();
+    }
   }
 
   document.addEventListener('DOMContentLoaded', init);

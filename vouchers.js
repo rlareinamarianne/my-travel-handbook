@@ -11,7 +11,52 @@
   ];
 
   let activeFilter = 'all';
+  // draftImages: Array<{ id, imageRef?, dataUrl?, blob?, previewUrl?, isNew? }>
   let draftImages = [];
+  let removedImageRefs = [];
+  let voucherRenderVersion = 0;
+
+  function getEntryImageRef(entry) {
+    return typeof entry === 'object' && entry?.imageRef ? entry.imageRef : '';
+  }
+
+  function getEntryFallbackUrl(entry) {
+    if (typeof entry === 'string') return entry;
+    return typeof entry === 'object' && entry?.dataUrl ? entry.dataUrl : '';
+  }
+
+  function cleanupDraftPreviewUrls() {
+    for (const item of draftImages) {
+      if (item?.isNew && item?.previewUrl) {
+        try {
+          URL.revokeObjectURL(item.previewUrl);
+        } catch {}
+      }
+    }
+  }
+
+  async function hydrateVoucherImages(container, expectedVersion = null) {
+    if (!container) return;
+    const imgs = Array.from(container.querySelectorAll('img[data-idb-vch-ref]'));
+    if (imgs.length === 0) return;
+
+    await Promise.all(
+      imgs.map(async (img) => {
+        const ref = img.dataset.idbVchRef || '';
+        const fallback = img.dataset.fallbackSrc || '';
+        let url = fallback;
+        if (ref && window.TravelStorage) {
+          url = await window.TravelStorage.getImageUrl(ref, fallback);
+        }
+        if (expectedVersion !== null && expectedVersion !== voucherRenderVersion) return;
+        if (url) {
+          img.src = url;
+          img.classList.remove('opacity-0');
+          img.parentElement?.classList.remove('animate-pulse');
+        }
+      })
+    );
+  }
 
   function app() {
     return window.TravelApp;
@@ -72,44 +117,215 @@
     ta.remove();
   }
 
-  // ==================== METHOD B: IMAGE COMPRESSION (CRISP QR CODES) ====================
-  function compressVoucherImage(file, maxSize = 1080, quality = 0.8) {
-    return new Promise((resolve, reject) => {
-      const reader = new FileReader();
-      reader.onerror = () => reject(new Error('讀取圖片失敗'));
-      reader.onload = (ev) => {
-        const img = new Image();
-        img.onerror = () => reject(new Error('不支援的圖片格式'));
-        img.onload = () => {
-          let { width, height } = img;
-          if (width > maxSize || height > maxSize) {
-            if (width >= height) {
-              height = Math.round((height * maxSize) / width);
-              width = maxSize;
-            } else {
-              width = Math.round((width * maxSize) / height);
-              height = maxSize;
-            }
-          }
-          const canvas = document.createElement('canvas');
-          canvas.width = width;
-          canvas.height = height;
-          const ctx = canvas.getContext('2d');
-          ctx.fillStyle = '#FFFFFF';
-          ctx.fillRect(0, 0, width, height);
-          ctx.drawImage(img, 0, 0, width, height);
-          resolve(canvas.toDataURL('image/jpeg', quality));
-        };
-        img.src = ev.target.result;
-      };
-      reader.readAsDataURL(file);
+  // ==================== METHOD B: IMAGE COMPRESSION VIA TravelStorage ====================
+  async function compressVoucherImageToBlob(file) {
+    return window.TravelStorage.compressImageToBlob(file, {
+      maxEdge: 1600,
+      targetBytes: 300 * 1024,
     });
   }
 
   // ==================== METHOD A: SMART PASTE REGEX PARSER ====================
+  const KNOWN_IATA_CODES = new Set([
+    'MFM', 'HKG', 'TPE', 'TSA', 'KHH', 'RMQ',
+    'NRT', 'HND', 'KIX', 'ITM', 'FUK', 'CTS', 'OKA', 'NGO', 'SDJ',
+    'ICN', 'GMP', 'PUS', 'CJU',
+    'BKK', 'DMK', 'CNX', 'HKT', 'SIN', 'KUL', 'SGN', 'HAN', 'DAD', 'MNL', 'CGK', 'DPS',
+    'PEK', 'PKX', 'PVG', 'SHA', 'CAN', 'SZX', 'ZUH', 'CTU', 'TFU', 'CKG', 'XIY', 'HGH', 'NKG', 'XMN', 'WUH', 'CSX', 'KMG',
+    'LHR', 'LGW', 'CDG', 'FRA', 'AMS', 'ZRH', 'FCO', 'MXP', 'MAD', 'BCN', 'IST', 'DXB', 'DOH',
+    'LAX', 'SFO', 'JFK', 'EWR', 'SEA', 'ORD', 'YVR', 'YYZ', 'SYD', 'MEL', 'AKL',
+  ]);
+
+  const TYPE_DISPLAY_NAMES = {
+    flight: '機票',
+    train: '高鐵/火車',
+    hotel: '酒店住宿',
+    ticket: '門票/體驗',
+  };
+
+  function toHalfWidth(str) {
+    return String(str || '')
+      .replace(/[０-９Ａ-Ｚａ-ｚ]/g, (ch) => String.fromCharCode(ch.charCodeAt(0) - 0xfee0))
+      .replace(/：/g, ':')
+      .replace(/　/g, ' ');
+  }
+
+  function preprocessConfirmationText(rawText) {
+    const normalized = toHalfWidth(rawText)
+      .replace(/\r\n?/g, '\n')
+      .replace(/https?:\/\/\S+/gi, ' ')
+      // 移除常見客服電話與免責／提示尾句，避免誤抓為訂單號或路線
+      .replace(/(?:客服(?:電話|熱線|热线)|服務熱線|服务热线|聯繫電話|联系电话)\s*[:：]?\s*[+\d\s-]{7,18}/gi, ' ')
+      .replace(/(?:溫馨提示|温馨提示|退改規則|退改规则|注意事項|注意事项|祝您旅途愉快|下載\s*App|下载\s*App)[^\n]*/gi, ' ');
+
+    return normalized
+      .split('\n')
+      .map((line) => line.replace(/[ \t]+/g, ' ').trim())
+      .filter(Boolean)
+      .join('\n');
+  }
+
+  function isValidYmd(y, m, d) {
+    const yi = Number(y);
+    const mi = Number(m);
+    const di = Number(d);
+    if (!Number.isInteger(yi) || !Number.isInteger(mi) || !Number.isInteger(di)) return false;
+    if (yi < 2000 || yi > 2099 || mi < 1 || mi > 12 || di < 1 || di > 31) return false;
+    const dt = new Date(yi, mi - 1, di);
+    return dt.getFullYear() === yi && dt.getMonth() === mi - 1 && dt.getDate() === di;
+  }
+
+  function extractSemanticDates(text, fallbackYear) {
+    // 收集所有合法日期與其在原文中的位置，同時支援 YYYY-MM-DD / YYYY/MM/DD / YYYY年M月D日 與 M月D日
+    const found = [];
+    const occupied = [];
+    const isOccupied = (start, end) => occupied.some(([s, e]) => start < e && end > s);
+
+    const fullDateRe = /(20\d{2})\s*[-/年.]\s*(\d{1,2})\s*[-/月.]\s*(\d{1,2})\s*日?/g;
+    let m;
+    while ((m = fullDateRe.exec(text)) !== null) {
+      if (!isValidYmd(m[1], m[2], m[3])) continue;
+      const iso = normalizeDateMatch(m[1], m[2], m[3]);
+      occupied.push([m.index, m.index + m[0].length]);
+      found.push({ iso, index: m.index, end: m.index + m[0].length });
+    }
+
+    // 使用相容舊版 iOS Safari 的前導邊界比對（避免 lookbehind 語法錯誤）
+    const mdDateRe = /(?:^|[^\d])(\d{1,2})\s*月\s*(\d{1,2})\s*日/g;
+    while ((m = mdDateRe.exec(text)) !== null) {
+      const leadOffset = /^\d/.test(m[0]) ? 0 : 1;
+      const startIdx = m.index + leadOffset;
+      const endIdx = m.index + m[0].length;
+      if (isOccupied(startIdx, endIdx)) continue;
+      if (!isValidYmd(fallbackYear, m[1], m[2])) continue;
+      const iso = normalizeDateMatch(fallbackYear, m[1], m[2]);
+      occupied.push([startIdx, endIdx]);
+      found.push({ iso, index: startIdx, end: endIdx });
+    }
+
+    found.sort((a, b) => a.index - b.index);
+
+    // 過濾「下單日期／預訂日期」這類非行程日期（若還有其他日期時）
+    const nonBookingDates = found.filter((item) => {
+      const before = text.slice(Math.max(0, item.index - 14), item.index);
+      return !/(?:下單|下单|預訂時間|预订时间|出票|開票|开票|訂單創建|订单创建)/.test(before);
+    });
+    const candidates = nonBookingDates.length > 0 ? nonBookingDates : found;
+
+    let startDate = '';
+    let endDate = '';
+
+    // 優先偵測明確日期區間（如 2026-04-10 至 2026-04-13 或 4月10日-4月13日）
+    for (let i = 0; i < candidates.length - 1; i++) {
+      const between = text.slice(candidates[i].end, candidates[i + 1].index);
+      if (/^\s*(?:-|–|—|~|～|➔|->|→|至|到)\s*$/.test(between)) {
+        startDate = candidates[i].iso;
+        endDate = candidates[i + 1].iso;
+        break;
+      }
+    }
+
+    // 依鄰近語意關鍵字定位開始／結束日期
+    const startKwRe = /(?:出發|出发|起飛|起飞|發車|发车|乘車|乘车|入住|check[\s-]*in|使用日期|入場|入场|去程)\s*(?:日期)?\s*[:：]?\s*$/i;
+    const endKwRe = /(?:退房|離店|离店|check[\s-]*out|抵達日期|抵达日期|回程|結束|结束)\s*(?:日期)?\s*[:：]?\s*$/i;
+
+    for (const item of candidates) {
+      const ctx = text.slice(Math.max(0, item.index - 18), item.index);
+      if (!startDate && startKwRe.test(ctx)) {
+        startDate = item.iso;
+      } else if (!endDate && endKwRe.test(ctx)) {
+        endDate = item.iso;
+      }
+    }
+
+    const uniqueIsos = [];
+    for (const item of candidates) {
+      if (!uniqueIsos.includes(item.iso)) uniqueIsos.push(item.iso);
+    }
+
+    if (!startDate && uniqueIsos.length >= 1) {
+      startDate = uniqueIsos[0];
+    }
+    if (!endDate && uniqueIsos.length >= 2) {
+      const later = uniqueIsos.find((d) => d !== startDate && d >= startDate);
+      if (later) endDate = later;
+    }
+
+    return { startDate, endDate };
+  }
+
+  function extractSemanticTimes(text, voucherType) {
+    let startTime = '';
+    let endTime = '';
+
+    // 1. 優先偵測明確時間區間（如 09:15-11:30、09:15 ➔ 11:30、15:00 至 18:00）
+    const rangeRe = /\b([01]?\d|2[0-3]):([0-5]\d)\s*(?:-|–|—|~|～|➔|->|→|至)\s*([01]?\d|2[0-3]):([0-5]\d)\b/;
+    const rangeMatch = text.match(rangeRe);
+    if (rangeMatch) {
+      startTime = `${String(rangeMatch[1]).padStart(2, '0')}:${rangeMatch[2]}`;
+      endTime = `${String(rangeMatch[3]).padStart(2, '0')}:${rangeMatch[4]}`;
+      return { startTime, endTime };
+    }
+
+    // 2. 收集全部 HH:MM（相容舊版 Safari，同時抓取時間前後文以支援「09:15開／10:03到」「15:00入住」）
+    const found = [];
+    const timeRe = /(?:^|[^\d])([01]?\d|2[0-3]):([0-5]\d)(?!\d)/g;
+    let m;
+    while ((m = timeRe.exec(text)) !== null) {
+      const leadOffset = /^\d/.test(m[0]) ? 0 : 1;
+      const startIdx = m.index + leadOffset;
+      const endIdx = m.index + m[0].length;
+      const before = text.slice(Math.max(0, startIdx - 18), startIdx);
+      const after = text.slice(endIdx, Math.min(text.length, endIdx + 12));
+      if (/(?:下單|下单|出票|開票|开票|預訂時間|预订时间|列印|打印)/.test(before)) continue;
+      const formatted = `${String(m[1]).padStart(2, '0')}:${m[2]}`;
+      found.push({ time: formatted, index: startIdx, before, after });
+    }
+
+    const startBeforeRe = /(?:出發|出发|起飛|起飞|發車|发车|入住|check[\s-]*in|入場|入场|開始|开始)\s*(?:時間|时间)?\s*[:：]?\s*$/i;
+    const endBeforeRe = /(?:抵達|抵达|到達|到达|降落|終到|终到|退房|check[\s-]*out|結束|结束)\s*(?:時間|时间)?\s*[:：]?\s*$/i;
+    const startAfterRe = /^\s*(?:開|开|出發|出发|起飛|起飞|發車|发车|入住|入場|入场|起)/;
+    const endAfterRe = /^\s*(?:到|抵達|抵达|到達|到达|降落|退房|離店|离店|前)/;
+
+    for (const item of found) {
+      if (!startTime && (startBeforeRe.test(item.before) || startAfterRe.test(item.after))) {
+        startTime = item.time;
+      } else if (!endTime && (endBeforeRe.test(item.before) || endAfterRe.test(item.after))) {
+        endTime = item.time;
+      }
+    }
+
+    const uniqueTimes = [];
+    for (const item of found) {
+      if (!uniqueTimes.includes(item.time)) uniqueTimes.push(item.time);
+    }
+
+    if (!startTime && uniqueTimes.length >= 1) {
+      startTime = uniqueTimes[0];
+    }
+    if (!endTime && voucherType !== 'ticket' && uniqueTimes.length >= 2) {
+      const next = uniqueTimes.find((t) => t !== startTime);
+      if (next) endTime = next;
+    }
+
+    return { startTime, endTime };
+  }
+
+  function cleanRoutePlace(raw) {
+    return String(raw || '')
+      .replace(/^(?:出發地?|出发地?|起點|起点|抵達地?|抵达地?|目的地|終點|终点|從|从)\s*[:：]?\s*/i, '')
+      .replace(/\s*(?:出發|出发|起飛|起飞|發車|发车|抵達|抵达|到達|到达)$/i, '')
+      .trim();
+  }
+
   function parseConfirmationText(rawText) {
-    const text = String(rawText || '').trim();
+    const text = preprocessConfirmationText(rawText);
     if (!text) return null;
+
+    const trip = app()?.getState?.();
+    const fallbackYear =
+      (trip?.startDate && /^\d{4}/.test(trip.startDate) ? Number(trip.startDate.slice(0, 4)) : null) ||
+      new Date().getFullYear();
 
     const result = {
       type: 'flight',
@@ -130,142 +346,198 @@
       bookingRef: '',
       amount: '',
       matchedCount: 0,
+      matchedFields: [],
     };
 
-    // 1. Detect voucher type
-    const trainMatch = text.match(/\b([GDCZTK]\d{1,4})\b/i);
-    const flightMatch = text.match(
-      /\b((?:CX|NX|BR|CI|JX|JL|NH|SQ|KE|OZ|UO|HX|MU|CA|CZ|HU|FM|TR|MM|GK|IT|AK|FD|TG|VN|MH|PR|QF|UA|AA|DL|BA|LH|AF|KL|EK|QR)\s?\d{2,4})\b/
-    );
-    const isRailText = Boolean(trainMatch) || /12306|高鐵|高铁|動車|动车|火車|車次|车次|檢票口|检票口|二等座|一等座/.test(text);
-    const isHotelText = /入住|退房|check[\s-]*in|check[\s-]*out|酒店|飯店|饭店|旅宿|民宿|agoda|booking\.com|房型|晚\b/i.test(text);
-    const isFlightText = Boolean(flightMatch) || /航班|登機|登机|航廈|航站樓|機場|机场|flight|boarding|pnr/i.test(text);
+    const recordField = (label, value) => {
+      if (!value) return;
+      result.matchedCount++;
+      result.matchedFields.push(`${label}：${value}`);
+    };
 
-    if (isHotelText && !isFlightText && !isRailText) {
-      result.type = 'hotel';
-    } else if (isRailText) {
-      result.type = 'train';
-    } else if (isFlightText) {
-      result.type = 'flight';
-    } else if (/門票|门票|入場|入场|樂園|乐园|展覽|展览|ticket|voucher|pass/i.test(text)) {
-      result.type = 'ticket';
+    // 1. 憑證類型加權評分（避免單一詞彙誤判，如「酒店機場接駁」被誤判為機票）
+    const cnRailMatch = text.match(/\b([GDCZTK]\d{1,4})\b/i);
+    const twJpRailMatch = text.match(
+      /(?:高鐵|高铁|台鐵|台铁|自強|莒光|太魯閣|普悠瑪)\s*(\d{2,4})|\b((?:NOZOMI|HIKARI|KODAMA|HAYABUSA|HARUKA|SKYLINER|N'EX)\s*\d{0,3})\b/i
+    );
+    const flightMatch = text.match(
+      /\b((?:CX|NX|BR|CI|JX|JL|NH|SQ|KE|OZ|UO|HX|MU|CA|CZ|HU|FM|TR|MM|GK|IT|AK|FD|TG|VN|MH|PR|QF|UA|AA|DL|BA|LH|AF|KL|EK|QR|3U|ZH|MF|9C|HO|HB|TW|LJ|ZE|7C)\s?\d{2,4})\b/
+    );
+    const iataInText = Array.from(
+      new Set(
+        (text.match(/\b[A-Z]{3}\b/g) || []).filter((code) => KNOWN_IATA_CODES.has(code))
+      )
+    );
+
+    const scores = { flight: 0, train: 0, hotel: 0, ticket: 0 };
+
+    if (flightMatch) scores.flight += 5;
+    if (iataInText.length >= 2) scores.flight += 4;
+    if (/登機證|登机牌|航班號|航班号|起飛|起飞|航廈|航站樓|值機|值机|boarding\s*pass|pnr/i.test(text)) scores.flight += 4;
+    if (/航班|機場|机场|flight|airline|airways/i.test(text)) scores.flight += 2;
+
+    if (cnRailMatch) scores.train += 5;
+    if (twJpRailMatch) scores.train += 4;
+    if (/12306|檢票口|检票口|二等座|一等座|商務座|商务座|硬臥|軟臥|\d{1,2}\s*車\s*\d{1,2}[A-F]?/i.test(text)) scores.train += 4;
+    if (/高鐵|高铁|動車|动车|火車|火车|車次|车次|發車|发车|月台|站台|列車|列车|新幹線|shinkansen/i.test(text)) scores.train += 2;
+
+    if (/入住|退房|離店|离店|check[\s-]*in|check[\s-]*out|房型|間夜|间夜|agoda|booking\.com|airbnb|hotels\.com/i.test(text)) scores.hotel += 5;
+    if (/酒店|飯店|饭店|旅宿|民宿|賓館|宾馆|度假村|hotel|resort|hostel|ryokan/i.test(text)) scores.hotel += 3;
+
+    if (/門票|门票|入場券|入场券|展覽|展览|樂園|乐园|演出|演唱會|演唱会|美術館|美术馆|博物館|博物馆|快速通關|快速通关|klook|kkday|teamlab|環球影城|环球影城|迪士尼|disneyland|usj/i.test(text)) scores.ticket += 5;
+    if (/入場|入场|體驗|体验|場館|场馆|admission|exhibition|museum|park/i.test(text)) scores.ticket += 2;
+
+    const rankedTypes = Object.entries(scores).sort((a, b) => b[1] - a[1]);
+    if (rankedTypes[0][1] > 0) {
+      result.type = rankedTypes[0][0];
     }
 
-    // 2. Extract Flight / Train Number
-    if (result.type === 'train' && trainMatch) {
-      result.codeNumber = trainMatch[1].toUpperCase();
-      result.matchedCount++;
+    // 2. 擷取航班號／車次
+    if (result.type === 'train') {
+      if (cnRailMatch) {
+        result.codeNumber = cnRailMatch[1].toUpperCase();
+      } else if (twJpRailMatch) {
+        result.codeNumber = (twJpRailMatch[0] || '').replace(/\s+/g, ' ').trim().toUpperCase();
+      }
+      if (result.codeNumber) recordField('車次', result.codeNumber);
     } else if (result.type === 'flight' && flightMatch) {
       result.codeNumber = flightMatch[1].replace(/\s+/g, '').toUpperCase();
-      result.matchedCount++;
+      recordField('航班', result.codeNumber);
     }
 
-    // 3. Extract Dates (YYYY-MM-DD / YYYY/MM/DD / YYYY年M月D日)
-    const dates = [];
-    const dateRegex = /(20\d{2})\s*[-/年.]\s*(\d{1,2})\s*[-/月.]\s*(\d{1,2})\s*日?/g;
-    let dm;
-    while ((dm = dateRegex.exec(text)) !== null) {
-      const formatted = normalizeDateMatch(dm[1], dm[2], dm[3]);
-      if (!dates.includes(formatted)) dates.push(formatted);
+    // 3. 語意化日期解析（支援缺年份的 M月D日 與關鍵字定位）
+    const { startDate, endDate } = extractSemanticDates(text, fallbackYear);
+    if (startDate) {
+      result.date = startDate;
+      recordField(result.type === 'hotel' ? '入住日' : '日期', startDate);
     }
-    if (dates.length >= 1) {
-      result.date = dates[0];
-      result.matchedCount++;
-    }
-    if (dates.length >= 2 && result.type === 'hotel') {
-      result.endDate = dates[1];
-      result.matchedCount++;
+    if (endDate && result.type === 'hotel') {
+      result.endDate = endDate;
+      recordField('退房日', endDate);
     }
 
-    // 4. Extract Times (HH:MM)
-    const times = [];
-    const timeRegex = /\b([01]?\d|2[0-3]):([0-5]\d)\b/g;
-    let tm;
-    while ((tm = timeRegex.exec(text)) !== null) {
-      const formatted = `${String(tm[1]).padStart(2, '0')}:${tm[2]}`;
-      if (!times.includes(formatted)) times.push(formatted);
-    }
-    if (times.length >= 1) {
-      result.startTime = times[0];
-      result.matchedCount++;
-    }
-    if (times.length >= 2) {
-      result.endTime = times[1];
-      result.matchedCount++;
+    // 4. 語意化時間解析（優先支援時間區間拆分與鄰近關鍵字）
+    const { startTime, endTime } = extractSemanticTimes(text, result.type);
+    if (startTime) result.startTime = startTime;
+    if (endTime && result.type !== 'ticket') result.endTime = endTime;
+    if (result.startTime && result.endTime) {
+      recordField('時間', `${result.startTime}–${result.endTime}`);
+    } else if (result.startTime) {
+      recordField('時間', result.startTime);
     }
 
-    // 5. Extract Booking Ref / PNR / Order Number
+    // 5. 精準擷取訂位代號／訂單號／PNR（排除純日期與電話誤抓）
     const refMatch = text.match(
-      /(?:訂單編號|订单编号|訂單號|订单号|預訂編號|预订编号|確認編號|确认编号|訂位代號|订位代号|取票號|取票号|PNR|Booking\s*(?:ID|No\.?|Ref)|Confirmation\s*(?:No\.?|Code|Number)?|Reference)\s*[:：#]?\s*([A-Z0-9-]{5,20})/i
+      /(?:訂單編號|订单编号|訂單號|订单号|預訂編號|预订编号|確認編號|确认编号|確認號|确认号|訂位代號|订位代号|取票號|取票号|憑證編號|凭证编号|PNR|Booking\s*(?:ID|No\.?|Ref)|Confirmation\s*(?:No\.?|Code|Number)?|Reference|Order\s*(?:ID|No\.?))\s*[:：#]?\s*([A-Z0-9][A-Z0-9-]{4,21})\b/i
     );
     if (refMatch) {
-      result.bookingRef = refMatch[1].trim();
-      result.matchedCount++;
+      const candidateRef = refMatch[1].trim().toUpperCase();
+      const isDateLike = /^20\d{2}-\d{2}-\d{2}$/.test(candidateRef);
+      const isPhoneLike = /^1[3-9]\d{9}$/.test(candidateRef);
+      if (!isDateLike && !isPhoneLike) {
+        result.bookingRef = candidateRef;
+        recordField('編號', candidateRef);
+      }
     }
 
-    // 6. Extract Route (Origin -> Destination) for Flight / Train
+    // 6. 交通憑證：起訖路線、座位、航廈／檢票口
     if (result.type === 'flight' || result.type === 'train') {
-      const arrowRoute = text.match(
-        /([\u4e00-\u9fa5A-Za-z]{2,10}(?:站|機場)?)\s*(?:➔|->|→|—|–|飛往|飞往|至)\s*([\u4e00-\u9fa5A-Za-z]{2,10}(?:站|機場)?)/
-      );
-      if (arrowRoute) {
-        result.origin = arrowRoute[1].trim();
-        result.destination = arrowRoute[2].trim();
-        result.matchedCount++;
+      const originLabel = text.match(/(?:出發地?|出发地?|起點|起点|出發站|出发站|出發機場|出发机场)\s*[:：]\s*([^\n\r,，;；]{2,22})/i);
+      const destLabel = text.match(/(?:目的地|終點|终点|到達站|到达站|抵達站|抵达站|抵達機場|抵达机场)\s*[:：]\s*([^\n\r,，;；]{2,22})/i);
+      if (originLabel && destLabel) {
+        result.origin = cleanRoutePlace(originLabel[1]);
+        result.destination = cleanRoutePlace(destLabel[1]);
       } else {
-        const iataMatches = text.match(/\b(MFM|HKG|TPE|TSA|KHH|NRT|HND|KIX|FUK|CTS|OKA|ICN|GMP|PUS|BKK|DMK|SIN|KUL|PEK|PKX|PVG|SHA|CAN|SZX|LHR|CDG|LAX|SFO|JFK|SYD|MEL)\b/g);
-        if (iataMatches && iataMatches.length >= 2) {
-          result.origin = iataMatches[0];
-          result.destination = iataMatches[1];
-          result.matchedCount++;
+        const arrowRoute = text.match(
+          /([\u4e00-\u9fa5A-Za-z]{2,12}(?:國際機場|国际机场|機場|机场|高鐵站|高铁站|火車站|火车站|西九龍|站)?)\s*(?:➔|->|→|—|–|飛往|飞往|開往|开往|至|到|\s+-\s+)\s*([\u4e00-\u9fa5A-Za-z]{2,12}(?:國際機場|国际机场|機場|机场|高鐵站|高铁站|火車站|火车站|西九龍|站)?)/
+        );
+        if (arrowRoute && !/^\d/.test(arrowRoute[1]) && !/^\d/.test(arrowRoute[2])) {
+          result.origin = cleanRoutePlace(arrowRoute[1]);
+          result.destination = cleanRoutePlace(arrowRoute[2]);
+        } else if (iataInText.length >= 2) {
+          result.origin = iataInText[0];
+          result.destination = iataInText[1];
+        } else if (result.type === 'train') {
+          const stations = Array.from(new Set(text.match(/[\u4e00-\u9fa5]{2,6}站/g) || []));
+          if (stations.length >= 2) {
+            result.origin = stations[0];
+            result.destination = stations[1];
+          }
         }
+      }
+      if (result.origin && result.destination) {
+        recordField('路線', `${result.origin} → ${result.destination}`);
       }
 
       // Seat
       const railSeat = text.match(/(\d{1,2}\s*車\s*\d{1,2}[A-F]?(?:號|座)?)/i);
-      const airSeat = text.match(/(?:座位|Seat)\s*[:：]?\s*(\d{1,2}[A-K])/i);
+      const airSeat = text.match(/(?:座位號?|座位|Seat)\s*[:：]?\s*(\d{1,2}[A-K])\b/i);
       if (railSeat) {
         result.seat = railSeat[1].replace(/\s+/g, '');
-        result.matchedCount++;
+        recordField('座位', result.seat);
       } else if (airSeat) {
         result.seat = airSeat[1].toUpperCase();
-        result.matchedCount++;
+        recordField('座位', result.seat);
       }
 
       // Terminal / Gate / Platform
-      const termMatch = text.match(/(?:航廈|航站樓|Terminal|檢票口|检票口|月台)\s*[:：]?\s*([A-Z0-9\u4e00-\u9fa5-]{1,12})/i);
+      const termMatch = text.match(/(?:航廈|航站樓|航站楼|Terminal|登機門|登机口|Gate|檢票口|检票口|月台|站台)\s*[:：]?\s*([A-Z0-9\u4e00-\u9fa5-]{1,12})/i);
       if (termMatch) {
-        result.terminal = termMatch[0].trim();
-        result.matchedCount++;
+        result.terminal = termMatch[0].replace(/\s+/g, ' ').trim();
+        recordField('登機/檢票', result.terminal);
       }
     }
 
-    // 7. Extract Hotel Fields
+    // 7. 酒店憑證：酒店名稱、房型、地址
     if (result.type === 'hotel') {
-      const hotelLabel = text.match(/(?:酒店名稱|酒店|飯店|饭店|住宿|旅宿|Hotel)\s*[:：]\s*([^\n\r]{2,40})/i);
+      const hotelLabel = text.match(/(?:酒店名稱|酒店名称|飯店名稱|饭店名称|酒店|飯店|饭店|住宿|旅宿|Hotel)\s*[:：]\s*([^\n\r]{2,42})/i);
       if (hotelLabel) {
         result.hotelName = hotelLabel[1].trim();
-        result.matchedCount++;
+      } else {
+        const hotelLine = text
+          .split('\n')
+          .find((line) => /(?:酒店|飯店|饭店|旅宿|民宿|賓館|宾馆|Hotel|Resort|Ryokan|Inn)\b/i.test(line) && line.length <= 48);
+        if (hotelLine) result.hotelName = hotelLine.trim();
       }
-      const roomLabel = text.match(/(?:房型|房間|Room)\s*[:：]\s*([^\n\r]{2,36})/i);
+      if (result.hotelName) recordField('酒店', result.hotelName);
+
+      const roomLabel = text.match(/(?:房型|房間類型|房间类型|房間|Room(?:\s*Type)?)\s*[:：]\s*([^\n\r]{2,38})/i);
       if (roomLabel) {
         result.roomType = roomLabel[1].trim();
-        result.matchedCount++;
+        recordField('房型', result.roomType);
       }
-      const addrLabel = text.match(/(?:地址|位置|Address)\s*[:：]\s*([^\n\r]{4,80})/i);
+      const addrLabel = text.match(/(?:酒店地址|飯店地址|地址|位置|Address)\s*[:：]\s*([^\n\r]{4,85})/i);
       if (addrLabel) {
         result.address = addrLabel[1].trim();
-        result.matchedCount++;
+        recordField('地址', '已填入');
       }
     }
 
-    // 8. Extract Amount (optional, appended to notes)
+    // 8. 門票／體驗憑證：名稱與場館
+    if (result.type === 'ticket') {
+      const titleLabel = text.match(/(?:門票名稱|门票名称|活動名稱|活动名称|項目名稱|项目名称|展覽|展览|門票|门票|票種|票种|Ticket|Event)\s*[:：]\s*([^\n\r]{2,45})/i);
+      if (titleLabel) {
+        result.ticketTitle = titleLabel[1].trim();
+      } else {
+        const firstMeaningful = text.split('\n').find((line) => line.length >= 4 && line.length <= 42 && !/^(?:訂單|订单|日期|時間|时间)/.test(line));
+        if (firstMeaningful) result.ticketTitle = firstMeaningful.trim();
+      }
+      if (result.ticketTitle) recordField('門票', result.ticketTitle);
+
+      const venueLabel = text.match(/(?:場館|场馆|地點|地点|地址|Venue|Location)\s*[:：]\s*([^\n\r]{2,60})/i);
+      if (venueLabel) {
+        result.venue = venueLabel[1].trim();
+        recordField('地點', result.venue);
+      }
+    }
+
+    // 9. 金額參考（可選，併入備註）
     const amtMatch = text.match(
       /(?:MOP\$?|HK\$?|HKD|NT\$?|TWD|CNY|RMB|JPY|USD|US\$|EUR|€|¥|￥)\s*[\d,]+(?:\.\d{1,2})?/i
     );
     if (amtMatch) {
       result.amount = amtMatch[0].trim();
-      result.matchedCount++;
+      recordField('金額', result.amount);
     }
 
     return result;
@@ -312,20 +584,28 @@
     return `
       <div class="pt-3 flex flex-wrap items-center gap-2.5">
         ${imgs
-          .map(
-            (imgUrl, idx) => `
+          .map((entry, idx) => {
+            const ref = getEntryImageRef(entry);
+            const fallback = getEntryFallbackUrl(entry);
+            const needsAsync = Boolean(ref && !fallback);
+            return `
             <button
               type="button"
               data-open-lightbox="${voucher.id}"
               data-img-index="${idx}"
               title="點擊全螢幕放大檢視（適合現場掃碼）"
-              class="group relative w-20 h-16 sm:w-24 sm:h-16 rounded-xl overflow-hidden border border-cream-300 bg-white shadow-xs hover:border-forest-sage transition-all"
+              class="group relative w-20 h-16 sm:w-24 sm:h-16 rounded-xl overflow-hidden border border-cream-300 bg-cream-200 shadow-xs hover:border-forest-sage transition-all ${needsAsync ? 'animate-pulse' : ''}"
             >
-              <img src="${imgUrl}" alt="憑證截圖 ${idx + 1}" class="w-full h-full object-cover group-hover:scale-105 transition-transform" />
+              <img
+                ${ref ? `data-idb-vch-ref="${app().escapeHtml(ref)}"` : ''}
+                ${fallback ? `data-fallback-src="${fallback}" src="${fallback}"` : ''}
+                alt="憑證截圖 ${idx + 1}"
+                class="w-full h-full object-cover group-hover:scale-105 transition-all duration-200 ${needsAsync ? 'opacity-0' : ''}"
+              />
               <span class="absolute inset-x-0 bottom-0 bg-ink/70 text-[9px] text-white py-0.5 text-center">🔍 放大掃碼</span>
             </button>
-          `
-          )
+          `;
+          })
           .join('')}
       </div>
     `;
@@ -373,33 +653,33 @@
     return `
       <article class="bg-cream-50 rounded-3xl border border-cream-300/90 shadow-card overflow-hidden flex flex-col justify-between">
         <!-- Top Boarding Pass Strip -->
-        <div class="${accentBg} px-5 py-2.5 flex items-center justify-between text-white">
+        <div class="${accentBg} px-4 py-2 flex items-center justify-between text-white">
           <span class="text-xs font-medium tracking-wide">${typeBadge}</span>
           <span class="font-mono text-xs font-semibold px-2 py-0.5 rounded-lg bg-white/20">
             ${app().escapeHtml(v.codeNumber || (isFlight ? 'FLIGHT' : 'TRAIN'))}
           </span>
         </div>
 
-        <div class="p-5 flex-1 flex flex-col justify-between">
+        <div class="p-4 flex-1 flex flex-col justify-between">
           <!-- Route & Times -->
-          <div class="space-y-3">
+          <div class="space-y-2.5">
             <div class="flex items-center justify-between gap-2">
               <div class="min-w-0">
-                <div class="text-[10px] uppercase tracking-wider text-ink-light">FROM 出發</div>
-                <div class="font-serif text-lg sm:text-xl font-bold text-ink truncate">${app().escapeHtml(v.origin || '未填寫')}</div>
+                <div class="text-[10px] uppercase tracking-wider text-ink-light">FROM</div>
+                <div class="font-serif text-base sm:text-lg font-bold text-ink truncate">${app().escapeHtml(v.origin || '未填寫')}</div>
               </div>
               <div class="shrink-0 flex flex-col items-center px-2">
-                <span class="text-forest-sage text-base">${isFlight ? '✈️' : '🚂'}</span>
-                <span class="text-xs text-ink-light">➔</span>
+                <span class="text-forest-sage text-sm">${isFlight ? '✈️' : '🚂'}</span>
+                <span class="text-[11px] text-ink-light">➔</span>
               </div>
               <div class="min-w-0 text-right">
-                <div class="text-[10px] uppercase tracking-wider text-ink-light">TO 抵達</div>
-                <div class="font-serif text-lg sm:text-xl font-bold text-ink truncate">${app().escapeHtml(v.destination || '未填寫')}</div>
+                <div class="text-[10px] uppercase tracking-wider text-ink-light">TO</div>
+                <div class="font-serif text-base sm:text-lg font-bold text-ink truncate">${app().escapeHtml(v.destination || '未填寫')}</div>
               </div>
             </div>
 
             <!-- Perforated Ticket Stub Divider -->
-            <div class="ticket-perforation pt-3 grid grid-cols-3 gap-2 text-xs">
+            <div class="ticket-perforation pt-2.5 grid grid-cols-3 gap-2 text-xs">
               <div>
                 <div class="text-[10px] text-ink-light">日期</div>
                 <div class="font-mono font-medium text-ink mt-0.5">${app().escapeHtml(v.date || '--')}</div>
@@ -430,6 +710,11 @@
                   ? `<span class="text-[11px] text-ink-muted">📍 ${app().escapeHtml(v.terminal)}</span>`
                   : ''
               }
+              ${
+                v.reminderEnabled
+                  ? `<span class="inline-flex items-center gap-1 text-[11px] px-2 py-0.5 rounded-full bg-forest-sage-soft text-forest-sage-dark font-medium">🔔 提前 ${app().escapeHtml(window.TravelReminders?.formatMinutesBeforeLabel ? window.TravelReminders.formatMinutesBeforeLabel(v.reminderMinutesBefore) : `${Math.round((Number(v.reminderMinutesBefore) || 180) / 60)} 小時`)}提醒</span>`
+                  : ''
+              }
             </div>
 
             ${
@@ -454,15 +739,15 @@
 
     return `
       <article class="bg-cream-50 rounded-3xl border border-cream-300/90 shadow-card overflow-hidden flex flex-col justify-between">
-        <div class="bg-forest-ochre px-5 py-2.5 flex items-center justify-between text-white">
+        <div class="bg-forest-ochre px-4 py-2 flex items-center justify-between text-white">
           <span class="text-xs font-medium tracking-wide">🏨 酒店住宿確認單</span>
           <span class="text-xs font-semibold px-2 py-0.5 rounded-lg bg-white/20">${nightsBadge}</span>
         </div>
 
-        <div class="p-5 flex-1 flex flex-col justify-between">
-          <div class="space-y-3">
+        <div class="p-4 flex-1 flex flex-col justify-between">
+          <div class="space-y-2.5">
             <div>
-              <h3 class="font-serif text-lg sm:text-xl font-bold text-ink leading-snug">
+              <h3 class="font-serif text-base sm:text-lg font-bold text-ink leading-snug">
                 ${app().escapeHtml(v.hotelName || '未命名酒店')}
               </h3>
               ${
@@ -473,7 +758,7 @@
             </div>
 
             <!-- Check-in / Check-out Grid -->
-            <div class="grid grid-cols-2 gap-2.5 rounded-2xl bg-cream-100/90 border border-cream-200 p-3 text-xs">
+            <div class="grid grid-cols-2 gap-2 rounded-2xl bg-cream-100/90 border border-cream-200 p-2.5 text-xs">
               <div>
                 <div class="text-[10px] text-ink-light">入住 Check-in</div>
                 <div class="font-mono font-semibold text-ink mt-0.5">${app().escapeHtml(v.date || '--')}</div>
@@ -529,15 +814,15 @@
 
     return `
       <article class="bg-cream-50 rounded-3xl border border-cream-300/90 shadow-card overflow-hidden flex flex-col justify-between">
-        <div class="bg-forest-rose px-5 py-2.5 flex items-center justify-between text-white">
+        <div class="bg-forest-rose px-4 py-2 flex items-center justify-between text-white">
           <span class="text-xs font-medium tracking-wide">🎟️ 門票 / 體驗憑證</span>
           <span class="font-mono text-xs font-semibold px-2 py-0.5 rounded-lg bg-white/20">${app().escapeHtml(v.date || '--')}</span>
         </div>
 
-        <div class="p-5 flex-1 flex flex-col justify-between">
-          <div class="space-y-3">
+        <div class="p-4 flex-1 flex flex-col justify-between">
+          <div class="space-y-2.5">
             <div>
-              <h3 class="font-serif text-lg font-bold text-ink">${app().escapeHtml(v.ticketTitle || '未命名憑證')}</h3>
+              <h3 class="font-serif text-base sm:text-lg font-bold text-ink">${app().escapeHtml(v.ticketTitle || '未命名憑證')}</h3>
               <div class="text-xs text-ink-muted mt-1 flex flex-wrap items-center justify-between gap-2">
                 <div class="flex flex-wrap items-center gap-2 min-w-0">
                   ${v.startTime ? `<span class="font-mono text-forest-sage-dark font-medium">🕒 ${app().escapeHtml(v.startTime)}</span>` : ''}
@@ -594,12 +879,14 @@
         <div class="bg-cream-50 rounded-3xl border border-dashed border-cream-300 p-10 text-center space-y-2">
           <div class="text-2xl">🎫</div>
           <p class="font-serif text-base text-ink font-medium">目前此分類尚無交通或住宿憑證</p>
-          <p class="text-xs text-ink-muted">點擊右上角「📋 智慧貼上匯入」或「新增憑證」，把機票、高鐵與酒店訂單集中收納！</p>
+          <p class="text-xs text-ink-muted">點擊右上角「＋ 新增憑證」，可手動填寫或展開智慧貼上，把機票、高鐵與酒店訂單集中收納！</p>
         </div>
       `;
       return;
     }
 
+    voucherRenderVersion++;
+    const currentVersion = voucherRenderVersion;
     container.className = 'grid grid-cols-1 lg:grid-cols-2 gap-4';
     container.innerHTML = filtered
       .map((v) => {
@@ -608,9 +895,29 @@
         return buildTransportCardHtml(v);
       })
       .join('');
+
+    hydrateVoucherImages(container, currentVersion);
   }
 
   // ==================== MODAL & FORM STATE ====================
+  function setSmartPasteExpanded(expanded) {
+    const body = document.getElementById('voucher-smart-paste-body');
+    const btn = document.getElementById('btn-toggle-voucher-smart-paste');
+    const label = document.getElementById('voucher-smart-paste-toggle-label');
+    if (body) body.classList.toggle('hidden', !expanded);
+    if (btn) btn.setAttribute('aria-expanded', expanded ? 'true' : 'false');
+    if (label) label.textContent = expanded ? '收合 ▴' : '展開 ▾';
+  }
+
+  function setDetailsExpanded(expanded) {
+    const body = document.getElementById('voucher-details-body');
+    const btn = document.getElementById('btn-toggle-voucher-details');
+    const label = document.getElementById('voucher-details-toggle-label');
+    if (body) body.classList.toggle('hidden', !expanded);
+    if (btn) btn.setAttribute('aria-expanded', expanded ? 'true' : 'false');
+    if (label) label.textContent = expanded ? '收合 ▴' : '展開 ▾';
+  }
+
   function setModalVoucherType(type) {
     const valid = ['flight', 'train', 'hotel', 'ticket'].includes(type) ? type : 'flight';
     document.getElementById('voucher-type-input').value = valid;
@@ -619,31 +926,81 @@
       btn.classList.toggle('active', btn.dataset.voucherType === valid);
     });
 
-    const isTransport = valid === 'flight' || valid === 'train';
+    const isFlight = valid === 'flight';
+    const isTrain = valid === 'train';
+    const isTransport = isFlight || isTrain;
     const isHotel = valid === 'hotel';
     const isTicket = valid === 'ticket';
 
     document.getElementById('voucher-fields-transport')?.classList.toggle('hidden', !isTransport);
     document.getElementById('voucher-fields-hotel')?.classList.toggle('hidden', !isHotel);
     document.getElementById('voucher-fields-ticket')?.classList.toggle('hidden', !isTicket);
+    document.getElementById('voucher-details-transport')?.classList.toggle('hidden', !isTransport);
+    document.getElementById('voucher-details-hotel')?.classList.toggle('hidden', !isHotel);
+    document.getElementById('voucher-details-ticket')?.classList.toggle('hidden', !isTicket);
     document.getElementById('voucher-end-date-wrap')?.classList.toggle('hidden', !isHotel);
+    document.getElementById('voucher-end-time-wrap')?.classList.toggle('hidden', isTicket);
 
     const dateLabel = document.getElementById('voucher-date-label');
     const startTimeLabel = document.getElementById('voucher-start-time-label');
     const endTimeLabel = document.getElementById('voucher-end-time-label');
+    const codeLabel = document.getElementById('voucher-code-number-label');
+    const codeInput = document.getElementById('voucher-code-number');
+    const seatLabel = document.getElementById('voucher-seat-label');
+    const seatInput = document.getElementById('voucher-seat');
+    const termLabel = document.getElementById('voucher-terminal-label');
+    const termInput = document.getElementById('voucher-terminal');
+    const reminderLabel = document.getElementById('voucher-reminder-label');
+    const refLabel = document.getElementById('voucher-booking-ref-label');
+    const refInput = document.getElementById('voucher-booking-ref');
+    const notesLabel = document.getElementById('voucher-notes-label');
+    const notesInput = document.getElementById('voucher-notes');
 
     if (isHotel) {
       if (dateLabel) dateLabel.textContent = '入住日期 *';
       if (startTimeLabel) startTimeLabel.textContent = 'Check-in 時間';
       if (endTimeLabel) endTimeLabel.textContent = 'Check-out 時間';
+      if (refLabel) refLabel.textContent = '訂房確認編號';
+      if (refInput) refInput.placeholder = '例如：BK-98765432';
+      if (notesLabel) notesLabel.textContent = '備註（早餐 / 寄放行李 / 金額）';
+      if (notesInput) notesInput.placeholder = '例如：15:00 後入住、含雙早';
     } else if (isTicket) {
       if (dateLabel) dateLabel.textContent = '使用日期 *';
       if (startTimeLabel) startTimeLabel.textContent = '入場時間';
-      if (endTimeLabel) endTimeLabel.textContent = '結束時間（選填）';
+      if (refLabel) refLabel.textContent = '憑證 / 訂單編號';
+      if (refInput) refInput.placeholder = '例如：TK-20260401';
+      if (notesLabel) notesLabel.textContent = '備註（入場須知 / 人數 / 金額）';
+      if (notesInput) notesInput.placeholder = '例如：2 位成人，現場掃 QR Code 入場';
+    } else if (isTrain) {
+      if (dateLabel) dateLabel.textContent = '出發日期 *';
+      if (startTimeLabel) startTimeLabel.textContent = '發車時間';
+      if (endTimeLabel) endTimeLabel.textContent = '抵達時間';
+      if (codeLabel) codeLabel.textContent = '車次';
+      if (codeInput) codeInput.placeholder = '例如：G6501 / 高鐵 0812';
+      if (seatLabel) seatLabel.textContent = '車廂與座位';
+      if (seatInput) seatInput.placeholder = '例如：05車08F';
+      if (termLabel) termLabel.textContent = '檢票口 / 月台';
+      if (termInput) termInput.placeholder = '例如：B6 檢票口';
+      if (reminderLabel) reminderLabel.textContent = '🔔 啟用乘車提前提醒';
+      if (refLabel) refLabel.textContent = '取票號 / 訂單編號';
+      if (refInput) refInput.placeholder = '例如：E123456789';
+      if (notesLabel) notesLabel.textContent = '備註（車廂等級 / 攜帶提醒）';
+      if (notesInput) notesInput.placeholder = '例如：二等座、提前 20 分鐘進站';
     } else {
       if (dateLabel) dateLabel.textContent = '出發日期 *';
-      if (startTimeLabel) startTimeLabel.textContent = '出發時間';
+      if (startTimeLabel) startTimeLabel.textContent = '起飛時間';
       if (endTimeLabel) endTimeLabel.textContent = '抵達時間';
+      if (codeLabel) codeLabel.textContent = '航班號';
+      if (codeInput) codeInput.placeholder = '例如：NX862';
+      if (seatLabel) seatLabel.textContent = '座位號';
+      if (seatInput) seatInput.placeholder = '例如：12A';
+      if (termLabel) termLabel.textContent = '航廈 / 登機門';
+      if (termInput) termInput.placeholder = '例如：T1 / Gate 12';
+      if (reminderLabel) reminderLabel.textContent = '🔔 啟用值機提前提醒';
+      if (refLabel) refLabel.textContent = '訂位代號 / PNR';
+      if (refInput) refInput.placeholder = '例如：AB12CD';
+      if (notesLabel) notesLabel.textContent = '備註（行李額度 / 餐點等）';
+      if (notesInput) notesInput.placeholder = '例如：含 23kg 託運行李';
     }
   }
 
@@ -660,10 +1017,18 @@
     if (!listEl) return;
 
     listEl.innerHTML = draftImages
-      .map(
-        (url, idx) => `
-        <div class="relative w-24 h-20 rounded-xl overflow-hidden border border-cream-300 bg-white">
-          <img src="${url}" alt="待儲存截圖 ${idx + 1}" class="w-full h-full object-cover" />
+      .map((item, idx) => {
+        const directSrc = item.previewUrl || item.dataUrl || '';
+        const ref = item.imageRef || '';
+        const needsAsync = Boolean(ref && !directSrc);
+        return `
+        <div class="relative w-24 h-20 rounded-xl overflow-hidden border border-cream-300 bg-cream-200 ${needsAsync ? 'animate-pulse' : ''}">
+          <img
+            ${ref ? `data-idb-vch-ref="${app().escapeHtml(ref)}"` : ''}
+            ${directSrc ? `data-fallback-src="${directSrc}" src="${directSrc}"` : ''}
+            alt="待儲存截圖 ${idx + 1}"
+            class="w-full h-full object-cover transition-opacity duration-200 ${needsAsync ? 'opacity-0' : ''}"
+          />
           <button
             type="button"
             data-remove-draft-img="${idx}"
@@ -673,9 +1038,11 @@
             ✕
           </button>
         </div>
-      `
-      )
+      `;
+      })
       .join('');
+
+    hydrateVoucherImages(listEl);
   }
 
   function openVoucherModal(voucher = null, focusSmartPaste = false) {
@@ -696,6 +1063,10 @@
       document.getElementById('voucher-code-number').value = voucher.codeNumber || '';
       document.getElementById('voucher-seat').value = voucher.seat || '';
       document.getElementById('voucher-terminal').value = voucher.terminal || '';
+      const remCheck = document.getElementById('voucher-reminder-enabled');
+      const remMins = document.getElementById('voucher-reminder-minutes');
+      if (remCheck) remCheck.checked = Boolean(voucher.reminderEnabled);
+      if (remMins) remMins.value = String(Number(voucher.reminderMinutesBefore) || 180);
 
       document.getElementById('voucher-hotel-name').value = voucher.hotelName || '';
       document.getElementById('voucher-room-type').value = voucher.roomType || '';
@@ -710,7 +1081,20 @@
       document.getElementById('voucher-end-time').value = voucher.endTime || '';
       document.getElementById('voucher-booking-ref').value = voucher.bookingRef || '';
       document.getElementById('voucher-notes').value = voucher.notes || '';
-      draftImages = Array.isArray(voucher.images) ? [...voucher.images] : [];
+      cleanupDraftPreviewUrls();
+      removedImageRefs = [];
+      draftImages = Array.isArray(voucher.images)
+        ? voucher.images.map((entry, idx) =>
+            typeof entry === 'string'
+              ? { id: `legacy_${idx}`, dataUrl: entry, isNew: false }
+              : {
+                  id: entry.id || `vchimg_${idx}`,
+                  imageRef: entry.imageRef || '',
+                  dataUrl: entry.dataUrl || '',
+                  isNew: false,
+                }
+          )
+        : [];
     } else {
       document.getElementById('voucher-modal-title').innerHTML = '<span>🎫</span><span>新增交通或住宿憑證</span>';
       document.getElementById('voucher-edit-id').value = '';
@@ -738,8 +1122,30 @@
 
       document.getElementById('voucher-date').value = trip.startDate || '';
       document.getElementById('voucher-end-date').value = trip.endDate || '';
+      const remCheck = document.getElementById('voucher-reminder-enabled');
+      const remMins = document.getElementById('voucher-reminder-minutes');
+      if (remCheck) remCheck.checked = false;
+      if (remMins) remMins.value = '180';
+      cleanupDraftPreviewUrls();
+      removedImageRefs = [];
       draftImages = [];
     }
+
+    // 智慧貼上區：預設收合為一行切換鈕，使用者可在新增／編輯流程中按需展開
+    setSmartPasteExpanded(Boolean(focusSmartPaste));
+
+    // 更多細節與提醒：編輯既有憑證且含次要欄位值時自動展開，否則預設收合
+    const hasSecondaryDetails = Boolean(
+      voucher &&
+        (voucher.seat ||
+          voucher.terminal ||
+          voucher.reminderEnabled ||
+          voucher.roomType ||
+          voucher.address ||
+          voucher.venue ||
+          voucher.notes)
+    );
+    setDetailsExpanded(hasSecondaryDetails);
 
     renderDraftImagePreviews();
     modal.classList.remove('hidden');
@@ -751,6 +1157,9 @@
   }
 
   function closeVoucherModal() {
+    cleanupDraftPreviewUrls();
+    draftImages = [];
+    removedImageRefs = [];
     const modal = document.getElementById('voucher-modal');
     if (!modal) return;
     modal.classList.add('hidden');
@@ -839,7 +1248,6 @@
   function bindEvents() {
     // Open Modal Buttons
     document.getElementById('btn-open-voucher-modal')?.addEventListener('click', () => openVoucherModal(null, false));
-    document.getElementById('btn-open-voucher-smart-paste')?.addEventListener('click', () => openVoucherModal(null, true));
 
     // Close Modal Buttons
     document.getElementById('btn-close-voucher-modal')?.addEventListener('click', closeVoucherModal);
@@ -869,7 +1277,23 @@
       setModalVoucherType(btn.dataset.voucherType);
     });
 
-    // Method A: Run Smart Paste Parser
+    // Collapsible Smart Paste & Secondary Details Toggles inside Voucher Modal
+    document.getElementById('btn-toggle-voucher-smart-paste')?.addEventListener('click', () => {
+      const body = document.getElementById('voucher-smart-paste-body');
+      const willOpen = body?.classList.contains('hidden');
+      setSmartPasteExpanded(Boolean(willOpen));
+      if (willOpen) {
+        setTimeout(() => document.getElementById('voucher-smart-paste-input')?.focus(), 40);
+      }
+    });
+
+    document.getElementById('btn-toggle-voucher-details')?.addEventListener('click', () => {
+      const body = document.getElementById('voucher-details-body');
+      const willOpen = body?.classList.contains('hidden');
+      setDetailsExpanded(Boolean(willOpen));
+    });
+
+    // Method A: Run Smart Paste Parser (only writes non-empty parsed fields; preserves manual inputs)
     document.getElementById('btn-run-smart-paste')?.addEventListener('click', () => {
       const raw = document.getElementById('voucher-smart-paste-input')?.value || '';
       const statusEl = document.getElementById('voucher-smart-paste-status');
@@ -881,31 +1305,49 @@
       }
 
       setModalVoucherType(parsed.type);
-      if (parsed.origin) document.getElementById('voucher-origin').value = parsed.origin;
-      if (parsed.destination) document.getElementById('voucher-destination').value = parsed.destination;
-      if (parsed.codeNumber) document.getElementById('voucher-code-number').value = parsed.codeNumber;
-      if (parsed.seat) document.getElementById('voucher-seat').value = parsed.seat;
-      if (parsed.terminal) document.getElementById('voucher-terminal').value = parsed.terminal;
-      if (parsed.hotelName) document.getElementById('voucher-hotel-name').value = parsed.hotelName;
-      if (parsed.roomType) document.getElementById('voucher-room-type').value = parsed.roomType;
-      if (parsed.address) document.getElementById('voucher-address').value = parsed.address;
-      if (parsed.date) document.getElementById('voucher-date').value = parsed.date;
-      if (parsed.endDate) document.getElementById('voucher-end-date').value = parsed.endDate;
-      if (parsed.startTime) document.getElementById('voucher-start-time').value = parsed.startTime;
-      if (parsed.endTime) document.getElementById('voucher-end-time').value = parsed.endTime;
-      if (parsed.bookingRef) document.getElementById('voucher-booking-ref').value = parsed.bookingRef;
+      const fillIfPresent = (id, val) => {
+        if (!val) return;
+        const el = document.getElementById(id);
+        if (el) el.value = val;
+      };
+
+      fillIfPresent('voucher-origin', parsed.origin);
+      fillIfPresent('voucher-destination', parsed.destination);
+      fillIfPresent('voucher-code-number', parsed.codeNumber);
+      fillIfPresent('voucher-seat', parsed.seat);
+      fillIfPresent('voucher-terminal', parsed.terminal);
+      fillIfPresent('voucher-hotel-name', parsed.hotelName);
+      fillIfPresent('voucher-room-type', parsed.roomType);
+      fillIfPresent('voucher-address', parsed.address);
+      fillIfPresent('voucher-ticket-title', parsed.ticketTitle);
+      fillIfPresent('voucher-venue', parsed.venue);
+      fillIfPresent('voucher-date', parsed.date);
+      fillIfPresent('voucher-end-date', parsed.endDate);
+      fillIfPresent('voucher-start-time', parsed.startTime);
+      fillIfPresent('voucher-end-time', parsed.endTime);
+      fillIfPresent('voucher-booking-ref', parsed.bookingRef);
+
       if (parsed.amount) {
         const notesEl = document.getElementById('voucher-notes');
-        notesEl.value = notesEl.value ? `${notesEl.value} · 金額 ${parsed.amount}` : `金額參考：${parsed.amount}`;
+        if (notesEl && !notesEl.value.includes(parsed.amount)) {
+          notesEl.value = notesEl.value ? `${notesEl.value} · 金額 ${parsed.amount}` : `金額參考：${parsed.amount}`;
+        }
       }
 
-      if (statusEl) {
-        statusEl.textContent = `✨ 已自動辨識並填入 ${parsed.matchedCount} 項資訊，請確認或微調後儲存！`;
+      // 若智慧辨識填入了次要細節欄位，自動展開「更多細節與提醒」供用戶核對
+      if (parsed.seat || parsed.terminal || parsed.roomType || parsed.address || parsed.venue || parsed.amount) {
+        setDetailsExpanded(true);
       }
-      app().showToast(`智慧辨識完成，已自動填入 ${parsed.matchedCount} 個欄位！`, 'success');
+
+      const typeLabel = TYPE_DISPLAY_NAMES[parsed.type] || parsed.type;
+      const summaryItems = [`類型：${typeLabel}`, ...(parsed.matchedFields || [])];
+      if (statusEl) {
+        statusEl.textContent = `✨ 已辨識（${summaryItems.join(' · ')}），未抓到的欄位可直接微調，已填內容不會被清空。`;
+      }
+      app().showToast(`智慧辨識完成，已填入 ${parsed.matchedCount} 項欄位`, 'success');
     });
 
-    // Method B: Image Upload (max 2 compressed images)
+    // Method B: Image Upload (max 2 compressed Blobs -> IndexedDB on save)
     document.getElementById('voucher-image-input')?.addEventListener('change', async (e) => {
       const files = Array.from(e.target.files || []);
       e.target.value = '';
@@ -920,8 +1362,14 @@
       for (const file of files.slice(0, remaining)) {
         if (!file.type.startsWith('image/')) continue;
         try {
-          const dataUrl = await compressVoucherImage(file);
-          draftImages.push(dataUrl);
+          const blob = await compressVoucherImageToBlob(file);
+          const previewUrl = URL.createObjectURL(blob);
+          draftImages.push({
+            id: app().uid('vchimg'),
+            blob,
+            previewUrl,
+            isNew: true,
+          });
         } catch {
           app().showToast('圖片處理失敗，請換一張圖片試試', 'error');
         }
@@ -933,13 +1381,22 @@
       const btn = e.target.closest('[data-remove-draft-img]');
       if (!btn) return;
       const idx = Number(btn.dataset.removeDraftImg);
+      const removed = draftImages[idx];
+      if (removed?.isNew && removed?.previewUrl) {
+        try {
+          URL.revokeObjectURL(removed.previewUrl);
+        } catch {}
+      } else if (removed?.imageRef) {
+        removedImageRefs.push(removed.imageRef);
+      }
       draftImages.splice(idx, 1);
       renderDraftImagePreviews();
     });
 
-    // Submit Voucher Form
-    document.getElementById('voucher-form')?.addEventListener('submit', (e) => {
+    // Submit Voucher Form (async IndexedDB persistence)
+    document.getElementById('voucher-form')?.addEventListener('submit', async (e) => {
       e.preventDefault();
+      const trip = app().getState();
       const vouchers = ensureVouchersArray();
       const editId = document.getElementById('voucher-edit-id').value;
       const type = document.getElementById('voucher-type-input').value || 'flight';
@@ -962,7 +1419,11 @@
         endTime: document.getElementById('voucher-end-time').value,
         bookingRef: document.getElementById('voucher-booking-ref').value.trim(),
         notes: document.getElementById('voucher-notes').value.trim(),
-        images: [...draftImages],
+        reminderEnabled:
+          (type === 'flight' || type === 'train') &&
+          Boolean(document.getElementById('voucher-reminder-enabled')?.checked),
+        reminderMinutesBefore: Number(document.getElementById('voucher-reminder-minutes')?.value) || 180,
+        images: [],
       };
 
       // Basic validation per type
@@ -979,6 +1440,29 @@
         return;
       }
 
+      // Persist newly uploaded images to IndexedDB as Blobs
+      const persistedImages = [];
+      for (const item of draftImages) {
+        if (item.isNew && item.blob) {
+          const saved = await window.TravelStorage.saveImage(trip.id, item.id, item.blob, 'voucher_image');
+          const imgObj = { id: item.id, imageRef: saved.key };
+          if (!saved.storedInIdb && saved.fallbackDataUrl) {
+            imgObj.dataUrl = saved.fallbackDataUrl;
+          }
+          persistedImages.push(imgObj);
+        } else {
+          const imgObj = { id: item.id, imageRef: item.imageRef || '' };
+          if (!imgObj.imageRef && item.dataUrl) imgObj.dataUrl = item.dataUrl;
+          persistedImages.push(imgObj);
+        }
+      }
+      payload.images = persistedImages;
+
+      // Clean up images removed during editing
+      for (const oldRef of removedImageRefs) {
+        await window.TravelStorage?.deleteImage(oldRef);
+      }
+
       if (editId) {
         const idx = vouchers.findIndex((v) => v.id === editId);
         if (idx !== -1) {
@@ -993,6 +1477,8 @@
       app().saveState();
       render();
       closeVoucherModal();
+      app().refreshStorageWarning?.();
+      window.TravelReminders?.refresh?.();
     });
 
     // Card Actions Delegation (Copy PNR, Lightbox, Sync to Itinerary, Edit, Delete)
@@ -1013,15 +1499,24 @@
         const vouchers = ensureVouchersArray();
         const v = vouchers.find((x) => x.id === lbBtn.dataset.openLightbox);
         const imgIdx = Number(lbBtn.dataset.imgIndex) || 0;
-        const src = v?.images?.[imgIdx];
-        if (src) {
-          const title =
-            v.type === 'hotel'
-              ? v.hotelName
-              : v.type === 'ticket'
-              ? v.ticketTitle
-              : `${v.codeNumber || ''} ${v.origin || ''} ➔ ${v.destination || ''}`;
-          openLightbox(src, title.trim());
+        const entry = v?.images?.[imgIdx];
+        if (entry) {
+          const ref = getEntryImageRef(entry);
+          const fallback = getEntryFallbackUrl(entry);
+          const src = ref && window.TravelStorage
+            ? await window.TravelStorage.getImageUrl(ref, fallback)
+            : fallback;
+          if (src) {
+            const title =
+              v.type === 'hotel'
+                ? v.hotelName
+                : v.type === 'ticket'
+                ? v.ticketTitle
+                : `${v.codeNumber || ''} ${v.origin || ''} ➔ ${v.destination || ''}`;
+            openLightbox(src, title.trim());
+          } else {
+            app().showToast('圖片載入失敗，請確認瀏覽器儲存資料是否完整', 'error');
+          }
         }
         return;
       }
@@ -1046,9 +1541,18 @@
       if (delBtn) {
         const trip = app().getState();
         const id = delBtn.dataset.deleteVoucher;
+        const target = ensureVouchersArray().find((x) => x.id === id);
+        if (target && Array.isArray(target.images) && window.TravelStorage) {
+          for (const entry of target.images) {
+            const ref = getEntryImageRef(entry);
+            if (ref) await window.TravelStorage.deleteImage(ref);
+          }
+        }
         trip.vouchers = ensureVouchersArray().filter((x) => x.id !== id);
         app().saveState();
         render();
+        app().refreshStorageWarning?.();
+        window.TravelReminders?.refresh?.();
         app().showToast('已刪除該張憑證', 'info');
       }
     });

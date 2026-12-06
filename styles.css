@@ -78,6 +78,72 @@ body {
   background-size: 2px 10px;
 }
 
+/* Itinerary Drag & Drop Reorder Styles (Pointer Events / Touch friendly) */
+.spot-drag-handle,
+[data-spot-drag-handle] {
+  touch-action: none;
+  cursor: grab;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+}
+.spot-drag-handle:active,
+[data-spot-drag-handle]:active {
+  cursor: grabbing;
+}
+
+body.is-spot-dragging {
+  user-select: none;
+  -webkit-user-select: none;
+  overscroll-behavior: contain;
+}
+
+.spot-card-dragging {
+  opacity: 0.35;
+}
+
+.spot-drag-ghost {
+  position: fixed;
+  z-index: 70;
+  pointer-events: none;
+  touch-action: none;
+  border-radius: 1rem;
+  background-color: #FFFFFF;
+  border: 1.5px solid #6B8E78;
+  box-shadow: 0 18px 36px -12px rgba(44, 62, 53, 0.28);
+  padding: 0.75rem 1rem;
+  max-width: 340px;
+  transform: scale(1.02);
+}
+
+.spot-drop-before {
+  box-shadow: 0 -3px 0 0 #6B8E78;
+}
+
+.spot-drop-after {
+  box-shadow: 0 3px 0 0 #6B8E78;
+}
+
+.day-tab-drop-ready {
+  border-style: dashed !important;
+  border-color: #6B8E78 !important;
+}
+
+.day-tab-drop-hover {
+  background-color: #6B8E78 !important;
+  color: #FFFFFF !important;
+  border-color: #567561 !important;
+  transform: scale(1.05);
+  box-shadow: 0 6px 16px -4px rgba(107, 142, 120, 0.45);
+}
+
+/* Map <-> Timeline Bidirectional Focus Highlight */
+.spot-card-highlighted > .rounded-2xl {
+  border-color: #6B8E78 !important;
+  background-color: #E6EDE8 !important;
+  box-shadow: 0 0 0 3px rgba(107, 142, 120, 0.28);
+}
+
 /* Trip Cover Color Swatch Selected Ring */
 .trip-color-swatch {
   cursor: pointer;
@@ -433,7 +499,10 @@ body {
   #delete-trip-modal,
   #ai-import-modal,
   #voucher-modal,
-  #voucher-lightbox {
+  #voucher-lightbox,
+  #reminder-settings-modal,
+  #optimize-confirm-modal,
+  #map-settings-modal {
     display: none !important;
   }
 
