@@ -390,6 +390,15 @@
 
           <div class="flex flex-wrap items-center gap-2 shrink-0">
             <button
+              id="btn-open-hotel-schedule"
+              type="button"
+              title="主動套用每日酒店出發／返回與 Check-in / Check-out 排程（支援未預訂占位）"
+              class="inline-flex items-center justify-center gap-1 px-3 py-2 rounded-2xl text-xs font-medium bg-cream-50 hover:bg-cream-200 text-ink-muted hover:text-ink border border-cream-300/90 transition-colors shrink-0 whitespace-nowrap"
+            >
+              <span>🏨 酒店排程</span>
+            </button>
+
+            <button
               id="btn-calibrate-all-times"
               type="button"
               title="依備註停留時長、兩點路程與航班錨點，一鍵校準整趟旅程（Day 1 至最後一天）的行程時間"
@@ -2565,6 +2574,91 @@
           </div>
         </div>
       </details>
+    </div>
+  </div>
+
+  <!-- ==================== MODAL: 🏨 酒店與入住排程 ==================== -->
+  <div
+    id="hotel-schedule-modal"
+    class="fixed inset-0 z-50 hidden items-center justify-center p-4 bg-ink/35 backdrop-blur-[2px]"
+    role="dialog"
+    aria-modal="true"
+    aria-labelledby="hotel-schedule-modal-title"
+  >
+    <div class="bg-cream-50 rounded-3xl border border-cream-300 shadow-xl w-full max-w-md p-5 sm:p-6 space-y-4 animate-modal-in">
+      <div class="flex items-center justify-between border-b border-cream-200 pb-3">
+        <div>
+          <h3 id="hotel-schedule-modal-title" class="font-serif text-lg font-semibold text-ink flex items-center gap-2">
+            <span>🏨</span>
+            <span>酒店與入住排程</span>
+          </h3>
+          <p class="text-[11px] text-ink-muted mt-0.5">自動帶入憑證夾酒店或建立占位，並校準往返交通與辦理時間</p>
+        </div>
+        <button
+          id="btn-close-hotel-schedule-modal"
+          type="button"
+          class="w-8 h-8 rounded-full hover:bg-cream-200 flex items-center justify-center text-ink-muted transition-colors"
+          aria-label="關閉視窗"
+        >
+          <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <line x1="18" y1="6" x2="6" y2="18" />
+            <line x1="6" y1="6" x2="18" y2="18" />
+          </svg>
+        </button>
+      </div>
+
+      <div id="hotel-schedule-voucher-summary" class="rounded-2xl bg-forest-sage-soft/55 border border-forest-sage/25 px-3.5 py-2.5 text-xs text-ink leading-relaxed">
+        偵測住宿憑證中...
+      </div>
+
+      <form id="hotel-schedule-form" class="space-y-3.5">
+        <div class="space-y-1.5">
+          <div class="text-xs font-medium text-ink-muted">套用範圍</div>
+          <div class="grid grid-cols-2 gap-2 text-xs">
+            <label class="flex items-center gap-2 p-2.5 rounded-xl bg-cream-100 border border-cream-300 cursor-pointer hover:border-forest-sage">
+              <input type="radio" name="hotel-schedule-scope" value="day" class="accent-[#6B8E78]" />
+              <span id="hotel-schedule-day-radio-label" class="font-medium text-ink">僅套用當日</span>
+            </label>
+            <label class="flex items-center gap-2 p-2.5 rounded-xl bg-cream-100 border border-cream-300 cursor-pointer hover:border-forest-sage">
+              <input type="radio" name="hotel-schedule-scope" value="all" checked class="accent-[#6B8E78]" />
+              <span class="font-medium text-ink">整趟旅程（全部天數）</span>
+            </label>
+          </div>
+        </div>
+
+        <div>
+          <label for="hotel-schedule-fallback-name" class="block text-xs font-medium text-ink-muted mb-1">
+            未預訂時的酒店占位名稱（若憑證夾已有酒店會優先帶入憑證）
+          </label>
+          <input
+            id="hotel-schedule-fallback-name"
+            type="text"
+            placeholder="酒店（待定）"
+            class="w-full px-3 py-2 rounded-xl bg-cream-100 border border-cream-300 text-sm text-ink placeholder:text-ink-light focus:outline-none focus:border-forest-sage focus:bg-white"
+          />
+        </div>
+
+        <p class="text-[11px] text-ink-muted leading-relaxed">
+          • 含 Check-in／Check-out 25 分鐘辦理緩衝與市區往返 25 分鐘預設車程。<br />
+          • 若當日已有酒店預留節點，再次套用會自動更新名稱與時間，不重複堆疊。
+        </p>
+
+        <div class="flex items-center justify-end gap-2 pt-1 border-t border-cream-200">
+          <button
+            id="btn-cancel-hotel-schedule"
+            type="button"
+            class="px-4 py-2 rounded-xl text-sm font-medium text-ink-muted hover:bg-cream-200 transition-colors"
+          >
+            取消
+          </button>
+          <button
+            type="submit"
+            class="px-5 py-2 rounded-xl text-sm font-semibold bg-forest-sage hover:bg-forest-sage-dark text-white transition-colors"
+          >
+            套用酒店排程
+          </button>
+        </div>
+      </form>
     </div>
   </div>
 

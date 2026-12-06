@@ -764,8 +764,8 @@
 
   function isFixedTimeAnchor(spot) {
     if (!spot) return false;
-    // 「前往機場／送機」需依航班起飛時間自動回推，不得被備註中的「起飛／登機」字眼鎖死
-    if (isAirportTransferSpot(spot)) return false;
+    // 「前往機場／送機」與自動生成的酒店排程節點需配合時間軸推算，不鎖死為固定錨點
+    if (isAirportTransferSpot(spot) || spot.hotelRole) return false;
     const hasExplicitTime = parseTimeToMinutes(spot.time) !== null;
     if (spot.voucherId && hasExplicitTime) return true;
     if (isFlightOrIntercitySpot(spot) && hasExplicitTime) return true;
@@ -812,6 +812,9 @@
    * 自動排除交通耗時／提前值機等非停留描述（如「乘地鐵約1小時到市區」、「提前2小時抵達」）。
    */
   function parseStayMinutes(spot) {
+    if (spot?.hotelRole === 'depart' || spot?.hotelRole === 'return') return 0;
+    if (spot?.hotelRole === 'checkin' || spot?.hotelRole === 'checkout') return 25;
+
     const rawNotes = String(spot?.notes || '').trim();
     if (rawNotes) {
       // 去除非停留時長的交通／提前值機子句，避免誤把車程當成停留時間
@@ -871,6 +874,10 @@
         return Math.max(10, Math.round((km / 4.2) * 60));
       }
       return Math.max(15, Math.min(90, Math.round((km / 20) * 60) + 10));
+    }
+    // 未預訂或無座標的酒店往返保留 25 分鐘合理市區車程緩衝
+    if (fromSpot?.hotelRole || toSpot?.hotelRole || fromSpot?.category === '住宿' || toSpot?.category === '住宿') {
+      return 25;
     }
     return 20;
   }
@@ -1009,6 +1016,230 @@
     renderAll();
     window.TravelMapUI?.refresh?.();
     showToast(`⏱️ 已完成全旅程共 ${calibratedDays} 天的時間校準（依停留時長、路程與航班錨點更新）`, 'success');
+  }
+
+  // ==================== HOTEL DEPART / RETURN & CHECK-IN / CHECK-OUT SCHEDULER ====================
+  function resolveDayHotelPlan(trip, dayNum, totalDays, fallbackName) {
+    const dayIso = getIsoDateForDay(dayNum);
+    const hotelVouchers = (trip.vouchers || []).filter((v) => v && v.type === 'hotel');
+
+    const toHotelObj = (v) => ({
+      name: String(v.hotelName || fallbackName || '酒店（待定）').trim(),
+      address: String(v.address || '').trim(),
+      checkInTime: v.startTime || '15:00',
+      checkOutTime: v.endTime || '11:00',
+      isPlaceholder: false,
+    });
+
+    let checkInHotel = null;
+    let checkOutHotel = null;
+    let stayingHotel = null;
+
+    if (dayIso && hotelVouchers.length > 0) {
+      for (const v of hotelVouchers) {
+        if (v.date === dayIso) checkInHotel = toHotelObj(v);
+        if (v.endDate === dayIso) checkOutHotel = toHotelObj(v);
+        if (v.date && v.endDate && dayIso > v.date && dayIso < v.endDate) {
+          stayingHotel = toHotelObj(v);
+        }
+      }
+    }
+
+    // 若憑證夾無對應酒店，使用「酒店（待定）」占位（單日輕旅行不插入過夜酒店）
+    if (!checkInHotel && !checkOutHotel && !stayingHotel && totalDays > 1) {
+      const placeholder = {
+        name: String(fallbackName || '').trim() || '酒店（待定）',
+        address: '',
+        checkInTime: '15:00',
+        checkOutTime: '11:00',
+        isPlaceholder: true,
+      };
+      if (dayNum === 1) {
+        checkInHotel = placeholder;
+      } else if (dayNum === totalDays) {
+        checkOutHotel = placeholder;
+      } else {
+        stayingHotel = placeholder;
+      }
+    }
+
+    return { checkInHotel, checkOutHotel, stayingHotel };
+  }
+
+  function findExistingHotelRoleSpot(daySpots, role) {
+    const byRole = daySpots.find((s) => s.hotelRole === role);
+    if (byRole) return byRole;
+    if (role === 'checkout') {
+      return daySpots.find((s) => s.category === '住宿' && /退房|check[\s-]*out/i.test(s.name || ''));
+    }
+    if (role === 'checkin') {
+      return daySpots.find((s) => s.category === '住宿' && /入住|check[\s-]*in/i.test(s.name || ''));
+    }
+    if (role === 'depart') {
+      return daySpots.find((s) => s.category === '住宿' && /出發|出发/.test(s.name || ''));
+    }
+    if (role === 'return') {
+      return daySpots.find((s) => s.category === '住宿' && /返回|回酒店/.test(s.name || ''));
+    }
+    return null;
+  }
+
+  function applyHotelScheduleForDay(trip, dayNum, totalDays, fallbackName) {
+    const { checkInHotel, checkOutHotel, stayingHotel } = resolveDayHotelPlan(trip, dayNum, totalDays, fallbackName);
+    if (!checkInHotel && !checkOutHotel && !stayingHotel) {
+      return { added: 0, updated: 0 };
+    }
+
+    const daySpots = getSortedDaySpots(dayNum, trip);
+    let added = 0;
+    let updated = 0;
+
+    const upsertRoleSpot = (role, { name, location, notes, defaultTime }) => {
+      const existing = findExistingHotelRoleSpot(daySpots, role);
+      if (existing) {
+        existing.hotelRole = role;
+        existing.name = name;
+        if (location) existing.location = location;
+        existing.notes = notes;
+        updated++;
+        return { spot: existing, isNew: false };
+      }
+      const created = {
+        id: uid('spot'),
+        day: dayNum,
+        time: defaultTime,
+        name,
+        category: '住宿',
+        location: location || '',
+        notes,
+        hotelRole: role,
+      };
+      trip.itinerary.push(created);
+      added++;
+      return { spot: created, isNew: true };
+    };
+
+    const nextOrder = [...daySpots];
+
+    // 1. 早晨：退房（Check-out）或從酒店出發
+    if (checkOutHotel) {
+      const { spot, isNew } = upsertRoleSpot('checkout', {
+        name: `🏨 ${checkOutHotel.name} 退房／寄放行李`,
+        location: checkOutHotel.address,
+        notes: checkOutHotel.isPlaceholder
+          ? '預留退房與寄放行李緩衝約 25 分鐘（日後預訂酒店後可隨時更新名稱與地址）'
+          : `預計 ${checkOutHotel.checkOutTime} 前辦理退房，預留退房／寄放行李約 25 分鐘`,
+        defaultTime: '08:30',
+      });
+      if (isNew) {
+        const firstNonFlightIdx = nextOrder.findIndex((s) => !isFlightOrIntercitySpot(s));
+        nextOrder.splice(firstNonFlightIdx === -1 ? 0 : firstNonFlightIdx, 0, spot);
+      }
+    } else if (stayingHotel) {
+      const firstSpotTime = parseTimeToMinutes(nextOrder[0]?.time);
+      const departDefault = firstSpotTime !== null ? formatMinutesToTime(Math.max(360, firstSpotTime - 30)) : '08:30';
+      const { spot, isNew } = upsertRoleSpot('depart', {
+        name: `🏨 從 ${stayingHotel.name} 出發`,
+        location: stayingHotel.address,
+        notes: stayingHotel.isPlaceholder
+          ? '每日出發起點占位，已預留往返市區約 25 分鐘車程緩衝'
+          : '從住宿酒店出發，已預留前往首站之交通時間',
+        defaultTime: departDefault,
+      });
+      if (isNew) {
+        nextOrder.unshift(spot);
+      }
+    }
+
+    // 2. 下午：Check-in 入住（入住日或換宿日）
+    if (checkInHotel) {
+      const checkInTargetMins = parseTimeToMinutes(checkInHotel.checkInTime) ?? 15 * 60;
+      const { spot, isNew } = upsertRoleSpot('checkin', {
+        name: `🏨 ${checkInHotel.name} Check-in 入住`,
+        location: checkInHotel.address,
+        notes: checkInHotel.isPlaceholder
+          ? '預留 Check-in 辦理與放行李約 25 分鐘（待預訂酒店後可替換為實際酒店名稱與地址）'
+          : `辦理入住（${checkInHotel.checkInTime} 起），預留辦理與整理行李約 25 分鐘`,
+        defaultTime: formatMinutesToTime(checkInTargetMins),
+      });
+      if (isNew) {
+        // 優先插入在抵達航班／抵達機場卡片之後，或第一個時間 >= Check-in 時段之前
+        let insertIdx = nextOrder.length;
+        const arrivalIdx = nextOrder.findIndex((s) => extractFlightArrivalMinutes(s) !== null);
+        if (arrivalIdx !== -1) {
+          insertIdx =
+            nextOrder[arrivalIdx + 1] && isAirportTransferSpot(nextOrder[arrivalIdx + 1])
+              ? arrivalIdx + 2
+              : arrivalIdx + 1;
+        } else {
+          const afternoonIdx = nextOrder.findIndex((s) => {
+            const m = parseTimeToMinutes(s.time);
+            return m !== null && m >= checkInTargetMins;
+          });
+          if (afternoonIdx !== -1) insertIdx = afternoonIdx;
+        }
+        nextOrder.splice(insertIdx, 0, spot);
+      }
+    }
+
+    // 3. 晚間：返回酒店（當晚有住宿時）
+    const nightHotel = checkInHotel || stayingHotel;
+    if (nightHotel) {
+      const { spot, isNew } = upsertRoleSpot('return', {
+        name: `🏨 返回 ${nightHotel.name}`,
+        location: nightHotel.address,
+        notes: nightHotel.isPlaceholder
+          ? '當日行程結束返回住宿占位，已計入返程交通時間'
+          : '當日行程結束返回酒店休息',
+        defaultTime: '21:00',
+      });
+      if (isNew) {
+        nextOrder.push(spot);
+      }
+    }
+
+    // 4. 統一以共用引擎重算當日時間軸（包含辦理緩衝、往返車程與航班錨點保護）
+    recalculateDayTimeline(nextOrder, trip);
+    nextOrder.forEach((s, idx) => {
+      s.order = idx;
+    });
+
+    return { added, updated };
+  }
+
+  function openHotelScheduleModal() {
+    const modal = document.getElementById('hotel-schedule-modal');
+    if (!modal) return;
+    const trip = getActiveTrip();
+    const hotelVouchers = (trip.vouchers || []).filter((v) => v && v.type === 'hotel');
+
+    const dayLabel = document.getElementById('hotel-schedule-day-radio-label');
+    if (dayLabel) dayLabel.textContent = `僅套用 Day ${uiState.activeDay}`;
+
+    const summaryEl = document.getElementById('hotel-schedule-voucher-summary');
+    if (summaryEl) {
+      if (hotelVouchers.length > 0) {
+        const names = hotelVouchers.map((v) => `${v.hotelName || '住宿'}（${v.date || '?'}→${v.endDate || '?'}）`).join('、');
+        summaryEl.textContent = `✓ 已從憑證夾偵測到 ${hotelVouchers.length} 筆住宿：${names}；未涵蓋日期將使用下方占位名稱。`;
+      } else {
+        summaryEl.textContent = '目前憑證夾尚無酒店預訂，將自動建立「酒店（待定）」占位並計入往返車程，日後訂好酒店可隨時更新。';
+      }
+    }
+
+    const fallbackInput = document.getElementById('hotel-schedule-fallback-name');
+    if (fallbackInput && !fallbackInput.value.trim()) {
+      fallbackInput.value = '酒店（待定）';
+    }
+
+    modal.classList.remove('hidden');
+    modal.classList.add('flex');
+  }
+
+  function closeHotelScheduleModal() {
+    const modal = document.getElementById('hotel-schedule-modal');
+    if (!modal) return;
+    modal.classList.add('hidden');
+    modal.classList.remove('flex');
   }
 
   function extractFlightArrivalMinutes(spot) {
@@ -3385,6 +3616,50 @@
       window.TravelMapUI?.refresh?.();
     });
 
+    document.getElementById('btn-open-hotel-schedule')?.addEventListener('click', openHotelScheduleModal);
+    document.getElementById('btn-close-hotel-schedule-modal')?.addEventListener('click', closeHotelScheduleModal);
+    document.getElementById('btn-cancel-hotel-schedule')?.addEventListener('click', closeHotelScheduleModal);
+    document.getElementById('hotel-schedule-modal')?.addEventListener('click', (e) => {
+      if (e.target.id === 'hotel-schedule-modal') closeHotelScheduleModal();
+    });
+
+    document.getElementById('hotel-schedule-form')?.addEventListener('submit', (e) => {
+      e.preventDefault();
+      const trip = getActiveTrip();
+      const totalDays = getTripDays();
+      const scope =
+        document.querySelector('input[name="hotel-schedule-scope"]:checked')?.value === 'day' ? 'day' : 'all';
+      const fallbackName =
+        document.getElementById('hotel-schedule-fallback-name')?.value.trim() || '酒店（待定）';
+
+      const targetDays =
+        scope === 'day' ? [uiState.activeDay] : Array.from({ length: totalDays }, (_, i) => i + 1);
+
+      let totalAdded = 0;
+      let totalUpdated = 0;
+      for (const d of targetDays) {
+        const res = applyHotelScheduleForDay(trip, d, totalDays, fallbackName);
+        totalAdded += res.added;
+        totalUpdated += res.updated;
+      }
+
+      saveState();
+      renderAll();
+      window.TravelMapUI?.refresh?.();
+      closeHotelScheduleModal();
+
+      if (totalAdded === 0 && totalUpdated === 0) {
+        showToast('單日行程無需安排過夜酒店節點', 'info');
+      } else if (totalAdded === 0) {
+        showToast(`🏨 已更新 ${totalUpdated} 個既有酒店排程節點並重新校準時間（無重複堆疊）`, 'success');
+      } else {
+        showToast(
+          `🏨 已套用酒店排程（新增 ${totalAdded} 個${totalUpdated > 0 ? `、更新 ${totalUpdated} 個` : ''}節點）並完成時間校準`,
+          'success'
+        );
+      }
+    });
+
     document.getElementById('btn-calibrate-all-times')?.addEventListener('click', calibrateAllTripDaysTimes);
 
     document.getElementById('btn-optimize-route')?.addEventListener('click', () => {
@@ -3421,6 +3696,7 @@
         closeTripModal();
         closeDeleteTripModal();
         closeOptimizeConfirmModal();
+        closeHotelScheduleModal();
       }
     });
 
