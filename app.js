@@ -997,21 +997,28 @@
       }
     } catch (err) {
       console.error('儲存失敗：', err);
+      const isQuotaErr =
+        err?.name === 'QuotaExceededError' || err?.code === 22 || err?.code === 1014;
+      if (isQuotaErr) {
+        const banner = document.getElementById('storage-warning-banner');
+        const textEl = document.getElementById('storage-warning-text');
+        if (textEl) {
+          textEl.textContent = '瀏覽器儲存空間已滿（寫入失敗），請立即匯出 JSON 備份以免資料遺失！';
+        }
+        if (banner) banner.classList.remove('hidden');
+      }
       showToast('瀏覽器儲存空間不足，請先匯出 JSON 備份', 'error');
     }
   }
 
-  // ==================== STORAGE QUOTA & FALLBACK WARNING BANNER ====================
+  // ==================== STORAGE QUOTA WARNING BANNER ====================
   async function refreshStorageWarning() {
     const banner = document.getElementById('storage-warning-banner');
     const textEl = document.getElementById('storage-warning-text');
     if (!banner || !textEl || !window.TravelStorage) return;
 
     const info = await window.TravelStorage.checkStorageQuota();
-    if (info.fallbackMode) {
-      textEl.textContent = `目前處於瀏覽器隱私模式或 IndexedDB 已停用（${info.fallbackReason}），圖片將降級暫存於 localStorage（容量約 5MB），建議定期匯出 JSON 備份。`;
-      banner.classList.remove('hidden');
-    } else if (info.nearLimit) {
+    if (info.supported && info.quotaBytes > 0 && info.nearLimit) {
       const pct = Math.round(info.usageRatio * 100);
       const usedStr = window.TravelStorage.formatBytes(info.usageBytes);
       const quotaStr = window.TravelStorage.formatBytes(info.quotaBytes);
@@ -1411,7 +1418,9 @@
     // Spots for current day sorted by manual order / time
     const spots = getSortedDaySpots(uiState.activeDay, trip);
 
-    document.getElementById('current-day-count').textContent = `${spots.length} 個行程`;
+    const completedCount = spots.filter((s) => Boolean(s.completed)).length;
+    document.getElementById('current-day-count').textContent =
+      spots.length > 0 ? `已完成 ${completedCount} / ${spots.length} 個行程` : '0 個行程';
 
     if (spots.length === 0) {
       timelineEl.className = 'relative';
@@ -1436,6 +1445,7 @@
     timelineEl.innerHTML = spots
       .map((spot, idx) => {
         const meta = SPOT_CATEGORIES[spot.category] || SPOT_CATEGORIES['景點'];
+        const isCompleted = Boolean(spot.completed);
         const prevSpot = idx > 0 ? spots[idx - 1] : null;
         const hasTimeInversion = prevSpot && isTimeEarlier(spot.time, prevSpot.time);
         const nextSpot = spots[idx + 1];
@@ -1451,12 +1461,12 @@
         return `
           <article class="relative pl-12 group" data-spot-card="${spot.id}">
             <!-- Timeline Dot -->
-            <div class="absolute left-[11px] top-4 w-[18px] h-[18px] rounded-full bg-cream-50 border-2 border-cream-300 flex items-center justify-center z-10">
-              <span class="w-2.5 h-2.5 rounded-full ${meta.dot}"></span>
+            <div class="absolute left-[11px] top-4 w-[18px] h-[18px] rounded-full ${isCompleted ? 'bg-forest-sage border-2 border-forest-sage text-white' : 'bg-cream-50 border-2 border-cream-300'} flex items-center justify-center z-10 transition-colors">
+              ${isCompleted ? '<span class="text-[10px] font-bold leading-none">✓</span>' : `<span class="w-2.5 h-2.5 rounded-full ${meta.dot}"></span>`}
             </div>
 
             <!-- Card -->
-            <div class="rounded-2xl bg-cream-100/65 hover:bg-cream-100 border border-cream-300/80 p-4 sm:p-5 transition-all">
+            <div class="rounded-2xl ${isCompleted ? 'bg-forest-sage-soft/35 border-forest-sage/30' : 'bg-cream-100/65 hover:bg-cream-100 border-cream-300/80'} border p-4 sm:p-5 transition-all">
               <div class="flex flex-wrap items-start justify-between gap-2">
                 <div class="flex flex-wrap items-center gap-2 min-w-0">
                   <button
@@ -1475,15 +1485,28 @@
                       <circle cx="10.5" cy="12.5" r="1.2" />
                     </svg>
                   </button>
-                  <span class="font-mono text-xs font-semibold px-2.5 py-1 rounded-lg bg-cream-50 border border-cream-300 text-ink">
+                  <input
+                    type="checkbox"
+                    data-toggle-spot-completed="${spot.id}"
+                    ${isCompleted ? 'checked' : ''}
+                    title="${isCompleted ? '取消已踩點標記' : '標記為已踩點完成'}"
+                    aria-label="標記「${escapeHtml(spot.name)}」為已完成"
+                    class="forest-checkbox shrink-0 cursor-pointer"
+                  />
+                  <span class="font-mono text-xs font-semibold px-2.5 py-1 rounded-lg bg-cream-50 border border-cream-300 ${isCompleted ? 'text-ink-muted' : 'text-ink'}">
                     ${escapeHtml(spot.time || '--:--')}
                   </span>
                   <span class="text-[11px] font-medium px-2.5 py-0.5 rounded-full ${meta.bg} ${meta.text}">
                     ${escapeHtml(spot.category || '景點')}
                   </span>
-                  <h3 class="font-serif text-base sm:text-lg font-semibold text-ink">
+                  <h3 class="font-serif text-base sm:text-lg font-semibold ${isCompleted ? 'line-through text-ink-muted' : 'text-ink'} transition-colors">
                     ${escapeHtml(spot.name)}
                   </h3>
+                  ${
+                    isCompleted
+                      ? '<span class="inline-flex items-center gap-0.5 text-[10px] px-2 py-0.5 rounded-full bg-forest-sage-soft text-forest-sage-dark font-medium">✓ 已踩點</span>'
+                      : ''
+                  }
                   ${
                     hasTimeInversion
                       ? '<span class="inline-flex items-center gap-1 text-[10px] px-2 py-0.5 rounded-full bg-forest-ochre-soft text-forest-ochre-dark border border-forest-ochre/25" title="此景點時間早於上一個景點，僅提示不自動改動時間">⏰ 時間順序與排列不一致</span>'
@@ -2340,6 +2363,29 @@
     });
   }
 
+  function updateTripModalRateHint() {
+    const hintEl = document.getElementById('trip-modal-rate-hint');
+    const currencySel = document.getElementById('trip-modal-currency');
+    if (!hintEl || !currencySel) return;
+
+    const mode = document.getElementById('trip-modal-mode')?.value || 'create';
+    const selectedCur = CURRENCIES[currencySel.value] ? currencySel.value : 'MOP';
+    const trip = getActiveTrip();
+    const homeCur = mode === 'edit' ? getHomeCurrency() : 'MOP';
+
+    if (mode === 'edit' && selectedCur === (trip.defaultCurrency || trip.localCurrency) && trip.rateSource === 'manual') {
+      hintEl.textContent = `保留已自訂匯率：1 ${selectedCur} = ${trip.exchangeRate} ${homeCur}`;
+      return;
+    }
+    if (selectedCur === homeCur) {
+      hintEl.textContent = `同幣別 1 : 1 結算（${homeCur}）`;
+      return;
+    }
+    const cached = getCachedPairRate(homeCur, selectedCur);
+    const rate = cached ? cached.rate : getReferenceRate(selectedCur, homeCur);
+    hintEl.textContent = `自動帶入參考匯率：1 ${selectedCur} ≈ ${rate} ${homeCur}`;
+  }
+
   function openTripModal(mode = 'create') {
     const modal = document.getElementById('trip-modal');
     if (!modal) return;
@@ -2393,6 +2439,7 @@
       setTripModalColor('sage');
     }
 
+    updateTripModalRateHint();
     modal.classList.remove('hidden');
     modal.classList.add('flex');
     setTimeout(() => {
@@ -2773,15 +2820,21 @@
         if (countrySel && exact.country) countrySel.value = exact.country;
         if (currencySel && exact.currency && CURRENCIES[exact.currency]) {
           currencySel.value = exact.currency;
+          updateTripModalRateHint();
         }
       }
     });
+
+    document.getElementById('trip-modal-currency')?.addEventListener('change', updateTripModalRateHint);
 
     citySuggestionsBox?.addEventListener('click', (e) => {
       const btn = e.target.closest('[data-city-pick]');
       if (!btn || !window.TravelCities) return;
       const picked = window.TravelCities.findExactCity(btn.dataset.cityPick);
-      if (picked) applyCitySelection(picked);
+      if (picked) {
+        applyCitySelection(picked);
+        updateTripModalRateHint();
+      }
     });
 
     document.getElementById('trip-modal')?.addEventListener('click', (e) => {
@@ -3033,6 +3086,18 @@
           showToast(`訂位代號：${ref}`, 'info');
         }
       }
+    });
+
+    document.getElementById('itinerary-timeline').addEventListener('change', (e) => {
+      const checkEl = e.target.closest('[data-toggle-spot-completed]');
+      if (!checkEl) return;
+      const spotId = checkEl.dataset.toggleSpotCompleted;
+      const trip = getActiveTrip();
+      const target = (trip.itinerary || []).find((s) => s.id === spotId);
+      if (!target) return;
+      target.completed = Boolean(checkEl.checked);
+      saveState();
+      renderItinerary();
     });
 
     document.getElementById('itinerary-timeline').addEventListener('click', (e) => {
@@ -3506,12 +3571,46 @@
     window.TravelMapUI?.refresh?.();
   }
 
+  function prefillExpenseForm({ title = '', date = '', category = '' } = {}) {
+    switchMainTab('manager');
+    switchSubTab('expenses');
+    resetExpenseForm();
+
+    const titleEl = document.getElementById('expense-title');
+    const dateEl = document.getElementById('expense-date');
+    const catEl = document.getElementById('expense-category');
+    const curEl = document.getElementById('expense-currency');
+    const amtEl = document.getElementById('expense-amount');
+
+    if (titleEl && title) titleEl.value = String(title).trim();
+    if (dateEl && /^\d{4}-\d{2}-\d{2}$/.test(String(date || ''))) {
+      dateEl.value = date;
+    }
+    if (catEl && category && Array.from(catEl.options).some((o) => o.value === category)) {
+      catEl.value = category;
+    }
+    if (curEl) {
+      const localCur = getLocalCurrency();
+      if (Array.from(curEl.options).some((o) => o.value === localCur)) {
+        curEl.value = localCur;
+      }
+    }
+    if (amtEl) amtEl.value = '';
+    updateExpenseFormPreview();
+
+    requestAnimationFrame(() => {
+      document.getElementById('expense-form')?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      amtEl?.focus();
+    });
+  }
+
   // Expose shared bridge for journal.js, advisor.js, vouchers.js, reminders.js, map-ui.js & cloud-sync.js
   window.TravelApp = {
     getState: () => getActiveTrip(),
     getStore: () => store,
     getLocalUpdatedAt,
     applyCloudStore,
+    prefillExpenseForm,
     getActiveDay: () => uiState.activeDay,
     setActiveDay,
     getSortedDaySpots,

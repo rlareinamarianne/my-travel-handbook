@@ -155,12 +155,8 @@
     }
 
     // Toggle button state
-    const toggleBtn = document.getElementById('btn-toggle-route-map');
-    const toggleLabel = document.getElementById('btn-toggle-route-map-label');
     const bodyEl = document.getElementById('route-map-body');
-    if (toggleBtn) toggleBtn.setAttribute('aria-expanded', String(mapExpanded));
-    if (toggleLabel) toggleLabel.textContent = mapExpanded ? '收合路線地圖 ▴' : '🗺️ 展開路線地圖';
-    if (bodyEl) bodyEl.classList.toggle('hidden', !mapExpanded);
+    if (bodyEl) bodyEl.classList.remove('hidden');
 
     // Scope buttons
     document.querySelectorAll('#map-scope-toggle [data-map-scope]').forEach((btn) => {
@@ -458,19 +454,6 @@
 
   // ==================== EVENT BINDINGS ====================
   function bindEvents() {
-    // Expand / Collapse Route Map (lazy load SDK on first expand)
-    document.getElementById('btn-toggle-route-map')?.addEventListener('click', () => {
-      const trip = app().getState();
-      mapExpanded = !mapExpanded;
-      writeTripExpandedPref(trip.id, mapExpanded);
-      updateHeaderAndSummary();
-      if (mapExpanded) {
-        syncMapView();
-      } else {
-        core().destroyActiveMap();
-      }
-    });
-
     // Scope Toggle (Day vs All)
     document.getElementById('map-scope-toggle')?.addEventListener('click', (e) => {
       const btn = e.target.closest('[data-map-scope]');

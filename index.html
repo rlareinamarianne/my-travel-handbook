@@ -552,18 +552,6 @@
                   本日 0 個景點，其中 0 個有座標
                 </span>
               </div>
-
-              <div class="flex items-center gap-1.5 shrink-0">
-                <button
-                  id="btn-toggle-route-map"
-                  type="button"
-                  aria-expanded="true"
-                  aria-controls="route-map-body"
-                  class="lg:hidden inline-flex items-center gap-1 px-2.5 py-1 rounded-xl text-xs font-medium bg-cream-100 hover:bg-forest-sage-soft text-forest-sage-dark border border-forest-sage/30 transition-colors"
-                >
-                  <span id="btn-toggle-route-map-label">收合地圖 ▴</span>
-                </button>
-              </div>
             </div>
 
             <!-- Mild Dismissible Guidance when Mainland China Trip has no AMap BYO Key -->
@@ -1546,6 +1534,7 @@
             >
               <!-- Populated dynamically from CURRENCIES -->
             </select>
+            <p id="trip-modal-rate-hint" class="text-[11px] text-forest-sage-dark mt-1 font-mono"></p>
           </div>
         </div>
 

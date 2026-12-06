@@ -456,7 +456,8 @@
         result.usageBytes = usage;
         result.quotaBytes = quota;
         result.usageRatio = quota > 0 ? usage / quota : 0;
-        result.nearLimit = result.usageRatio >= 0.8 || (quota > 0 && quota - usage < 10 * 1024 * 1024);
+        // 僅在已用容量確實達總配額 80% 以上時才判定接近上限，避免低初始配額瀏覽器誤報
+        result.nearLimit = quota > 0 && result.usageRatio >= 0.8;
       } catch {}
     }
 

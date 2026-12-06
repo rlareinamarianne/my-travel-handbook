@@ -614,13 +614,23 @@
   function buildCardFooterHtml(voucher) {
     return `
       <div class="pt-3 mt-3 border-t border-cream-200 flex flex-wrap items-center justify-between gap-2">
-        <button
-          type="button"
-          data-sync-voucher="${voucher.id}"
-          class="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl text-xs font-medium bg-forest-sage-soft hover:bg-forest-sage text-forest-sage-dark hover:text-white transition-colors"
-        >
-          <span>📅 同步至行程表</span>
-        </button>
+        <div class="flex flex-wrap items-center gap-1.5">
+          <button
+            type="button"
+            data-sync-voucher="${voucher.id}"
+            class="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl text-xs font-medium bg-forest-sage-soft hover:bg-forest-sage text-forest-sage-dark hover:text-white transition-colors"
+          >
+            <span>📅 同步至行程</span>
+          </button>
+          <button
+            type="button"
+            data-prefill-expense="${voucher.id}"
+            title="帶入旅費記帳本快速記帳"
+            class="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl text-xs font-medium bg-forest-ochre-soft/85 hover:bg-forest-ochre text-forest-ochre-dark hover:text-white transition-colors"
+          >
+            <span>💰 記帳</span>
+          </button>
+        </div>
 
         <div class="flex items-center gap-1">
           <button
@@ -1521,6 +1531,30 @@
           } else {
             app().showToast('圖片載入失敗，請確認瀏覽器儲存資料是否完整', 'error');
           }
+        }
+        return;
+      }
+
+      const prefillBtn = e.target.closest('[data-prefill-expense]');
+      if (prefillBtn) {
+        const vouchers = ensureVouchersArray();
+        const v = vouchers.find((x) => x.id === prefillBtn.dataset.prefillExpense);
+        if (v && typeof app().prefillExpenseForm === 'function') {
+          let title = '';
+          let category = '交通移動';
+          if (v.type === 'hotel') {
+            title = v.hotelName || '酒店住宿';
+            category = '住宿飯店';
+          } else if (v.type === 'ticket') {
+            title = v.ticketTitle || '門票體驗';
+            category = '門票體驗';
+          } else {
+            const route = v.origin && v.destination ? `${v.origin}→${v.destination}` : v.origin || v.destination || '';
+            title = [v.codeNumber, route].filter(Boolean).join(' ') || (v.type === 'train' ? '高鐵／火車票' : '機票');
+            category = '交通移動';
+          }
+          app().prefillExpenseForm({ title, date: v.date || '', category });
+          app().showToast('已帶入憑證項目與日期，請直接輸入金額記帳', 'info');
         }
         return;
       }

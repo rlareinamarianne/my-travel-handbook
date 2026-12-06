@@ -13,12 +13,13 @@
 // ==================== Firebase 專案設定（可於此處填入後推送 GitHub，三裝置免重複貼上） ====================
 // 取得方式：Firebase Console -> 專案設定 -> 您的應用程式（網頁）-> SDK 設定與配置
 const DEFAULT_FIREBASE_CONFIG = {
-  apiKey: '',
-  authDomain: '',
-  projectId: '',
-  storageBucket: '',
-  messagingSenderId: '',
-  appId: '',
+  apiKey: 'AIzaSyB93qnGNdWtYJ_CEt_HDw3TtTr7x0eKQBQ',
+  authDomain: 'my-travel-handbook-13c34.firebaseapp.com',
+  projectId: 'my-travel-handbook-13c34',
+  storageBucket: 'my-travel-handbook-13c34.firebasestorage.app',
+  messagingSenderId: '89376260865',
+  appId: '1:89376260865:web:516ed0a1914ec5f4f1d100',
+  measurementId: 'G-DBY8M8VX79',
 };
 
 const FIREBASE_VERSION = '10.14.1';
