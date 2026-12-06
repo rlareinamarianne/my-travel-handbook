@@ -662,19 +662,21 @@
       amapUrl = `https://uri.amap.com/marker?position=${gcjLng},${gcjLat}&name=${encodeURIComponent(markerName)}&src=travel-handbook&callnative=0`;
     }
 
-    const preferAmap =
-      (hasCoord && window.TravelGeo?.isInChinaMainland?.(rawLat, rawLon)) ||
-      isMainlandChinaQuery(searchKeyword);
+    const activeTrip = getActiveTrip();
+    const tripIsMainland = window.TravelMapCore?.detectRecommendedEngine
+      ? Boolean(window.TravelMapCore.detectRecommendedEngine(activeTrip)?.isMainlandTrip)
+      : isMainlandChinaQuery(`${activeTrip?.country || ''} ${activeTrip?.destinationCity || ''}`);
+    const preferAmap = hasCoord
+      ? Boolean(window.TravelGeo?.isInChinaMainland?.(rawLat, rawLon))
+      : tripIsMainland;
 
     const primaryCls =
       'inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-medium bg-forest-sage hover:bg-forest-sage-dark text-white border border-forest-sage transition-colors shrink-0';
-    const secondaryCls =
-      'inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-medium bg-cream-50 hover:bg-forest-sage-soft text-forest-sage-dark border border-forest-sage/35 transition-colors shrink-0';
 
-    const googleBtn = `<a href="${googleUrl}" target="_blank" rel="noopener noreferrer" title="在 Google 地圖開啟導航" class="${preferAmap ? secondaryCls : primaryCls}">🗺️ Google 地圖</a>`;
-    const amapBtn = `<a href="${amapUrl}" target="_blank" rel="noopener noreferrer" title="在高德地圖開啟定位與導航" class="${preferAmap ? primaryCls : secondaryCls}">🧭 高德地圖</a>`;
-
-    return `<span class="inline-flex flex-wrap items-center gap-1.5">${preferAmap ? `${amapBtn}${googleBtn}` : `${googleBtn}${amapBtn}`}</span>`;
+    // 一地一主力地圖：中國內地僅顯示高德地圖；境外與港澳台僅顯示 Google 地圖
+    return preferAmap
+      ? `<a href="${amapUrl}" target="_blank" rel="noopener noreferrer" title="在高德地圖開啟定位與導航" class="${primaryCls}">🧭 高德地圖</a>`
+      : `<a href="${googleUrl}" target="_blank" rel="noopener noreferrer" title="在 Google 地圖開啟導航" class="${primaryCls}">🗺️ Google 地圖</a>`;
   }
 
   function hasValidCoords(spot) {
@@ -721,12 +723,59 @@
     }
   }
 
+  // ==================== INTERCITY / FLIGHT ANCHOR DETECTION ====================
+  const FLIGHT_CODE_RE =
+    /\b(?:CX|NX|BR|CI|JX|JL|NH|SQ|KE|OZ|UO|HX|MU|CA|CZ|HU|FM|TR|MM|GK|IT|AK|FD|TG|VN|MH|PR|QF|UA|AA|DL|BA|LH|AF|KL|EK|QR|3U|ZH|MF|9C|HO|HB|TW|LJ|ZE|7C)\s?\d{2,4}\b/i;
+  const RAIL_CODE_RE = /\b[GDCZTK]\d{1,4}\b/i;
+
+  function isFlightOrIntercitySpot(spot) {
+    if (!spot) return false;
+    const text = `${spot.name || ''} ${spot.location || ''}`;
+    if (FLIGHT_CODE_RE.test(text) || RAIL_CODE_RE.test(text)) return true;
+    if (/(?:→|➔|->|飛往|飞往|飛回|飞回)/.test(text)) return true;
+    if (/(?:航班|起飛|起飞|降落|登機|登机|值機|值机|高鐵|高铁|動車|动车)/.test(text)) return true;
+    return false;
+  }
+
+  function isAirportTransferSpot(spot) {
+    if (!spot) return false;
+    const text = `${spot.name || ''} ${spot.location || ''}`;
+    return /(?:前往.*(?:機場|机场)|接機|接机|送機|送机|去機場|去机场|機場大巴|机场大巴|機場快線|机场快线|(?:國際機場|国际机场|機場|机场)\s*T[123])/i.test(
+      text
+    );
+  }
+
+  function isRouteAnchorSpot(spot) {
+    if (!spot) return false;
+    return isFlightOrIntercitySpot(spot) || isAirportTransferSpot(spot) || spot.category === '交通';
+  }
+
+  function shouldSkipIntracityLeg(fromSpot, toSpot) {
+    if (!fromSpot || !toSpot) return true;
+    if (isFlightOrIntercitySpot(fromSpot) || isFlightOrIntercitySpot(toSpot)) return true;
+    if (hasValidCoords(fromSpot) && hasValidCoords(toSpot)) {
+      if (haversineKm(fromSpot.lat, fromSpot.lon, toSpot.lat, toSpot.lon) > 120) return true;
+    }
+    return false;
+  }
+
   async function optimizeActiveDayRoute() {
     const trip = getActiveTrip();
     const btn = document.getElementById('btn-optimize-route');
+
+    // 先嚴格依明確時間（HH:MM）排序；若同時間遇「前往機場」與「航班」，確保前往機場排在航班之前
     const daySpots = trip.itinerary
       .filter((s) => Number(s.day) === uiState.activeDay)
-      .sort((a, b) => (a.time || '').localeCompare(b.time || ''));
+      .sort((a, b) => {
+        const ta = parseTimeToMinutes(a.time);
+        const tb = parseTimeToMinutes(b.time);
+        if (ta !== null && tb !== null && ta !== tb) return ta - tb;
+        if (ta !== null && tb === null) return -1;
+        if (ta === null && tb !== null) return 1;
+        if (isAirportTransferSpot(a) && isFlightOrIntercitySpot(b)) return -1;
+        if (isFlightOrIntercitySpot(a) && isAirportTransferSpot(b)) return 1;
+        return 0;
+      });
 
     if (daySpots.length < 2) {
       showToast(`Day ${uiState.activeDay} 至少需要 2 個景點才能進行順路排序`, 'info');
@@ -736,14 +785,14 @@
     const originalHtml = btn ? btn.innerHTML : '';
     if (btn) {
       btn.disabled = true;
-      btn.textContent = '🧭 計算最短路徑中...';
+      btn.textContent = '🧭 計算順路中...';
     }
 
     try {
-      // Auto-fill missing coordinates via Nominatim so manually typed/imported spots can also be optimized
-      const missing = daySpots.filter((s) => !hasValidCoords(s));
+      // 僅針對市內彈性景點補齊缺漏座標（跳過跨城航班，避免將航班目的地誤定位至他城）
+      const missing = daySpots.filter((s) => !hasValidCoords(s) && !isFlightOrIntercitySpot(s));
       for (const spot of missing.slice(0, 6)) {
-        const q = spot.location ? `${spot.name} ${spot.location}` : spot.name;
+        const q = [trip.destinationCity, spot.name, spot.location].filter(Boolean).join(' ');
         const coords = await geocodeSpotQuick(q);
         if (coords) {
           spot.lat = coords.lat;
@@ -751,49 +800,103 @@
         }
       }
 
-      const withCoords = daySpots.filter((s) => hasValidCoords(s));
-      const withoutCoords = daySpots.filter((s) => !hasValidCoords(s));
-
-      if (withCoords.length < 2) {
-        showToast('找不到足夠的景點經緯度座標，建議從上方「地點靈感探索」加入景點後再排順路', 'error');
-        return;
+      // 依固定時間錨點（航班、前往機場、交通節點）分段；只對同段內的市內彈性景點做順路微調
+      const segments = [];
+      let currentFlex = [];
+      for (const spot of daySpots) {
+        if (isRouteAnchorSpot(spot)) {
+          if (currentFlex.length > 0) {
+            segments.push({ type: 'flex', items: currentFlex });
+            currentFlex = [];
+          }
+          segments.push({ type: 'anchor', item: spot });
+        } else {
+          currentFlex.push(spot);
+        }
+      }
+      if (currentFlex.length > 0) {
+        segments.push({ type: 'flex', items: currentFlex });
       }
 
-      // Nearest-Neighbor Haversine starting from the first spot of the day
-      const startSpot = hasValidCoords(daySpots[0]) ? daySpots[0] : withCoords[0];
-      const remaining = withCoords.filter((s) => s.id !== startSpot.id);
-      const ordered = [startSpot];
+      const finalOrder = [];
+      let optimizedBlocks = 0;
       let totalKm = 0;
 
-      while (remaining.length > 0) {
-        const current = ordered[ordered.length - 1];
-        let bestIdx = 0;
-        let bestDist = Infinity;
-        for (let i = 0; i < remaining.length; i++) {
-          const d = haversineKm(current.lat, current.lon, remaining[i].lat, remaining[i].lon);
-          if (d < bestDist) {
-            bestDist = d;
-            bestIdx = i;
+      for (const seg of segments) {
+        if (seg.type === 'anchor') {
+          // 錨點嚴格保留原時間與原相對順序，絕不被排到較早時間前或「前往機場」之前
+          finalOrder.push(seg.item);
+          continue;
+        }
+
+        const block = seg.items;
+        const withCoords = block.filter((s) => hasValidCoords(s));
+        const withoutCoords = block.filter((s) => !hasValidCoords(s));
+
+        if (withCoords.length < 2) {
+          block.forEach((s) => finalOrder.push(s));
+          continue;
+        }
+
+        optimizedBlocks++;
+        // 若此段之前已有前一個座標點，以最接近前點的景點為起點；否則以本段首個景點為起點
+        const prevPlaced = [...finalOrder].reverse().find((s) => hasValidCoords(s));
+        let startSpot = hasValidCoords(block[0]) ? block[0] : withCoords[0];
+        if (prevPlaced) {
+          let bestStartDist = Infinity;
+          for (const cand of withCoords) {
+            const d = haversineKm(prevPlaced.lat, prevPlaced.lon, cand.lat, cand.lon);
+            if (d < bestStartDist) {
+              bestStartDist = d;
+              startSpot = cand;
+            }
           }
         }
-        totalKm += bestDist;
-        ordered.push(remaining.splice(bestIdx, 1)[0]);
+
+        const remaining = withCoords.filter((s) => s.id !== startSpot.id);
+        const ordered = [startSpot];
+        while (remaining.length > 0) {
+          const current = ordered[ordered.length - 1];
+          let bestIdx = 0;
+          let bestDist = Infinity;
+          for (let i = 0; i < remaining.length; i++) {
+            const d = haversineKm(current.lat, current.lon, remaining[i].lat, remaining[i].lon);
+            if (d < bestDist) {
+              bestDist = d;
+              bestIdx = i;
+            }
+          }
+          totalKm += bestDist;
+          ordered.push(remaining.splice(bestIdx, 1)[0]);
+        }
+
+        const reorderedBlock = [...ordered, ...withoutCoords];
+        // 僅將本段內原有的時間槽依遞增順序重新配對給本段微調後的市內景點，保持時間先後嚴格自洽
+        const blockTimeSlots = block.map((s) => s.time || '');
+        reorderedBlock.forEach((spot, i) => {
+          if (blockTimeSlots[i]) spot.time = blockTimeSlots[i];
+          finalOrder.push(spot);
+        });
       }
 
-      const finalOrder = [...ordered, ...withoutCoords];
-      const originalTimeSlots = daySpots.map((s) => s.time || '10:00');
+      // 寫回遞增 order（確保任何情況下都不會讓晚時間排在早時間前）
       finalOrder.forEach((spot, idx) => {
-        spot.time = originalTimeSlots[idx] || spot.time || '10:00';
         spot.order = idx;
       });
 
       clearDayManuallyOrdered(trip, uiState.activeDay);
       saveState();
       renderAll();
-      showToast(
-        `已完成 Day ${uiState.activeDay} 智能順路排序！以「${startSpot.name}」為起點，全程約 ${totalKm.toFixed(1)} 公里`,
-        'success'
-      );
+      window.TravelMapUI?.refresh?.();
+
+      if (optimizedBlocks > 0) {
+        showToast(
+          `已完成 Day ${uiState.activeDay} 市內順路微調（已鎖定航班／機場與時間先後，市內段約 ${totalKm.toFixed(1)} 公里）`,
+          'success'
+        );
+      } else {
+        showToast(`Day ${uiState.activeDay} 已依時間與航班／機場順序整理完成`, 'info');
+      }
     } finally {
       if (btn) {
         btn.disabled = false;
@@ -1449,11 +1552,18 @@
         const prevSpot = idx > 0 ? spots[idx - 1] : null;
         const hasTimeInversion = prevSpot && isTimeEarlier(spot.time, prevSpot.time);
         const nextSpot = spots[idx + 1];
+        const skipLeg = nextSpot ? shouldSkipIntracityLeg(spot, nextSpot) : true;
         const legBadgeHtml =
-          nextSpot && hasValidCoords(spot) && hasValidCoords(nextSpot)
+          nextSpot && !skipLeg && hasValidCoords(spot) && hasValidCoords(nextSpot)
             ? `<div class="relative pl-12 pt-3" data-leg-from-id="${spot.id}" data-leg-to-id="${nextSpot.id}">
                 <div class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-forest-sage-soft/85 border border-forest-sage/25 text-[11px] font-medium text-forest-sage-dark">
                   <span data-leg-text>${escapeHtml(formatLegDistanceText(haversineKm(spot.lat, spot.lon, nextSpot.lat, nextSpot.lon)))}</span>
+                </div>
+              </div>`
+            : nextSpot && (isFlightOrIntercitySpot(spot) || isFlightOrIntercitySpot(nextSpot))
+            ? `<div class="relative pl-12 pt-3">
+                <div class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-cream-200/80 border border-cream-300 text-[11px] font-medium text-ink-muted">
+                  <span>✈️ 跨城／航班銜接（不計算市內交通）</span>
                 </div>
               </div>`
             : '';
@@ -1569,9 +1679,9 @@
                         </svg>
                         <span class="truncate">${escapeHtml(spot.location)}</span>
                         ${
-                          hasValidCoords(spot)
-                            ? `<button type="button" data-focus-map-spot="${spot.id}" class="text-[10px] px-1.5 py-0.5 rounded-md bg-forest-sage-soft hover:bg-forest-sage text-forest-sage-dark hover:text-white transition-colors shrink-0">📍 地圖定位</button>`
-                            : '<span class="text-[10px] px-1.5 py-0.5 rounded-md bg-cream-200 text-ink-light shrink-0" title="此景點無經緯度，已排除於地圖打點與路線計算">無座標</span>'
+                          !hasValidCoords(spot)
+                            ? '<span class="text-[10px] px-1.5 py-0.5 rounded-md bg-forest-ochre-soft text-forest-ochre-dark shrink-0" title="此景點尚無經緯度，可至「地圖與靈感探索」點「補齊座標」">⚠️ 未定位</span>'
+                            : ''
                         }
                       </div>
                       ${buildDualMapButtonsHtml(`${spot.name} ${spot.location}`, {
@@ -1581,11 +1691,11 @@
                         lon: spot.lon,
                       })}
                     </div>`
-                  : `<div class="mt-2.5 flex flex-wrap items-center justify-between gap-2">
+                  : `<div class="mt-2.5 flex flex-wrap items-center ${hasValidCoords(spot) ? 'justify-end' : 'justify-between'} gap-2">
                       ${
-                        hasValidCoords(spot)
-                          ? `<button type="button" data-focus-map-spot="${spot.id}" class="text-[10px] px-2 py-0.5 rounded-md bg-forest-sage-soft hover:bg-forest-sage text-forest-sage-dark hover:text-white transition-colors">📍 地圖定位</button>`
-                          : '<span class="text-[10px] px-2 py-0.5 rounded-md bg-cream-200 text-ink-light" title="此景點無經緯度，已排除於地圖打點與路線計算">無座標</span>'
+                        !hasValidCoords(spot)
+                          ? '<span class="text-[10px] px-1.5 py-0.5 rounded-md bg-forest-ochre-soft text-forest-ochre-dark" title="此景點尚無經緯度，可至「地圖與靈感探索」點「補齊座標」">⚠️ 未定位</span>'
+                          : ''
                       }
                       ${buildDualMapButtonsHtml(spot.name, {
                         name: spot.name,
@@ -3621,6 +3731,8 @@
     applyCloudStore,
     prefillExpenseForm,
     renderItinerary,
+    isFlightOrIntercitySpot,
+    shouldSkipIntracityLeg,
     getActiveDay: () => uiState.activeDay,
     setActiveDay,
     getSortedDaySpots,

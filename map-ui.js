@@ -317,9 +317,10 @@
         instance.fitBounds(coordsWgs84);
       }
 
-      // Draw sequential leg routes via TravelMapCore.planRoute (cached + throttled + fallback)
+      // Draw sequential leg routes via TravelMapCore.planRoute (skipping cross-city / flight legs)
       for (let i = 0; i < validSpots.length - 1; i++) {
         if (myToken !== syncToken) return;
+        if (app().shouldSkipIntracityLeg?.(validSpots[i], validSpots[i + 1])) continue;
         const fromWgs = { lat: validSpots[i].lat, lon: validSpots[i].lon };
         const toWgs = { lat: validSpots[i + 1].lat, lon: validSpots[i + 1].lon };
         const route = await core().planRoute(fromWgs, toWgs, travelMode, trip);
@@ -379,6 +380,7 @@
         const fromSpot = spotsById.get(el.dataset.legFromId);
         const toSpot = spotsById.get(el.dataset.legToId);
         if (!hasValidWgs84(fromSpot) || !hasValidWgs84(toSpot)) return;
+        if (app().shouldSkipIntracityLeg?.(fromSpot, toSpot)) return;
 
         const route = await core().planRoute(
           { lat: fromSpot.lat, lon: fromSpot.lon },
