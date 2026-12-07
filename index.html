@@ -3077,19 +3077,19 @@
   <!-- ==================== MODAL: 🏨 酒店與入住排程 ==================== -->
   <div
     id="hotel-schedule-modal"
-    class="fixed inset-0 z-50 hidden items-center justify-center p-4 bg-ink/35 backdrop-blur-[2px]"
+    class="modal-backdrop fixed inset-0 z-50 hidden items-center justify-center p-3 sm:p-4 bg-ink/35 backdrop-blur-[2px] overflow-y-auto"
     role="dialog"
     aria-modal="true"
     aria-labelledby="hotel-schedule-modal-title"
   >
-    <div class="bg-cream-50 rounded-3xl border border-cream-300 shadow-xl w-full max-w-md p-5 sm:p-6 space-y-4 animate-modal-in">
+    <div class="modal-sheet bg-cream-50 rounded-3xl border border-cream-300 shadow-xl w-full max-w-md max-h-[90dvh] overflow-y-auto p-5 sm:p-6 space-y-4 animate-modal-in">
       <div class="flex items-center justify-between border-b border-cream-200 pb-3">
         <div>
           <h3 id="hotel-schedule-modal-title" class="font-serif text-lg font-semibold text-ink flex items-center gap-2">
             <span>🏨</span>
             <span>酒店與入住排程</span>
           </h3>
-          <p class="text-[11px] text-ink-muted mt-0.5">自動帶入憑證夾酒店或建立占位，並校準往返交通與辦理時間</p>
+          <p class="text-[11px] text-ink-muted mt-0.5">自動帶入憑證夾酒店或建立占位，並依實測／自訂參數校準時間</p>
         </div>
         <button
           id="btn-close-hotel-schedule-modal"
@@ -3131,12 +3131,64 @@
             id="hotel-schedule-fallback-name"
             type="text"
             placeholder="酒店（待定）"
-            class="w-full px-3 py-2 rounded-xl bg-cream-100 border border-cream-300 text-sm text-ink placeholder:text-ink-light focus:outline-none focus:border-forest-sage focus:bg-white"
+            class="safari-field w-full min-h-[40px] px-3 py-2 rounded-xl bg-cream-100 border border-cream-300 text-sm text-ink placeholder:text-ink-light focus:outline-none focus:border-forest-sage focus:bg-white"
           />
         </div>
 
+        <!-- P1-1: Editable Buffer & Travel Engine Parameters -->
+        <div class="rounded-2xl border border-cream-300/80 bg-cream-100/65 p-3 space-y-3">
+          <div class="text-xs font-semibold text-ink">⚙️ 緩衝與車程參數（自動記憶於本旅程）</div>
+
+          <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+            <div class="min-w-0">
+              <label for="hotel-schedule-checkin-buffer" class="block text-[11px] font-medium text-ink-muted mb-1">辦理緩衝（分）</label>
+              <input
+                id="hotel-schedule-checkin-buffer"
+                type="number"
+                min="10"
+                max="90"
+                step="5"
+                value="25"
+                class="safari-field w-full min-h-[40px] px-2.5 py-1.5 rounded-xl bg-cream-50 border border-cream-300 text-xs sm:text-sm text-ink focus:outline-none focus:border-forest-sage"
+              />
+            </div>
+
+            <div class="min-w-0">
+              <label for="hotel-schedule-travel-mode" class="block text-[11px] font-medium text-ink-muted mb-1">市區通勤模式</label>
+              <select
+                id="hotel-schedule-travel-mode"
+                class="safari-field w-full min-h-[40px] px-2.5 py-1.5 rounded-xl bg-cream-50 border border-cream-300 text-xs sm:text-sm text-ink focus:outline-none focus:border-forest-sage"
+              >
+                <option value="driving">🚗 打車／自駕</option>
+                <option value="transit">🚇 大眾運輸</option>
+                <option value="walking">🚶 步行</option>
+              </select>
+            </div>
+
+            <div class="min-w-0">
+              <label for="hotel-schedule-fallback-travel" class="block text-[11px] font-medium text-ink-muted mb-1">無座標備用（分）</label>
+              <input
+                id="hotel-schedule-fallback-travel"
+                type="number"
+                min="5"
+                max="120"
+                step="5"
+                value="25"
+                class="safari-field w-full min-h-[40px] px-2.5 py-1.5 rounded-xl bg-cream-50 border border-cream-300 text-xs sm:text-sm text-ink focus:outline-none focus:border-forest-sage"
+              />
+            </div>
+          </div>
+
+          <label class="flex items-start gap-2 text-xs text-ink cursor-pointer pt-1 border-t border-cream-200">
+            <input id="hotel-schedule-online-routing" type="checkbox" checked class="forest-checkbox mt-0.5" />
+            <span class="leading-relaxed">
+              <strong class="font-semibold">🌐 啟用線上實測車程（按需批量＋7 天本機快取）</strong>
+              <span class="block text-[11px] text-ink-muted">僅於主動校準時傳送匿名經緯度至 OSRM，離線或逾時自動無感降級為直線估算。</span>
+            </span>
+          </label>
+        </div>
+
         <p class="text-[11px] text-ink-muted leading-relaxed">
-          • 含 Check-in／Check-out 25 分鐘辦理緩衝與市區往返 25 分鐘預設車程。<br />
           • 若當日已有酒店預留節點，再次套用會自動更新名稱與時間，不重複堆疊。
         </p>
 
@@ -3144,13 +3196,14 @@
           <button
             id="btn-cancel-hotel-schedule"
             type="button"
-            class="px-4 py-2 rounded-xl text-sm font-medium text-ink-muted hover:bg-cream-200 transition-colors"
+            class="min-h-[40px] px-4 py-2 rounded-xl text-sm font-medium text-ink-muted hover:bg-cream-200 transition-colors"
           >
             取消
           </button>
           <button
+            id="btn-submit-hotel-schedule"
             type="submit"
-            class="px-5 py-2 rounded-xl text-sm font-semibold bg-forest-sage hover:bg-forest-sage-dark text-white transition-colors"
+            class="min-h-[40px] px-5 py-2 rounded-xl text-sm font-semibold bg-forest-sage hover:bg-forest-sage-dark text-white transition-colors disabled:opacity-60 disabled:cursor-wait"
           >
             套用酒店排程
           </button>

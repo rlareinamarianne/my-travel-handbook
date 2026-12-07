@@ -1137,9 +1137,20 @@
    * - 「半小時」→ 30 分鐘
    * 自動排除交通耗時／提前值機等非停留描述（如「乘地鐵約1小時到市區」、「提前2小時抵達」）。
    */
-  function parseStayMinutes(spot) {
+  function getTripSchedulePrefs(trip) {
+    const raw = trip?.schedulePrefs || {};
+    return {
+      hotelBufferMins: normalizeDurationMins(raw.hotelBufferMins, 25),
+      fallbackTravelMins: normalizeDurationMins(raw.fallbackTravelMins, 25),
+      travelMode: ['driving', 'transit', 'walking'].includes(raw.travelMode) ? raw.travelMode : 'driving',
+    };
+  }
+
+  function parseStayMinutes(spot, trip = null) {
     if (spot?.hotelRole === 'depart' || spot?.hotelRole === 'return') return 0;
-    if (spot?.hotelRole === 'checkin' || spot?.hotelRole === 'checkout') return 25;
+    if (spot?.hotelRole === 'checkin' || spot?.hotelRole === 'checkout') {
+      return getTripSchedulePrefs(trip).hotelBufferMins;
+    }
     if (Number.isFinite(Number(spot?.durationMins)) && Number(spot.durationMins) > 0 && Number(spot.durationMins) !== 60) {
       return Math.min(360, Math.max(15, roundToNearest5(Number(spot.durationMins))));
     }
@@ -1187,7 +1198,17 @@
     return getDefaultStayMinutes(spot);
   }
 
-  function estimateIntracityTravelMinutes(fromSpot, toSpot) {
+  function estimateIntracityTravelMinutes(fromSpot, toSpot, trip = null, travelMatrix = null) {
+    const prefs = getTripSchedulePrefs(trip);
+
+    // 優先採用 P1-1 三層快取／OSRM 實測車程矩陣（跳過跨城航班）
+    if (travelMatrix?.pairs && fromSpot?.id && toSpot?.id && !shouldSkipIntracityLeg(fromSpot, toSpot)) {
+      const hit = travelMatrix.pairs.get(`${fromSpot.id}->${toSpot.id}`);
+      if (hit && Number.isFinite(hit.durationMins)) {
+        return Math.max(5, roundToNearest5(hit.durationMins));
+      }
+    }
+
     if (isAirportTransferSpot(toSpot)) {
       if (hasValidCoords(fromSpot) && hasValidCoords(toSpot)) {
         const km = haversineKm(fromSpot.lat, fromSpot.lon, toSpot.lat, toSpot.lon);
@@ -1199,16 +1220,17 @@
     }
     if (hasValidCoords(fromSpot) && hasValidCoords(toSpot) && !shouldSkipIntracityLeg(fromSpot, toSpot)) {
       const km = haversineKm(fromSpot.lat, fromSpot.lon, toSpot.lat, toSpot.lon);
-      if (km <= 1.2) {
-        return Math.max(10, Math.round((km / 4.2) * 60));
+      if (prefs.travelMode === 'walking' || km <= 1.2) {
+        return Math.max(10, Math.round(((km * 1.25) / 4.5) * 60));
       }
-      return Math.max(15, Math.min(90, Math.round((km / 20) * 60) + 10));
+      const speedKmh = prefs.travelMode === 'transit' ? 18 : 24;
+      return Math.max(10, Math.min(90, Math.round(((km * 1.35) / speedKmh) * 60)));
     }
-    // 未預訂或無座標的酒店往返保留 25 分鐘合理市區車程緩衝
+    // 未預訂或無座標的酒店往返採用可編輯的 fallbackTravelMins（預設 25 分鐘）
     if (fromSpot?.hotelRole || toSpot?.hotelRole || fromSpot?.category === '住宿' || toSpot?.category === '住宿') {
-      return 25;
+      return prefs.fallbackTravelMins;
     }
-    return 20;
+    return Math.min(prefs.fallbackTravelMins, 25);
   }
 
   function extractAirportBufferMinutes(spot) {
@@ -1228,7 +1250,7 @@
    * 4. 一般市內景點依「上一站時間＋parseStayMinutes(上一站)＋兩站交通時間」依序順推（整 5 分鐘），
    *    確保上一站逛完才銜接下一站，且不超過後方最近固定錨點。
    */
-  function recalculateDayTimeline(daySpots, trip = null) {
+  function recalculateDayTimeline(daySpots, trip = null, travelMatrix = null) {
     if (!Array.isArray(daySpots) || daySpots.length === 0) return;
 
     const plannedMins = new Array(daySpots.length).fill(null);
@@ -1260,7 +1282,7 @@
         const flightMins = parseTimeToMinutes(daySpots[flightIdx].time);
         const bufferMins = extractAirportBufferMinutes(s);
         const prevSpot = i > 0 ? daySpots[i - 1] : null;
-        const travelMins = prevSpot ? estimateIntracityTravelMinutes(prevSpot, s) : 60;
+        const travelMins = prevSpot ? estimateIntracityTravelMinutes(prevSpot, s, trip, travelMatrix) : 60;
         const suggestedLeave = roundToNearest5(Math.max(30, flightMins - bufferMins - travelMins));
         plannedMins[i] = Math.min(suggestedLeave, roundToNearest5(Math.max(0, flightMins - 30)));
         lockedFlags[i] = true;
@@ -1293,12 +1315,12 @@
           // 跨城抵達航班：若下一站是「抵達機場」地面節點則緊接落地時間；若是市區景點則加 30 分鐘出關緩衝＋車程
           targetMins = isArrivalAirportSpot(s)
             ? roundToNearest5(prevFlightArrival)
-            : roundToNearest5(prevFlightArrival + 30 + estimateIntracityTravelMinutes(prevSpot, s));
+            : roundToNearest5(prevFlightArrival + 30 + estimateIntracityTravelMinutes(prevSpot, s, trip, travelMatrix));
         } else {
           const prevMins =
             plannedMins[i - 1] !== null ? plannedMins[i - 1] : parseTimeToMinutes(prevSpot.time) ?? 9 * 60;
-          const stayMins = parseStayMinutes(prevSpot);
-          const travelMins = estimateIntracityTravelMinutes(prevSpot, s);
+          const stayMins = parseStayMinutes(prevSpot, trip);
+          const travelMins = estimateIntracityTravelMinutes(prevSpot, s, trip, travelMatrix);
           targetMins = roundToNearest5(prevMins + stayMins + travelMins);
         }
       }
@@ -1320,29 +1342,67 @@
     }
   }
 
-  function calibrateAllTripDaysTimes() {
+  async function calibrateAllTripDaysTimes() {
     const trip = getActiveTrip();
     const totalDays = getTripDays();
+    const prefs = getTripSchedulePrefs(trip);
+    const menuTrigger = document.getElementById('btn-smart-schedule-menu');
+    const originalTriggerHtml = menuTrigger ? menuTrigger.innerHTML : '';
+
+    if (menuTrigger) {
+      menuTrigger.disabled = true;
+      menuTrigger.innerHTML = '<span>⏳ 校準時間中...</span>';
+    }
+
     let calibratedDays = 0;
+    let totalOnlineHits = 0;
+    let totalCacheHits = 0;
+    let totalOfflineHits = 0;
 
-    for (let d = 1; d <= totalDays; d++) {
-      const daySpots = getSortedDaySpots(d, trip);
-      if (daySpots.length < 2) continue;
-      recalculateDayTimeline(daySpots, trip);
-      daySpots.forEach((spot, idx) => {
-        spot.order = idx;
-      });
-      calibratedDays++;
+    try {
+      for (let d = 1; d <= totalDays; d++) {
+        const daySpots = getSortedDaySpots(d, trip);
+        if (daySpots.length < 2) continue;
+        let travelMatrix = null;
+        if (window.TravelMapCore?.getTravelMatrix) {
+          const groundSpots = daySpots.filter((s) => !isFlightOrIntercitySpot(s));
+          travelMatrix = await window.TravelMapCore.getTravelMatrix(groundSpots, prefs.travelMode);
+          totalOnlineHits += travelMatrix?.stats?.onlineHits || 0;
+          totalCacheHits += travelMatrix?.stats?.cacheHits || 0;
+          totalOfflineHits += travelMatrix?.stats?.haversineFallbacks || 0;
+        }
+        recalculateDayTimeline(daySpots, trip, travelMatrix);
+        daySpots.forEach((spot, idx) => {
+          spot.order = idx;
+        });
+        calibratedDays++;
+      }
+
+      if (calibratedDays === 0) {
+        showToast('目前旅程各天尚無需校準的多站行程', 'info');
+        return;
+      }
+
+      saveState();
+      renderAll();
+      window.TravelMapUI?.refresh?.();
+
+      const sourceNote =
+        totalOnlineHits > 0
+          ? `（含 ${totalOnlineHits} 段線上實測${totalCacheHits > 0 ? `、${totalCacheHits} 段快取` : ''}）`
+          : totalCacheHits > 0
+          ? `（命中 ${totalCacheHits} 段本機快取）`
+          : totalOfflineHits > 0
+          ? '（離線直線估算模式）'
+          : '';
+      showToast(`⏱️ 已完成整趟旅程 ${calibratedDays} 天時間校準${sourceNote}`, 'success');
+    } finally {
+      if (menuTrigger) {
+        menuTrigger.disabled = false;
+        menuTrigger.innerHTML = originalTriggerHtml;
+      }
     }
-
-    if (calibratedDays === 0) {
-      showToast('目前旅程各天尚無需校準的多站行程', 'info');
-      return;
-    }
-
-    saveState();
-    renderAll();
-    window.TravelMapUI?.refresh?.();
+  }
     showToast(`⏱️ 已完成全旅程共 ${calibratedDays} 天的時間校準（依停留時長、路程與時間錨點更新）`, 'success');
   }
 
@@ -1412,11 +1472,15 @@
     return null;
   }
 
-  function applyHotelScheduleForDay(trip, dayNum, totalDays, fallbackName) {
+  async function applyHotelScheduleForDay(trip, dayNum, totalDays, fallbackName) {
     const { checkInHotel, checkOutHotel, stayingHotel } = resolveDayHotelPlan(trip, dayNum, totalDays, fallbackName);
     if (!checkInHotel && !checkOutHotel && !stayingHotel) {
-      return { added: 0, updated: 0 };
+      return { added: 0, updated: 0, onlineHits: 0, cacheHits: 0 };
     }
+
+    const prefs = getTripSchedulePrefs(trip);
+    const bufMins = prefs.hotelBufferMins;
+    const travelFallback = prefs.fallbackTravelMins;
 
     const daySpots = getSortedDaySpots(dayNum, trip);
     let added = 0;
@@ -1432,7 +1496,7 @@
         updated++;
         return { spot: existing, isNew: false };
       }
-      const created = {
+      const created = normalizeSpot({
         id: uid('spot'),
         day: dayNum,
         time: defaultTime,
@@ -1441,7 +1505,8 @@
         location: location || '',
         notes,
         hotelRole: role,
-      };
+        durationMins: role === 'checkin' || role === 'checkout' ? bufMins : 60,
+      });
       trip.itinerary.push(created);
       added++;
       return { spot: created, isNew: true };
@@ -1455,8 +1520,8 @@
         name: `🏨 ${checkOutHotel.name} 退房／寄放行李`,
         location: checkOutHotel.address,
         notes: checkOutHotel.isPlaceholder
-          ? '預留退房與寄放行李緩衝約 25 分鐘（日後預訂酒店後可隨時更新名稱與地址）'
-          : `預計 ${checkOutHotel.checkOutTime} 前辦理退房，預留退房／寄放行李約 25 分鐘`,
+          ? `預留退房與寄放行李緩衝約 ${bufMins} 分鐘（日後預訂酒店後可隨時更新名稱與地址）`
+          : `預計 ${checkOutHotel.checkOutTime} 前辦理退房，預留退房／寄放行李約 ${bufMins} 分鐘`,
         defaultTime: '08:30',
       });
       if (isNew) {
@@ -1465,12 +1530,13 @@
       }
     } else if (stayingHotel) {
       const firstSpotTime = parseTimeToMinutes(nextOrder[0]?.time);
-      const departDefault = firstSpotTime !== null ? formatMinutesToTime(Math.max(360, firstSpotTime - 30)) : '08:30';
+      const departDefault =
+        firstSpotTime !== null ? formatMinutesToTime(Math.max(360, firstSpotTime - travelFallback)) : '08:30';
       const { spot, isNew } = upsertRoleSpot('depart', {
         name: `🏨 從 ${stayingHotel.name} 出發`,
         location: stayingHotel.address,
         notes: stayingHotel.isPlaceholder
-          ? '每日出發起點占位，已預留往返市區約 25 分鐘車程緩衝'
+          ? `每日出發起點占位，已預留往返市區約 ${travelFallback} 分鐘車程緩衝`
           : '從住宿酒店出發，已預留前往首站之交通時間',
         defaultTime: departDefault,
       });
@@ -1486,8 +1552,8 @@
         name: `🏨 ${checkInHotel.name} Check-in 入住`,
         location: checkInHotel.address,
         notes: checkInHotel.isPlaceholder
-          ? '預留 Check-in 辦理與放行李約 25 分鐘（待預訂酒店後可替換為實際酒店名稱與地址）'
-          : `辦理入住（${checkInHotel.checkInTime} 起），預留辦理與整理行李約 25 分鐘`,
+          ? `預留 Check-in 辦理與放行李約 ${bufMins} 分鐘（待預訂酒店後可替換為實際酒店名稱與地址）`
+          : `辦理入住（${checkInHotel.checkInTime} 起），預留辦理與整理行李約 ${bufMins} 分鐘`,
         defaultTime: formatMinutesToTime(checkInTargetMins),
       });
       if (isNew) {
@@ -1526,23 +1592,49 @@
       }
     }
 
-    // 4. 統一以共用引擎重算當日時間軸（包含辦理緩衝、往返車程與航班錨點保護）
-    recalculateDayTimeline(nextOrder, trip);
+    // 4. 按需取得真實／快取點對點車程矩陣（單日最多 1 次批量請求，離線自動降級）
+    let travelMatrix = null;
+    if (window.TravelMapCore?.getTravelMatrix) {
+      const groundSpots = nextOrder.filter((s) => !isFlightOrIntercitySpot(s));
+      travelMatrix = await window.TravelMapCore.getTravelMatrix(groundSpots, prefs.travelMode);
+    }
+
+    // 5. 統一以共用引擎重算當日時間軸（包含自訂辦理緩衝、實測／降級車程與航班錨點保護）
+    recalculateDayTimeline(nextOrder, trip, travelMatrix);
     nextOrder.forEach((s, idx) => {
       s.order = idx;
     });
 
-    return { added, updated };
+    return {
+      added,
+      updated,
+      onlineHits: travelMatrix?.stats?.onlineHits || 0,
+      cacheHits: travelMatrix?.stats?.cacheHits || 0,
+    };
   }
 
   function openHotelScheduleModal() {
     const modal = document.getElementById('hotel-schedule-modal');
     if (!modal) return;
     const trip = getActiveTrip();
+    const prefs = getTripSchedulePrefs(trip);
     const hotelVouchers = (trip.vouchers || []).filter((v) => v && v.type === 'hotel');
 
     const dayLabel = document.getElementById('hotel-schedule-day-radio-label');
     if (dayLabel) dayLabel.textContent = `僅套用 Day ${uiState.activeDay}`;
+
+    const bufInput = document.getElementById('hotel-schedule-checkin-buffer');
+    const modeSelect = document.getElementById('hotel-schedule-travel-mode');
+    const fbTravelInput = document.getElementById('hotel-schedule-fallback-travel');
+    const onlineToggle = document.getElementById('hotel-schedule-online-routing');
+    if (bufInput) bufInput.value = prefs.hotelBufferMins;
+    if (modeSelect) modeSelect.value = prefs.travelMode;
+    if (fbTravelInput) fbTravelInput.value = prefs.fallbackTravelMins;
+    if (onlineToggle) {
+      onlineToggle.checked = window.TravelMapCore?.isOnlineRoutingEnabled
+        ? window.TravelMapCore.isOnlineRoutingEnabled()
+        : true;
+    }
 
     const summaryEl = document.getElementById('hotel-schedule-voucher-summary');
     if (summaryEl) {
@@ -2520,6 +2612,13 @@
         raw.weatherCache && typeof raw.weatherCache === 'object'
           ? raw.weatherCache
           : null,
+      schedulePrefs: {
+        hotelBufferMins: normalizeDurationMins(raw.schedulePrefs?.hotelBufferMins, 25),
+        fallbackTravelMins: normalizeDurationMins(raw.schedulePrefs?.fallbackTravelMins, 25),
+        travelMode: ['driving', 'transit', 'walking'].includes(raw.schedulePrefs?.travelMode)
+          ? raw.schedulePrefs.travelMode
+          : 'driving',
+      },
     };
   }
 
@@ -5400,40 +5499,75 @@
       if (e.target.id === 'hotel-schedule-modal') closeHotelScheduleModal();
     });
 
-    document.getElementById('hotel-schedule-form')?.addEventListener('submit', (e) => {
+    document.getElementById('hotel-schedule-form')?.addEventListener('submit', async (e) => {
       e.preventDefault();
       const trip = getActiveTrip();
       const totalDays = getTripDays();
+      const submitBtn = document.getElementById('btn-submit-hotel-schedule');
       const scope =
         document.querySelector('input[name="hotel-schedule-scope"]:checked')?.value === 'day' ? 'day' : 'all';
       const fallbackName =
         document.getElementById('hotel-schedule-fallback-name')?.value.trim() || '酒店（待定）';
 
+      // 儲存本旅程可編輯參數與本機線上實測車程開關
+      const hotelBufferMins = Math.min(90, Math.max(10, Number(document.getElementById('hotel-schedule-checkin-buffer')?.value) || 25));
+      const fallbackTravelMins = Math.min(120, Math.max(5, Number(document.getElementById('hotel-schedule-fallback-travel')?.value) || 25));
+      const rawTravelMode = document.getElementById('hotel-schedule-travel-mode')?.value || 'driving';
+      const travelMode = ['driving', 'transit', 'walking'].includes(rawTravelMode) ? rawTravelMode : 'driving';
+      const onlineRouting = Boolean(document.getElementById('hotel-schedule-online-routing')?.checked);
+
+      trip.schedulePrefs = { hotelBufferMins, fallbackTravelMins, travelMode };
+      window.TravelMapCore?.setOnlineRoutingEnabled?.(onlineRouting);
+
       const targetDays =
         scope === 'day' ? [uiState.activeDay] : Array.from({ length: totalDays }, (_, i) => i + 1);
 
-      let totalAdded = 0;
-      let totalUpdated = 0;
-      for (const d of targetDays) {
-        const res = applyHotelScheduleForDay(trip, d, totalDays, fallbackName);
-        totalAdded += res.added;
-        totalUpdated += res.updated;
+      const origText = submitBtn ? submitBtn.textContent : '';
+      if (submitBtn) {
+        submitBtn.disabled = true;
+        submitBtn.textContent = '⏳ 計算車程並套用中...';
       }
 
-      saveState();
-      renderAll();
-      window.TravelMapUI?.refresh?.();
-      closeHotelScheduleModal();
+      let totalAdded = 0;
+      let totalUpdated = 0;
+      let totalOnlineHits = 0;
+      let totalCacheHits = 0;
+      try {
+        for (const d of targetDays) {
+          const res = await applyHotelScheduleForDay(trip, d, totalDays, fallbackName);
+          totalAdded += res.added;
+          totalUpdated += res.updated;
+          totalOnlineHits += res.onlineHits || 0;
+          totalCacheHits += res.cacheHits || 0;
+        }
 
-      if (totalAdded === 0 && totalUpdated === 0) {
-        showToast('單日行程無需安排過夜酒店節點', 'info');
-      } else if (totalAdded === 0) {
-        showToast(`🏨 已更新 ${totalUpdated} 個既有酒店排程節點並重新校準時間（無重複堆疊）`, 'success');
-      } else {
-        showToast(
-          `🏨 已套用酒店排程（新增 ${totalAdded} 個${totalUpdated > 0 ? `、更新 ${totalUpdated} 個` : ''}節點）並完成時間校準`,
-          'success'
-        );
+        saveState();
+        renderAll();
+        window.TravelMapUI?.refresh?.();
+        closeHotelScheduleModal();
+
+        const routeSuffix =
+          totalOnlineHits > 0
+            ? `（已採用 ${totalOnlineHits} 段實測車程）`
+            : totalCacheHits > 0
+            ? `（命中 ${totalCacheHits} 段快取車程）`
+            : '';
+
+        if (totalAdded === 0 && totalUpdated === 0) {
+          showToast('單日行程無需安排過夜酒店節點', 'info');
+        } else if (totalAdded === 0) {
+          showToast(`🏨 已更新 ${totalUpdated} 個既有酒店排程節點並重新校準時間${routeSuffix}`, 'success');
+        } else {
+          showToast(
+            `🏨 已套用酒店排程（新增 ${totalAdded} 個${totalUpdated > 0 ? `、更新 ${totalUpdated} 個` : ''}節點）${routeSuffix}`,
+            'success'
+          );
+        }
+      } finally {
+        if (submitBtn) {
+          submitBtn.disabled = false;
+          submitBtn.textContent = origText;
+        }
       }
     });
 

@@ -21,6 +21,18 @@
   const ROUTE_CACHE_MAX_ITEMS = 160;
   const ROUTE_CACHE_TTL_MS = 7 * 24 * 3600 * 1000;
 
+  // P1-1: On-Demand Batch Travel Matrix (L1 LRU Cache + L2 OSRM Table API + L3 Haversine + Circuit Breaker)
+  const ONLINE_ROUTING_PREF_KEY = 'travel_handbook_online_routing';
+  const MATRIX_CACHE_KEY = 'voyage_travel_matrix_cache_v1';
+  const MATRIX_CACHE_MAX_ITEMS = 500;
+  const MATRIX_CACHE_TTL_MS = 7 * 24 * 3600 * 1000;
+  const MATRIX_TIMEOUT_MS = 3500;
+  const CIRCUIT_BREAKER_THRESHOLD = 2;
+  const CIRCUIT_BREAKER_COOLDOWN_MS = 10 * 60 * 1000;
+
+  let consecutiveMatrixFailures = 0;
+  let matrixCircuitOpenUntil = 0;
+
   // 僅匹配明確指向中國大陸的詞彙，不納入泛用「中國／China」，避免港澳台行程因國家欄填「中國」被誤判為高德
   const MAINLAND_NAME_RE =
     /中國內地|中国内地|中國大陸|中国大陆|大陸|大陆|廣州|广州|深圳|珠海|東莞|东莞|上海|北京|成都|重慶|重庆|西安|杭州|蘇州|苏州|南京|廈門|厦门|武漢|武汉|長沙|长沙|青島|青岛|桂林|麗江|丽江|三亞|三亚|哈爾濱|哈尔滨|橫琴|横琴/i;
@@ -562,6 +574,247 @@
     return null;
   }
 
+  // ==================== P1-1: ON-DEMAND BATCH TRAVEL MATRIX (3-TIER CACHE & CIRCUIT BREAKER) ====================
+  function isOnlineRoutingEnabled() {
+    try {
+      const val = localStorage.getItem(ONLINE_ROUTING_PREF_KEY);
+      if (val === null) return true; // 預設開啟，但嚴格按需觸發（絕不背景偷跑）
+      return val !== 'false' && val !== '0';
+    } catch {
+      return true;
+    }
+  }
+
+  function setOnlineRoutingEnabled(enabled) {
+    try {
+      localStorage.setItem(ONLINE_ROUTING_PREF_KEY, enabled ? 'true' : 'false');
+    } catch {
+      // ignore storage quota
+    }
+    return Boolean(enabled);
+  }
+
+  function isRoutingCircuitOpen() {
+    return Date.now() < matrixCircuitOpenUntil;
+  }
+
+  function recordRoutingSuccess() {
+    consecutiveMatrixFailures = 0;
+    matrixCircuitOpenUntil = 0;
+  }
+
+  function recordRoutingFailure() {
+    consecutiveMatrixFailures += 1;
+    if (consecutiveMatrixFailures >= CIRCUIT_BREAKER_THRESHOLD) {
+      matrixCircuitOpenUntil = Date.now() + CIRCUIT_BREAKER_COOLDOWN_MS;
+    }
+  }
+
+  function getRoutingEngineStatus() {
+    return {
+      onlineEnabled: isOnlineRoutingEnabled(),
+      circuitOpen: isRoutingCircuitOpen(),
+      consecutiveFailures: consecutiveMatrixFailures,
+      cooldownRemainingSec: isRoutingCircuitOpen()
+        ? Math.max(0, Math.ceil((matrixCircuitOpenUntil - Date.now()) / 1000))
+        : 0,
+    };
+  }
+
+  function makeMatrixPairCacheKey(mode, from, to) {
+    const fLat = Number(from.lat).toFixed(3);
+    const fLon = Number(from.lon).toFixed(3);
+    const tLat = Number(to.lat).toFixed(3);
+    const tLon = Number(to.lon).toFixed(3);
+    return `${mode}|${fLat},${fLon}|${tLat},${tLon}`;
+  }
+
+  function loadMatrixCacheMap() {
+    try {
+      const raw = localStorage.getItem(MATRIX_CACHE_KEY);
+      if (!raw) return {};
+      const parsed = JSON.parse(raw);
+      return parsed && typeof parsed === 'object' ? parsed : {};
+    } catch {
+      return {};
+    }
+  }
+
+  function saveMatrixCacheMap(cacheObj) {
+    try {
+      const now = Date.now();
+      const entries = Object.entries(cacheObj).filter(
+        ([, v]) => v && Number.isFinite(v.ts) && now - v.ts < MATRIX_CACHE_TTL_MS
+      );
+      entries.sort((a, b) => (b[1].ts || 0) - (a[1].ts || 0));
+      const trimmed = Object.fromEntries(entries.slice(0, MATRIX_CACHE_MAX_ITEMS));
+      localStorage.setItem(MATRIX_CACHE_KEY, JSON.stringify(trimmed));
+    } catch {
+      // ignore localStorage quota errors
+    }
+  }
+
+  function clearMatrixPairCache() {
+    try {
+      localStorage.removeItem(MATRIX_CACHE_KEY);
+    } catch {
+      // ignore
+    }
+  }
+
+  function estimateMatrixPairHaversine(from, to, mode = 'driving') {
+    const meters = window.TravelGeo
+      ? window.TravelGeo.haversineMeters(from.lat, from.lon, to.lat, to.lon)
+      : 0;
+    const distanceKm = Math.round((meters / 1000) * 100) / 100;
+    const speedKmhMap = {
+      driving: 24,
+      transit: 18,
+      walking: 4.5,
+    };
+    const speedKmh = speedKmhMap[mode] || speedKmhMap.driving;
+    const roadFactor = mode === 'walking' ? 1.25 : 1.35;
+    const durationMins = Math.max(5, Math.round(((distanceKm * roadFactor) / speedKmh) * 60));
+    return {
+      durationMins,
+      distanceKm,
+      source: 'haversine',
+    };
+  }
+
+  async function fetchOsrmTableMatrix(coordList, mode = 'driving') {
+    if (!Array.isArray(coordList) || coordList.length < 2) return null;
+    const profile = mode === 'walking' ? 'foot' : 'driving';
+    const coordsParam = coordList
+      .map((c) => `${Number(c.lon).toFixed(5)},${Number(c.lat).toFixed(5)}`)
+      .join(';');
+    const url = `https://router.project-osrm.org/table/v1/${profile}/${coordsParam}?annotations=duration,distance`;
+
+    const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
+    const timer = controller ? setTimeout(() => controller.abort(), MATRIX_TIMEOUT_MS) : null;
+    try {
+      const resp = await fetch(url, {
+        method: 'GET',
+        signal: controller ? controller.signal : undefined,
+      });
+      if (!resp.ok) {
+        throw new Error(`OSRM HTTP ${resp.status}`);
+      }
+      const data = await resp.json();
+      if (!data || data.code !== 'Ok' || !Array.isArray(data.durations)) {
+        throw new Error('OSRM Table payload invalid');
+      }
+      recordRoutingSuccess();
+      return {
+        durations: data.durations,
+        distances: Array.isArray(data.distances) ? data.distances : null,
+      };
+    } catch (err) {
+      recordRoutingFailure();
+      console.warn('[TravelMapCore] OSRM Table API 失敗，自動降級離線估算：', err?.message || err);
+      return null;
+    } finally {
+      if (timer) clearTimeout(timer);
+    }
+  }
+
+  /**
+   * 統一按需批量車程引擎（僅傳送匿名經緯度，不傳景點名稱）：
+   * L1 本機 7 天 LRU 快取 -> L2 OSRM Table 單次批量 API (3.5s timeout + 斷路器) -> L3 Haversine 離線降級
+   */
+  async function getTravelMatrix(spots, mode = 'driving') {
+    const safeMode = ['driving', 'transit', 'walking'].includes(mode) ? mode : 'driving';
+    const validSpots = (Array.isArray(spots) ? spots : []).filter(
+      (s) =>
+        s &&
+        s.id &&
+        Number.isFinite(Number(s.lat)) &&
+        Number.isFinite(Number(s.lon)) &&
+        Math.abs(Number(s.lat)) <= 90 &&
+        Math.abs(Number(s.lon)) <= 180 &&
+        !(Number(s.lat) === 0 && Number(s.lon) === 0)
+    );
+
+    const pairs = new Map();
+    const stats = {
+      cacheHits: 0,
+      onlineHits: 0,
+      haversineFallbacks: 0,
+      onlineEnabled: isOnlineRoutingEnabled(),
+      circuitOpen: isRoutingCircuitOpen(),
+    };
+
+    if (validSpots.length < 2) return { pairs, stats };
+
+    const cacheMap = loadMatrixCacheMap();
+    const now = Date.now();
+    let cacheDirty = false;
+    const missingPairs = [];
+
+    // 1. 先查 L1 本機 7 天快取（檢查相鄰對與常用起迄對）
+    for (let i = 0; i < validSpots.length - 1; i++) {
+      const from = validSpots[i];
+      const to = validSpots[i + 1];
+      const pairId = `${from.id}->${to.id}`;
+      const cKey = makeMatrixPairCacheKey(safeMode, from, to);
+      const cached = cacheMap[cKey];
+      if (cached && now - (cached.ts || 0) < MATRIX_CACHE_TTL_MS && Number.isFinite(cached.durationMins)) {
+        pairs.set(pairId, {
+          durationMins: cached.durationMins,
+          distanceKm: cached.distanceKm,
+          source: 'cache',
+        });
+        stats.cacheHits++;
+      } else {
+        missingPairs.push({ from, to, pairId, cKey });
+      }
+    }
+
+    // 2. 若有未命中且允許線上實測、在線且斷路器未開啟 -> 單次 OSRM Table 批量查詢
+    const isNavigatorOnline = typeof navigator === 'undefined' ? true : navigator.onLine !== false;
+    if (missingPairs.length > 0 && stats.onlineEnabled && isNavigatorOnline && !stats.circuitOpen) {
+      const batchSpots = validSpots.slice(0, 25);
+      const spotIndexMap = new Map(batchSpots.map((s, idx) => [s.id, idx]));
+      const table = await fetchOsrmTableMatrix(batchSpots, safeMode);
+      stats.circuitOpen = isRoutingCircuitOpen();
+
+      if (table) {
+        const transitFactor = safeMode === 'transit' ? 1.25 : 1.0;
+        for (const item of missingPairs) {
+          const iFrom = spotIndexMap.get(item.from.id);
+          const iTo = spotIndexMap.get(item.to.id);
+          if (iFrom !== undefined && iTo !== undefined) {
+            const rawSec = table.durations?.[iFrom]?.[iTo];
+            const rawMeters = table.distances?.[iFrom]?.[iTo];
+            if (Number.isFinite(rawSec) && rawSec >= 0) {
+              const durationMins = Math.max(5, Math.round((rawSec * transitFactor) / 60));
+              const distanceKm = Number.isFinite(rawMeters)
+                ? Math.round((rawMeters / 1000) * 100) / 100
+                : estimateMatrixPairHaversine(item.from, item.to, safeMode).distanceKm;
+              const entry = { durationMins, distanceKm, source: 'osrm' };
+              pairs.set(item.pairId, entry);
+              cacheMap[item.cKey] = { durationMins, distanceKm, ts: now };
+              cacheDirty = true;
+              stats.onlineHits++;
+            }
+          }
+        }
+      }
+    }
+
+    if (cacheDirty) saveMatrixCacheMap(cacheMap);
+
+    // 3. 任何未命中的路段自動無感降級為 L3 Haversine 離線估算
+    for (const item of missingPairs) {
+      if (!pairs.has(item.pairId)) {
+        pairs.set(item.pairId, estimateMatrixPairHaversine(item.from, item.to, safeMode));
+        stats.haversineFallbacks++;
+      }
+    }
+
+    return { pairs, stats };
+  }
+
   window.TravelMapCore = {
     registerEngine,
     getRegisteredEngines,
@@ -576,6 +829,11 @@
     planRoute,
     geocode,
     estimateHaversineRoute,
+    isOnlineRoutingEnabled,
+    setOnlineRoutingEnabled,
+    getTravelMatrix,
+    getRoutingEngineStatus,
+    clearMatrixPairCache,
     loadScriptOnce,
     loadStylesheetOnce,
     getAmapConfig,
