@@ -128,15 +128,130 @@
   }
 
   // ==================== METHOD A: SMART PASTE REGEX PARSER ====================
-  const KNOWN_IATA_CODES = new Set([
-    'MFM', 'HKG', 'TPE', 'TSA', 'KHH', 'RMQ',
-    'NRT', 'HND', 'KIX', 'ITM', 'FUK', 'CTS', 'OKA', 'NGO', 'SDJ',
-    'ICN', 'GMP', 'PUS', 'CJU',
-    'BKK', 'DMK', 'CNX', 'HKT', 'SIN', 'KUL', 'SGN', 'HAN', 'DAD', 'MNL', 'CGK', 'DPS',
-    'PEK', 'PKX', 'PVG', 'SHA', 'CAN', 'SZX', 'ZUH', 'CTU', 'TFU', 'CKG', 'XIY', 'HGH', 'NKG', 'XMN', 'WUH', 'CSX', 'KMG',
-    'LHR', 'LGW', 'CDG', 'FRA', 'AMS', 'ZRH', 'FCO', 'MXP', 'MAD', 'BCN', 'IST', 'DXB', 'DOH',
-    'LAX', 'SFO', 'JFK', 'EWR', 'SEA', 'ORD', 'YVR', 'YYZ', 'SYD', 'MEL', 'AKL',
-  ]);
+  const KNOWN_AIRPORT_MAP = {
+    // 港澳台
+    MFM: '澳門國際機場',
+    HKG: '香港國際機場',
+    TPE: '台北桃園國際機場',
+    TSA: '台北松山機場',
+    KHH: '高雄國際機場',
+    RMQ: '台中清泉崗機場',
+    // 日本
+    NRT: '東京成田國際機場',
+    HND: '東京羽田國際機場',
+    KIX: '大阪關西國際機場',
+    ITM: '大阪伊丹機場',
+    FUK: '福岡機場',
+    CTS: '札幌新千歲機場',
+    OKA: '沖繩那霸機場',
+    NGO: '名古屋中部國際機場',
+    SDJ: '仙台機場',
+    // 韓國
+    ICN: '首爾仁川國際機場',
+    GMP: '首爾金浦國際機場',
+    PUS: '釜山金海國際機場',
+    CJU: '濟州國際機場',
+    // 東南亞
+    BKK: '曼谷素萬那普機場',
+    DMK: '曼谷廊曼國際機場',
+    CNX: '清邁國際機場',
+    HKT: '布吉國際機場',
+    SIN: '新加坡樟宜機場',
+    KUL: '吉隆坡國際機場',
+    SGN: '胡志明市新山一機場',
+    HAN: '河內內排國際機場',
+    DAD: '峴港國際機場',
+    MNL: '馬尼拉國際機場',
+    CGK: '雅加達蘇加諾-哈達機場',
+    DPS: '峇里島伍拉·賴機場',
+    // 中國內地
+    PEK: '北京首都國際機場',
+    PKX: '北京大興國際機場',
+    PVG: '上海浦東國際機場',
+    SHA: '上海虹橋國際機場',
+    CAN: '廣州白雲國際機場',
+    SZX: '深圳寶安國際機場',
+    ZUH: '珠海金灣機場',
+    CTU: '成都雙流國際機場',
+    TFU: '成都天府國際機場',
+    CKG: '重慶江北國際機場',
+    XIY: '西安咸陽國際機場',
+    HGH: '杭州蕭山國際機場',
+    NKG: '南京祿口國際機場',
+    XMN: '廈門高崎國際機場',
+    WUH: '武漢天河國際機場',
+    CSX: '長沙黃花國際機場',
+    KMG: '昆明長水國際機場',
+    // 歐洲與中東
+    LHR: '倫敦希斯洛機場',
+    LGW: '倫敦蓋威克機場',
+    CDG: '巴黎戴高樂機場',
+    FRA: '法蘭克福機場',
+    AMS: '阿姆斯特丹史基浦機場',
+    ZRH: '蘇黎世機場',
+    FCO: '羅馬菲烏米奇諾機場',
+    MXP: '米蘭馬爾彭薩機場',
+    MAD: '馬德里巴拉哈斯機場',
+    BCN: '巴塞隆納機場',
+    IST: '伊斯坦堡機場',
+    DXB: '杜拜國際機場',
+    DOH: '杜哈哈馬德國際機場',
+    // 北美與紐澳
+    LAX: '洛杉磯國際機場',
+    SFO: '舊金山國際機場',
+    JFK: '紐約甘迺迪機場',
+    EWR: '紐約紐華克機場',
+    SEA: '西雅圖國際機場',
+    ORD: '芝加哥歐海爾機場',
+    YVR: '溫哥華國際機場',
+    YYZ: '多倫多皮爾遜機場',
+    SYD: '雪梨機場',
+    MEL: '墨爾本機場',
+    AKL: '奧克蘭機場',
+  };
+
+  const KNOWN_IATA_CODES = new Set(Object.keys(KNOWN_AIRPORT_MAP));
+
+  function formatAirportFromIata(rawVal) {
+    const cleaned = String(rawVal || '').trim();
+    if (!cleaned) return '';
+    const upper = cleaned.toUpperCase();
+    if (/^[A-Z]{3}$/.test(upper) && KNOWN_AIRPORT_MAP[upper]) {
+      return `${upper} ${KNOWN_AIRPORT_MAP[upper]}`;
+    }
+    return cleaned;
+  }
+
+  function ensureAirportDatalist() {
+    let dl = document.getElementById('voucher-airport-datalist');
+    if (dl) return dl;
+    dl = document.createElement('datalist');
+    dl.id = 'voucher-airport-datalist';
+    dl.innerHTML = Object.entries(KNOWN_AIRPORT_MAP)
+      .map(([code, name]) => `<option value="${code} ${name}"></option>`)
+      .join('');
+    document.body.appendChild(dl);
+    return dl;
+  }
+
+  function updateAirportDatalistBinding(isFlight) {
+    ensureAirportDatalist();
+    const fieldIds = [
+      'voucher-origin',
+      'voucher-destination',
+      'voucher-return-origin',
+      'voucher-return-destination',
+    ];
+    fieldIds.forEach((id) => {
+      const el = document.getElementById(id);
+      if (!el) return;
+      if (isFlight) {
+        el.setAttribute('list', 'voucher-airport-datalist');
+      } else {
+        el.removeAttribute('list');
+      }
+    });
+  }
 
   const TYPE_DISPLAY_NAMES = {
     flight: '機票',
@@ -1079,6 +1194,7 @@
 
     const isFlight = valid === 'flight';
     const isTrain = valid === 'train';
+    updateAirportDatalistBinding(isFlight);
     const isTransport = isFlight || isTrain;
     const isHotel = valid === 'hotel';
     const isTicket = valid === 'ticket';
@@ -1508,6 +1624,38 @@
       const btn = e.target.closest('[data-voucher-type]');
       if (!btn) return;
       setModalVoucherType(btn.dataset.voucherType);
+    });
+
+    // Airport IATA Code Auto-Expand (e.g. MFM -> MFM 澳門國際機場) when type is flight
+    const airportFieldIds = [
+      'voucher-origin',
+      'voucher-destination',
+      'voucher-return-origin',
+      'voucher-return-destination',
+    ];
+    airportFieldIds.forEach((id) => {
+      const el = document.getElementById(id);
+      if (!el) return;
+      const expandIfFlight = () => {
+        const currentType = document.getElementById('voucher-type-input')?.value || 'flight';
+        if (currentType !== 'flight') return;
+        const expanded = formatAirportFromIata(el.value);
+        if (expanded && expanded !== el.value) {
+          el.value = expanded;
+        }
+        // 來回票模式下，若回程起訖尚未填寫，同步帶入對調後的完整機場名稱
+        if (document.getElementById('voucher-trip-mode-input')?.value === 'roundtrip') {
+          if (id === 'voucher-origin') {
+            const retDest = document.getElementById('voucher-return-destination');
+            if (retDest && !retDest.value.trim()) retDest.value = el.value;
+          } else if (id === 'voucher-destination') {
+            const retOrigin = document.getElementById('voucher-return-origin');
+            if (retOrigin && !retOrigin.value.trim()) retOrigin.value = el.value;
+          }
+        }
+      };
+      el.addEventListener('blur', expandIfFlight);
+      el.addEventListener('change', expandIfFlight);
     });
 
     // Trip Mode Selector (One-Way vs Round-Trip)
