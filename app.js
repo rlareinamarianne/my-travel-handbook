@@ -1768,7 +1768,273 @@
     }, 2400);
   }
 
-  // ==================== STORAGE & LEGACY V1 MIGRATION ====================
+  // ==================== STORAGE, SPOT SCHEMA & LEGACY V1 MIGRATION ====================
+  function normalizeHhMm(val) {
+    if (typeof val !== 'string') return null;
+    const m = val.trim().match(/^(\d{1,2}):(\d{2})$/);
+    if (!m) return null;
+    const h = Number(m[1]);
+    const min = Number(m[2]);
+    if (!Number.isInteger(h) || !Number.isInteger(min) || h < 0 || h > 23 || min < 0 || min > 59) {
+      return null;
+    }
+    return `${String(h).padStart(2, '0')}:${String(min).padStart(2, '0')}`;
+  }
+
+  function normalizeDurationMins(val, fallback = 60) {
+    if (typeof val === 'number' && Number.isFinite(val) && val > 0) {
+      return Math.min(720, Math.max(5, Math.round(val)));
+    }
+    if (typeof val === 'string') {
+      const s = val.trim().toLowerCase();
+      if (!s) return fallback;
+      const hourMatch = s.match(/(\d+(?:\.\d+)?)\s*(?:小時|小时|hr|hrs|h)/i);
+      const minMatch = s.match(/(\d+)\s*(?:分鐘|分钟|分|min|mins|m)(?!\w)/i);
+      if (hourMatch || minMatch) {
+        const total = (hourMatch ? Math.round(Number(hourMatch[1]) * 60) : 0) + (minMatch ? Number(minMatch[1]) : 0);
+        if (total > 0) return Math.min(720, Math.max(5, total));
+      }
+      const pureNum = Number(s);
+      if (Number.isFinite(pureNum) && pureNum > 0) {
+        return Math.min(720, Math.max(5, Math.round(pureNum)));
+      }
+    }
+    return fallback;
+  }
+
+  function normalizeSpot(rawSpot) {
+    if (!rawSpot || typeof rawSpot !== 'object') return rawSpot;
+    return {
+      ...rawSpot,
+      isFixedTime: typeof rawSpot.isFixedTime === 'boolean' ? rawSpot.isFixedTime : false,
+      openTime: normalizeHhMm(rawSpot.openTime),
+      closeTime: normalizeHhMm(rawSpot.closeTime),
+      durationMins: normalizeDurationMins(rawSpot.durationMins, 60),
+    };
+  }
+
+  // ==================== P0-1: AI JSON 容錯解析引擎 ====================
+  const AI_FIELD_ALIAS_MAP = Object.freeze({
+    day: ['day', 'dayIndex', 'day_number', 'dayNumber', 'dayNum', '天數', '第幾天', '天数', '第几天'],
+    time: ['time', 'startTime', 'start_time', 'start', 'visitTime', '時間', '預計時間', '開始時間', '时间', '预计时间'],
+    name: ['name', 'title', 'spot', 'spotName', 'spot_name', 'place', 'placeName', 'activity', '景點', '景點名稱', '名稱', '景点', '景点名称', '名称'],
+    category: ['category', 'type', 'tag', 'kind', '類別', '分類', '类别', '分类'],
+    location: ['location', 'address', 'addr', 'area', '地點', '地址', '地点'],
+    notes: ['notes', 'note', 'description', 'desc', 'tips', 'memo', '備註', '說明', '备注', '说明'],
+    durationMins: ['durationMins', 'duration_mins', 'duration', 'stayMinutes', 'stay_minutes', 'stayMins', '停留時間', '停留分鐘', '預計停留', '停留时间'],
+    openTime: ['openTime', 'open_time', 'opensAt', '開門時間', '開始營業', '开门时间'],
+    closeTime: ['closeTime', 'close_time', 'closesAt', '打烊時間', '結束營業', '打烊时间'],
+    openHours: ['openHours', 'open_hours', 'openingHours', 'opening_hours', 'businessHours', '營業時間', '营业时间'],
+    isFixedTime: ['isFixedTime', 'is_fixed_time', 'isFixed', 'fixed', 'reserved', 'booked', '固定時間', '已預約', '固定时间', '已预约'],
+    lat: ['lat', 'latitude', '緯度', '纬度'],
+    lon: ['lon', 'lng', 'longitude', '經度', '经度'],
+  });
+
+  function pickAliasedField(obj, aliasList) {
+    if (!obj || typeof obj !== 'object') return undefined;
+    const keyMap = new Map();
+    for (const k of Object.keys(obj)) {
+      keyMap.set(k.trim().toLowerCase(), k);
+    }
+    for (const alias of aliasList) {
+      if (Object.prototype.hasOwnProperty.call(obj, alias) && obj[alias] !== undefined && obj[alias] !== null) {
+        return obj[alias];
+      }
+      const matchedKey = keyMap.get(String(alias).toLowerCase());
+      if (matchedKey !== undefined && obj[matchedKey] !== undefined && obj[matchedKey] !== null) {
+        return obj[matchedKey];
+      }
+    }
+    return undefined;
+  }
+
+  function mapAiCategory(rawCategory) {
+    const val = String(rawCategory || '').trim();
+    if (!val) return '景點';
+    const lower = val.toLowerCase();
+    const validCategories = typeof getAllSpotCategoryNames === 'function' ? getAllSpotCategoryNames() : ['景點', '餐飲', '交通', '住宿', '購物', '體驗'];
+    if (validCategories.includes(val)) return val;
+    if (/food|restaurant|cafe|coffee|dining|eat|餐飲|美食|餐廳|咖啡|小吃|早餐|午餐|晚餐/.test(lower)) return '餐飲';
+    if (/transport|transit|flight|train|subway|bus|airport|交通|航班|高鐵|火車|機場|地鐵/.test(lower)) return '交通';
+    if (/hotel|stay|lodging|hostel|resort|住宿|酒店|飯店|民宿/.test(lower)) return '住宿';
+    if (/shop|mall|market|souvenir|購物|逛街|商場|夜市/.test(lower)) return '購物';
+    if (/activity|experience|spa|show|ticket|體驗|活動|表演/.test(lower)) return '體驗';
+    return '景點';
+  }
+
+  function parseAiTimeAndRange(rawTime) {
+    const str = String(rawTime || '').trim();
+    if (!str) return { time: '10:00', rangeDurationMins: null };
+
+    // 支援時間區間字串，例如 "09:00-11:30"、"9:30 ~ 11:00"、"14:00至15:30"
+    const rangeMatch = str.match(/(\d{1,2})\s*[:：]\s*(\d{2})\s*(?:-|~|～|—|–|to|至)\s*(\d{1,2})\s*[:：]\s*(\d{2})/i);
+    if (rangeMatch) {
+      const sh = Math.min(23, Math.max(0, Number(rangeMatch[1])));
+      const sm = Math.min(59, Math.max(0, Number(rangeMatch[2])));
+      const eh = Math.min(23, Math.max(0, Number(rangeMatch[3])));
+      const em = Math.min(59, Math.max(0, Number(rangeMatch[4])));
+      const startMins = sh * 60 + sm;
+      const endMins = eh * 60 + em;
+      const diff = endMins > startMins ? endMins - startMins : null;
+      return {
+        time: `${String(sh).padStart(2, '0')}:${String(sm).padStart(2, '0')}`,
+        rangeDurationMins: diff && diff >= 5 && diff <= 720 ? diff : null,
+      };
+    }
+
+    const singleMatch = str.match(/(\d{1,2})\s*[:：]\s*(\d{2})/);
+    if (singleMatch) {
+      const sh = Math.min(23, Math.max(0, Number(singleMatch[1])));
+      const sm = Math.min(59, Math.max(0, Number(singleMatch[2])));
+      return {
+        time: `${String(sh).padStart(2, '0')}:${String(sm).padStart(2, '0')}`,
+        rangeDurationMins: null,
+      };
+    }
+
+    return { time: '10:00', rangeDurationMins: null };
+  }
+
+  function sanitizeAiJsonInput(rawText) {
+    if (typeof rawText !== 'string' || !rawText.trim()) {
+      throw new Error('匯入內容為空，請貼上 AI 生成的行程 JSON。');
+    }
+
+    // 1. 移除 Markdown 程式碼區塊包裹 (```json ... ``` 或 ``` ... ```)
+    let cleaned = rawText
+      .replace(/```(?:json|javascript|js)?\s*/gi, '')
+      .replace(/```/g, '')
+      .trim();
+
+    // 2. 提取第一個 [ 到最後一個 ] 之間的內容，過濾 AI 前後廢話
+    const firstBracket = cleaned.indexOf('[');
+    const lastBracket = cleaned.lastIndexOf(']');
+    if (firstBracket === -1 || lastBracket === -1 || lastBracket <= firstBracket) {
+      throw new Error('找不到有效的 JSON 陣列區段（需包含 [ ... ]），請確認 AI 輸出內容。');
+    }
+    cleaned = cleaned.slice(firstBracket, lastBracket + 1);
+
+    // 3. 修復常見 LLM JSON 語法錯誤（中文全形雙引號、單行註解、尾隨逗號）
+    cleaned = cleaned
+      .replace(/[\u201C\u201D]/g, '"')
+      .replace(/^\s*\/\/.*$/gm, '')
+      .replace(/,\s*([}\]])/g, '$1');
+
+    let parsed;
+    try {
+      parsed = JSON.parse(cleaned);
+    } catch (err) {
+      throw new Error(`JSON 語法解析失敗，請檢查括號或引號格式：${err.message}`);
+    }
+
+    if (!Array.isArray(parsed) || parsed.length === 0) {
+      throw new Error('解析結果為空陣列，請確認至少包含一筆行程項目。');
+    }
+
+    // 4. 支援按天巢狀結構 [{ day: 1, spots: [...] }] 自動扁平化
+    const flattened = [];
+    for (const entry of parsed) {
+      if (entry && typeof entry === 'object' && Array.isArray(entry.spots || entry.items || entry.itinerary)) {
+        const parentDay = pickAliasedField(entry, AI_FIELD_ALIAS_MAP.day);
+        const children = entry.spots || entry.items || entry.itinerary;
+        for (const child of children) {
+          if (child && typeof child === 'object') {
+            flattened.push({ day: parentDay, ...child });
+          }
+        }
+      } else if (entry && typeof entry === 'object') {
+        flattened.push(entry);
+      }
+    }
+
+    if (flattened.length === 0) {
+      throw new Error('找不到可匯入的行程物件，請確認 JSON 結構。');
+    }
+
+    const batchTs = Date.now();
+    let lastValidDay = 1;
+
+    // 5. 透過 AI_FIELD_ALIAS_MAP 映射為系統標準 Spot 格式並驗證必要欄位
+    return flattened.map((rawItem, index) => {
+      const rawName = pickAliasedField(rawItem, AI_FIELD_ALIAS_MAP.name);
+      const name = String(rawName ?? '').trim();
+      if (!name) {
+        throw new Error(`第 ${index + 1} 筆行程缺少必要欄位「景點名稱 (name)」，請補齊後再匯入。`);
+      }
+
+      const rawDay = pickAliasedField(rawItem, AI_FIELD_ALIAS_MAP.day);
+      let day = lastValidDay;
+      if (rawDay !== undefined) {
+        const dayMatch = String(rawDay).match(/(\d+)/);
+        if (dayMatch) {
+          day = Math.min(60, Math.max(1, Number(dayMatch[1])));
+          lastValidDay = day;
+        }
+      }
+
+      const rawTime = pickAliasedField(rawItem, AI_FIELD_ALIAS_MAP.time);
+      const { time, rangeDurationMins } = parseAiTimeAndRange(rawTime);
+
+      const rawDuration = pickAliasedField(rawItem, AI_FIELD_ALIAS_MAP.durationMins);
+      const durationMins =
+        rawDuration !== undefined
+          ? normalizeDurationMins(rawDuration, rangeDurationMins || 60)
+          : rangeDurationMins || 60;
+
+      let openTime = normalizeHhMm(String(pickAliasedField(rawItem, AI_FIELD_ALIAS_MAP.openTime) ?? ''));
+      let closeTime = normalizeHhMm(String(pickAliasedField(rawItem, AI_FIELD_ALIAS_MAP.closeTime) ?? ''));
+      const rawOpenHours = pickAliasedField(rawItem, AI_FIELD_ALIAS_MAP.openHours);
+      if ((!openTime || !closeTime) && typeof rawOpenHours === 'string') {
+        const ohMatch = rawOpenHours.match(/(\d{1,2})\s*[:：]\s*(\d{2})\s*(?:-|~|～|—|–|to|至)\s*(\d{1,2})\s*[:：]\s*(\d{2})/i);
+        if (ohMatch) {
+          if (!openTime) openTime = normalizeHhMm(`${ohMatch[1]}:${ohMatch[2]}`);
+          if (!closeTime) closeTime = normalizeHhMm(`${ohMatch[3]}:${ohMatch[4]}`);
+        }
+      }
+
+      const rawFixed = pickAliasedField(rawItem, AI_FIELD_ALIAS_MAP.isFixedTime);
+      const notes = String(pickAliasedField(rawItem, AI_FIELD_ALIAS_MAP.notes) ?? '').trim();
+      const isFixedTime =
+        typeof rawFixed === 'boolean'
+          ? rawFixed
+          : typeof rawFixed === 'string'
+          ? /^(true|1|yes|是)$/i.test(rawFixed.trim())
+          : /預約|訂位|門票時段|班次|起飛|降落/.test(`${name} ${notes}`);
+
+      const spot = normalizeSpot({
+        id: `ai_import_${batchTs}_${index}`,
+        type: 'ai_imported',
+        day,
+        time,
+        name,
+        category: mapAiCategory(pickAliasedField(rawItem, AI_FIELD_ALIAS_MAP.category)),
+        location: String(pickAliasedField(rawItem, AI_FIELD_ALIAS_MAP.location) ?? '').trim(),
+        notes,
+        isFixedTime,
+        openTime,
+        closeTime,
+        durationMins,
+      });
+
+      const rawLat = pickAliasedField(rawItem, AI_FIELD_ALIAS_MAP.lat);
+      const rawLon = pickAliasedField(rawItem, AI_FIELD_ALIAS_MAP.lon);
+      const parsedLat = rawLat !== undefined && rawLat !== '' ? Number(rawLat) : NaN;
+      const parsedLon = rawLon !== undefined && rawLon !== '' ? Number(rawLon) : NaN;
+      if (
+        Number.isFinite(parsedLat) &&
+        Number.isFinite(parsedLon) &&
+        Math.abs(parsedLat) <= 90 &&
+        Math.abs(parsedLon) <= 180 &&
+        !(parsedLat === 0 && parsedLon === 0)
+      ) {
+        spot.lat = parsedLat;
+        spot.lon = parsedLon;
+      }
+
+      return spot;
+    });
+  }
+
   function normalizeTrip(raw) {
     const today = formatDateInput(new Date());
     if (!raw || typeof raw !== 'object') return createBlankTrip();
@@ -1803,7 +2069,9 @@
       exchangeRate,
       rateUpdatedAt: typeof raw.rateUpdatedAt === 'string' ? raw.rateUpdatedAt : '',
       rateSource: ['live', 'manual', 'cache'].includes(raw.rateSource) ? raw.rateSource : '',
-      itinerary: Array.isArray(raw.itinerary) ? raw.itinerary : [],
+      itinerary: Array.isArray(raw.itinerary)
+        ? raw.itinerary.filter((s) => s && typeof s === 'object').map(normalizeSpot)
+        : [],
       manualOrderDays: Array.isArray(raw.manualOrderDays)
         ? raw.manualOrderDays.map(Number).filter((d) => Number.isInteger(d) && d >= 1)
         : [],
@@ -5357,15 +5625,20 @@
         ? `${String(Math.min(23, Math.max(0, Number(timeMatch[1])))).padStart(2, '0')}:${String(Math.min(59, Math.max(0, Number(timeMatch[2])))).padStart(2, '0')}`
         : '10:00';
 
-      const spot = {
-        id: uid('spot'),
+      const spot = normalizeSpot({
+        id: typeof raw?.id === 'string' && raw.id.trim() ? raw.id.trim() : uid('spot'),
+        ...(raw?.type ? { type: raw.type } : {}),
         day,
         time,
         name,
-        category: validCategories.includes(raw?.category) ? raw.category : '景點',
+        category: validCategories.includes(raw?.category) ? raw.category : mapAiCategory(raw?.category),
         location: String(raw?.address || raw?.location || '').trim(),
         notes: String(raw?.notes || '').trim(),
-      };
+        isFixedTime: typeof raw?.isFixedTime === 'boolean' ? raw.isFixedTime : false,
+        openTime: raw?.openTime ?? null,
+        closeTime: raw?.closeTime ?? null,
+        durationMins: raw?.durationMins ?? 60,
+      });
 
       const parsedLat = raw?.lat !== null && raw?.lat !== '' && raw?.lat !== undefined ? Number(raw.lat) : NaN;
       const rawLonVal = raw?.lon ?? raw?.lng;
@@ -5669,6 +5942,10 @@
     getSortedDaySpots,
     addSpotToItinerary,
     importSpotsBatch,
+    normalizeTrip,
+    normalizeSpot,
+    AI_FIELD_ALIAS_MAP,
+    sanitizeAiJsonInput,
     buildDualMapButtonsHtml,
     refreshStorageWarning,
     switchMainTab,

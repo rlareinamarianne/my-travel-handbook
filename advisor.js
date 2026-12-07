@@ -959,7 +959,10 @@ out center 60;`;
       if (errBox) errBox.classList.add('hidden');
 
       try {
-        const items = parseExternalAiJson(raw);
+        const items =
+          typeof app()?.sanitizeAiJsonInput === 'function'
+            ? app().sanitizeAiJsonInput(raw)
+            : parseExternalAiJson(raw);
         const count = app().importSpotsBatch(items, { replaceExisting });
         if (count === 0) {
           throw new Error('JSON 中未找到包含有效 name 的行程項目。');
