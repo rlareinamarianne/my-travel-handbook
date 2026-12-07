@@ -1773,6 +1773,245 @@
     };
   }
 
+  // ==================== P2-1: 交通憑證與酒店排程端到端聯動鏈 ====================
+  const REGION_DETECT_RULES = [
+    { region: 'MO', re: /澳門|澳门|macau|macao|mfm/i },
+    { region: 'HK', re: /香港|hong\s*kong|hkg/i },
+    { region: 'TW', re: /台北|臺北|桃園|桃园|松山|高雄|台中|臺中|台灣|臺灣|taipei|tpe|tsa|khh/i },
+    { region: 'JP', re: /東京|东京|成田|羽田|大阪|關西|关西|京都|福岡|福冈|札幌|沖繩|冲绳|名古屋|日本|nrt|hnd|kix|fuk|cts|oka/i },
+    { region: 'KR', re: /首爾|首尔|仁川|金浦|釜山|濟州|济州|韓國|韩国|icn|gmp|pus/i },
+    { region: 'SG', re: /新加坡|樟宜|singapore|sin/i },
+    { region: 'TH', re: /曼谷|素萬那普|廊曼|清邁|清迈|普吉|泰國|泰国|bkk|dmk/i },
+    { region: 'CN', re: /南京|祿口|禄口|上海|浦東|浦东|虹橋|虹桥|北京|首都|大興|大兴|廣州|广州|白雲|白云|深圳|寶安|宝安|成都|杭州|重慶|重庆|西安|廈門|厦门|珠海|武漢|武汉|長沙|长沙|nkg|pvg|sha|pek|pkx|can|szx/i },
+  ];
+
+  function detectPlaceRegion(text) {
+    const s = String(text || '').trim();
+    if (!s) return null;
+    for (const rule of REGION_DETECT_RULES) {
+      if (rule.re.test(s)) return rule.region;
+    }
+    return null;
+  }
+
+  function classifyTransportVoucher(voucher) {
+    if (!voucher || typeof voucher !== 'object') {
+      return {
+        kind: 'train_bus',
+        label: '交通接駁',
+        hubIcon: '🚉',
+        exitBufferMins: 15,
+        preDepartBufferMins: 30,
+      };
+    }
+
+    const joined = `${voucher.codeNumber || ''} ${voucher.origin || ''} ${voucher.destination || ''} ${voucher.notes || ''}`;
+    if (voucher.type === 'flight') {
+      const originReg = detectPlaceRegion(voucher.origin);
+      const destReg = detectPlaceRegion(voucher.destination);
+      const isDomestic = Boolean(originReg && destReg && originReg === destReg);
+      if (isDomestic) {
+        return {
+          kind: 'domestic_flight',
+          label: '國內航班',
+          hubIcon: '🛬',
+          exitBufferMins: 35,
+          preDepartBufferMins: 105,
+        };
+      }
+      return {
+        kind: 'intl_flight',
+        label: '國際／跨區航班',
+        hubIcon: '🛬',
+        exitBufferMins: 60,
+        preDepartBufferMins: 150,
+      };
+    }
+
+    if (/船|渡輪|渡轮|ferry|噴射飛航|金光飛航|碼頭|码头/i.test(joined)) {
+      return {
+        kind: 'ferry',
+        label: '渡輪／客船',
+        hubIcon: '⛴️',
+        exitBufferMins: 30,
+        preDepartBufferMins: 45,
+      };
+    }
+
+    if (/高鐵|高铁|動車|动车|新幹線|新干线|shinkansen|tgv|eurostar|\b[GDC]\d{1,4}\b/i.test(joined)) {
+      return {
+        kind: 'hsr',
+        label: '高鐵／動車',
+        hubIcon: '🚄',
+        exitBufferMins: 15,
+        preDepartBufferMins: 40,
+      };
+    }
+
+    return {
+      kind: 'train_bus',
+      label: '火車／客運',
+      hubIcon: '🚉',
+      exitBufferMins: 15,
+      preDepartBufferMins: 30,
+    };
+  }
+
+  function getDayArrivalTransportVoucher(trip, dayNum) {
+    const dayIso = getIsoDateForDay(dayNum);
+    if (!dayIso || !Array.isArray(trip?.vouchers)) return null;
+    return (
+      trip.vouchers.find(
+        (v) => v && (v.type === 'flight' || v.type === 'train') && v.date === dayIso
+      ) || null
+    );
+  }
+
+  async function generateArrivalToHotelChain(trip, dayNum, voucherId = null) {
+    if (!trip || !Array.isArray(trip.itinerary)) {
+      return { added: 0, updated: 0, mode: 'none', profile: null };
+    }
+    const dayIso = getIsoDateForDay(dayNum);
+    const totalDays = getTripDays();
+    const voucher = voucherId
+      ? (trip.vouchers || []).find((v) => v && v.id === voucherId)
+      : getDayArrivalTransportVoucher(trip, dayNum);
+
+    if (!voucher || (voucher.type !== 'flight' && voucher.type !== 'train')) {
+      return { added: 0, updated: 0, mode: 'none', profile: null };
+    }
+
+    const profile = classifyTransportVoucher(voucher);
+    const prefs = getTripSchedulePrefs(trip);
+    const { checkInHotel, stayingHotel } = resolveDayHotelPlan(trip, dayNum, totalDays, '酒店（待定）');
+    const targetHotel = checkInHotel || stayingHotel;
+
+    // 推算抵達時間（優先 endTime -> 備註抵達時間 -> startTime + 預估航程／車程）
+    const endMins = parseTimeToMinutes(voucher.endTime);
+    const startMins = parseTimeToMinutes(voucher.startTime);
+    let arrivalMins = endMins;
+    if (arrivalMins === null && startMins !== null) {
+      arrivalMins = startMins + (voucher.type === 'flight' ? 120 : 60);
+    }
+    if (arrivalMins === null) arrivalMins = 14 * 60;
+
+    const exitReadyMins = arrivalMins + profile.exitBufferMins;
+    const destName = String(voucher.destination || trip.destinationCity || '抵達站點').trim();
+    const knownAirport = voucher.type === 'flight' ? lookupKnownAirport(destName) : null;
+    const hubDisplayName = knownAirport?.name || destName;
+
+    let added = 0;
+    let updated = 0;
+
+    const upsertChainSpot = (chainRole, payload) => {
+      let existing = trip.itinerary.find(
+        (s) => Number(s.day) === dayNum && s.linkedVoucherId === voucher.id && s.chainRole === chainRole
+      );
+      if (!existing && chainRole === 'hotel_checkin') {
+        existing = findExistingHotelRoleSpot(getSortedDaySpots(dayNum, trip), 'checkin');
+      }
+      if (existing) {
+        Object.assign(existing, payload, {
+          linkedVoucherId: voucher.id,
+          chainRole,
+        });
+        updated++;
+        return { spot: existing, isNew: false };
+      }
+      const created = normalizeSpot({
+        id: uid('spot'),
+        day: dayNum,
+        linkedVoucherId: voucher.id,
+        chainRole,
+        ...payload,
+      });
+      trip.itinerary.push(created);
+      added++;
+      return { spot: created, isNew: true };
+    };
+
+    // 1. 抵達節點（機場／車站，含自動通關／出站耗時與內建機場座標）
+    const hubPayload = {
+      time: formatMinutesToTime(arrivalMins),
+      name: `${profile.hubIcon} 抵達：${hubDisplayName}${voucher.terminal ? ` (${voucher.terminal})` : ''}`,
+      category: '交通',
+      location: hubDisplayName,
+      notes: `銜接 ${voucher.codeNumber || profile.label}，已自動計入${profile.label}通關／出站緩衝 ${profile.exitBufferMins} 分鐘`,
+      durationMins: profile.exitBufferMins,
+      isFixedTime: true,
+      airportRole: voucher.type === 'flight' ? 'arrival' : undefined,
+      ...(knownAirport ? { lat: knownAirport.lat, lon: knownAirport.lon } : {}),
+    };
+    const { spot: hubSpot } = upsertChainSpot('arrival_hub', hubPayload);
+
+    // 2. 銜接酒店節點（判斷早到「寄放行李」或正常「Check-in 入住」）
+    let hotelChainMode = 'hub_only';
+    if (targetHotel) {
+      const checkInTargetMins = parseTimeToMinutes(targetHotel.checkInTime) ?? 15 * 60;
+      const existingHotelSpot = trip.itinerary.find(
+        (s) => s.category === '住宿' && hasValidCoords(s) && s.name?.includes(targetHotel.name)
+      );
+
+      let travelToHotelMins = prefs.fallbackTravelMins;
+      if (hasValidCoords(hubSpot) && existingHotelSpot && window.TravelMapCore?.getTravelMatrix) {
+        const mat = await window.TravelMapCore.getTravelMatrix([hubSpot, existingHotelSpot], prefs.travelMode);
+        const leg = mat?.pairs?.get(`${hubSpot.id}->${existingHotelSpot.id}`);
+        if (leg && Number.isFinite(leg.durationMins)) {
+          travelToHotelMins = Math.max(10, roundToNearest5(leg.durationMins));
+        }
+      } else if (voucher.type === 'flight') {
+        travelToHotelMins = Math.max(prefs.fallbackTravelMins, 45);
+      }
+
+      const hotelArriveMins = exitReadyMins + travelToHotelMins;
+      const isEarlyDrop = checkInHotel && hotelArriveMins < checkInTargetMins - 20;
+
+      if (isEarlyDrop) {
+        hotelChainMode = 'luggage_drop';
+        upsertChainSpot('luggage_drop', {
+          time: formatMinutesToTime(hotelArriveMins),
+          name: `🧳 ${targetHotel.name} 寄放行李`,
+          category: '住宿',
+          location: targetHotel.address || '',
+          notes: `提前抵達酒店寄放行李（正式入住時間 ${targetHotel.checkInTime} 起），預留約 15 分鐘整理後即可輕鬆展開行程`,
+          durationMins: 15,
+          isFixedTime: false,
+          ...(existingHotelSpot ? { lat: existingHotelSpot.lat, lon: existingHotelSpot.lon } : {}),
+        });
+      } else {
+        hotelChainMode = 'hotel_checkin';
+        const checkinTimeMins = Math.max(hotelArriveMins, checkInTargetMins);
+        upsertChainSpot('hotel_checkin', {
+          time: formatMinutesToTime(checkinTimeMins),
+          name: `🏨 ${targetHotel.name} Check-in 入住`,
+          category: '住宿',
+          location: targetHotel.address || '',
+          notes: targetHotel.isPlaceholder
+            ? `銜接抵達交通自動安排入住，預留辦理與放行李約 ${prefs.hotelBufferMins} 分鐘`
+            : `銜接抵達交通辦理入住（${targetHotel.checkInTime} 起），預留辦理約 ${prefs.hotelBufferMins} 分鐘`,
+          durationMins: prefs.hotelBufferMins,
+          hotelRole: 'checkin',
+          isFixedTime: false,
+          ...(existingHotelSpot ? { lat: existingHotelSpot.lat, lon: existingHotelSpot.lon } : {}),
+        });
+      }
+    }
+
+    // 3. 重新排序並以共用引擎重算當日時間軸
+    const sortedDay = getSortedDaySpots(dayNum, trip);
+    let travelMatrix = null;
+    if (window.TravelMapCore?.getTravelMatrix) {
+      const groundSpots = sortedDay.filter((s) => !isFlightOrIntercitySpot(s));
+      travelMatrix = await window.TravelMapCore.getTravelMatrix(groundSpots, prefs.travelMode);
+    }
+    recalculateDayTimeline(sortedDay, trip, travelMatrix);
+    sortedDay.forEach((s, idx) => {
+      s.order = idx;
+    });
+
+    return { added, updated, mode: hotelChainMode, profile, dayIso };
+  }
+
   function openHotelScheduleModal() {
     const modal = document.getElementById('hotel-schedule-modal');
     if (!modal) return;
@@ -3374,56 +3613,92 @@
     if (!barEl) return;
 
     const matched = Array.isArray(unmatchedItems) ? unmatchedItems : getDayVoucherItems(trip, dayNumber);
-    if (matched.length === 0) {
+    const arrivalVoucher = getDayArrivalTransportVoucher(trip, dayNumber);
+    const alreadyLinked = arrivalVoucher
+      ? (trip.itinerary || []).some(
+          (s) => Number(s.day) === dayNumber && s.linkedVoucherId === arrivalVoucher.id
+        )
+      : false;
+
+    if (matched.length === 0 && !arrivalVoucher) {
       barEl.classList.add('hidden');
       barEl.innerHTML = '';
       return;
     }
 
+    const arrivalChainBannerHtml = arrivalVoucher
+      ? (() => {
+          const prof = classifyTransportVoucher(arrivalVoucher);
+          const vLabel = [arrivalVoucher.codeNumber, arrivalVoucher.destination].filter(Boolean).join(' ') || prof.label;
+          return `
+            <div class="pt-2 mt-1 border-t border-forest-sage/20 flex flex-wrap items-center justify-between gap-2 text-xs">
+              <div class="flex items-center gap-1.5 text-ink min-w-0">
+                <span class="shrink-0">🔗</span>
+                <span class="leading-snug">
+                  偵測到${escapeHtml(prof.label)}（<strong>${escapeHtml(vLabel)}</strong>），已估算通關／出站 <strong>${prof.exitBufferMins} 分鐘</strong>，可串接落地至酒店入住鏈
+                </span>
+              </div>
+              <button
+                type="button"
+                data-generate-arrival-chain="${escapeHtml(arrivalVoucher.id)}"
+                class="px-3 py-1.5 rounded-xl bg-forest-sage hover:bg-forest-sage-dark text-white text-[11px] font-semibold transition-colors shrink-0 whitespace-nowrap"
+              >
+                ${alreadyLinked ? '🔄 更新落地至入住鏈' : '✨ 一鍵串接落地至入住'}
+              </button>
+            </div>
+          `;
+        })()
+      : '';
+
     barEl.classList.remove('hidden');
     barEl.innerHTML = `
-      <div class="flex items-center justify-between gap-2">
-        <span class="text-xs font-semibold text-forest-sage-dark flex items-center gap-1.5">
-          <span>🎫</span>
-          <span>當日其他憑證與住宿提示（${matched.length}）</span>
-        </span>
-        <button
-          type="button"
-          data-jump-vouchers="true"
-          class="text-[11px] font-medium text-forest-sage-dark hover:text-ink underline underline-offset-2 transition-colors"
-        >
-          查看憑證夾 →
-        </button>
-      </div>
-      <div class="flex flex-wrap gap-2">
-        ${matched
-          .map(
-            (m) => `
-            <div class="inline-flex flex-wrap items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-cream-50/95 border border-forest-sage/25 text-xs text-ink">
-              <span>${m.icon}</span>
-              <span class="text-[10px] px-1.5 py-0.5 rounded-md bg-forest-sage-soft text-forest-sage-dark font-medium">${escapeHtml(m.tag)}</span>
-              ${m.time ? `<span class="font-mono text-[11px] text-forest-sage-dark font-semibold">${escapeHtml(m.time)}</span>` : ''}
-              <span class="font-medium">${escapeHtml(m.label)}</span>
-              ${
-                m.ref
-                  ? `<button type="button" data-copy-day-ref="${escapeHtml(m.ref)}" title="點擊複製訂位代號" class="ml-0.5 inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md bg-cream-200 hover:bg-forest-sage hover:text-white font-mono text-[11px] text-ink-muted transition-colors">
-                      <span>${escapeHtml(m.ref)}</span>
-                      <span class="text-[10px]">📋</span>
-                    </button>`
-                  : ''
-              }
-              ${
-                m.hasQr
-                  ? `<button type="button" data-open-inline-qr="${escapeHtml(m.voucherId)}" data-inline-qr-leg="${escapeHtml(m.leg || 'outbound')}" title="開啟高對比電子票券／QR Code" class="inline-flex items-center gap-0.5 px-2 py-0.5 rounded-md bg-forest-sage hover:bg-forest-sage-dark text-white font-medium text-[11px] transition-colors">
-                      <span>🔍 QR</span>
-                    </button>`
-                  : ''
-              }
+      ${
+        matched.length > 0
+          ? `<div class="flex items-center justify-between gap-2">
+              <span class="text-xs font-semibold text-forest-sage-dark flex items-center gap-1.5">
+                <span>🎫</span>
+                <span>當日其他憑證與住宿提示（${matched.length}）</span>
+              </span>
+              <button
+                type="button"
+                data-jump-vouchers="true"
+                class="text-[11px] font-medium text-forest-sage-dark hover:text-ink underline underline-offset-2 transition-colors"
+              >
+                查看憑證夾 →
+              </button>
             </div>
-          `
-          )
-          .join('')}
-      </div>
+            <div class="flex flex-wrap gap-2">
+              ${matched
+                .map(
+                  (m) => `
+                  <div class="inline-flex flex-wrap items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-cream-50/95 border border-forest-sage/25 text-xs text-ink">
+                    <span>${m.icon}</span>
+                    <span class="text-[10px] px-1.5 py-0.5 rounded-md bg-forest-sage-soft text-forest-sage-dark font-medium">${escapeHtml(m.tag)}</span>
+                    ${m.time ? `<span class="font-mono text-[11px] text-forest-sage-dark font-semibold">${escapeHtml(m.time)}</span>` : ''}
+                    <span class="font-medium">${escapeHtml(m.label)}</span>
+                    ${
+                      m.ref
+                        ? `<button type="button" data-copy-day-ref="${escapeHtml(m.ref)}" title="點擊複製訂位代號" class="ml-0.5 inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md bg-cream-200 hover:bg-forest-sage hover:text-white font-mono text-[11px] text-ink-muted transition-colors">
+                            <span>${escapeHtml(m.ref)}</span>
+                            <span class="text-[10px]">📋</span>
+                          </button>`
+                        : ''
+                    }
+                    ${
+                      m.hasQr
+                        ? `<button type="button" data-open-inline-qr="${escapeHtml(m.voucherId)}" data-inline-qr-leg="${escapeHtml(m.leg || 'outbound')}" title="開啟高對比電子票券／QR Code" class="inline-flex items-center gap-0.5 px-2 py-0.5 rounded-md bg-forest-sage hover:bg-forest-sage-dark text-white font-medium text-[11px] transition-colors">
+                            <span>🔍 QR</span>
+                          </button>`
+                        : ''
+                    }
+                  </div>
+                `
+                )
+                .join('')}
+            </div>`
+          : ''
+      }
+      ${arrivalChainBannerHtml}
     `;
   }
 
@@ -5970,6 +6245,34 @@
     });
 
     document.getElementById('itinerary-day-vouchers-bar')?.addEventListener('click', async (e) => {
+      const chainBtn = e.target.closest('[data-generate-arrival-chain]');
+      if (chainBtn) {
+        const voucherId = chainBtn.dataset.generateArrivalChain;
+        const trip = getActiveTrip();
+        const origText = chainBtn.textContent;
+        chainBtn.disabled = true;
+        chainBtn.textContent = '⏳ 串接行程鏈中...';
+        try {
+          const res = await generateArrivalToHotelChain(trip, uiState.activeDay, voucherId);
+          saveState();
+          renderAll();
+          window.TravelMapUI?.refresh?.();
+          const modeLabel =
+            res.mode === 'luggage_drop'
+              ? '（偵測早於入住時間，已安排先寄放行李）'
+              : res.mode === 'hotel_checkin'
+              ? '（已銜接酒店 Check-in）'
+              : '';
+          showToast(
+            `🔗 已串接 Day ${uiState.activeDay} 落地至酒店行程鏈（新增 ${res.added}、更新 ${res.updated}）${modeLabel}`,
+            'success'
+          );
+        } finally {
+          chainBtn.disabled = false;
+          chainBtn.textContent = origText;
+        }
+        return;
+      }
       const jumpBtn = e.target.closest('[data-jump-vouchers]');
       if (jumpBtn) {
         switchSubTab('vouchers');
@@ -6747,6 +7050,8 @@
     detectRoutePlanConflicts,
     analyzeDayFatigueAndPace,
     TRIP_PACE_PRESETS,
+    classifyTransportVoucher,
+    generateArrivalToHotelChain,
     buildDualMapButtonsHtml,
     refreshStorageWarning,
     switchMainTab,
