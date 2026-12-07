@@ -96,6 +96,13 @@
     return Boolean(app()?.isFlightOrIntercitySpot?.(spot));
   }
 
+  function isExcludedFromMap(spot) {
+    if (!spot) return true;
+    if (isFlightSpot(spot)) return true;
+    if (typeof app()?.spotNeedsLocation === 'function' && !app().spotNeedsLocation(spot)) return true;
+    return false;
+  }
+
   function getSpotsForCurrentScope() {
     const trip = app().getState();
     if (!trip) return [];
@@ -117,7 +124,7 @@
     return app()
       .getSortedDaySpots(activeDay)
       .map((s) => {
-        if (isFlightSpot(s)) return { ...s, _mapBadge: '✈️' };
+        if (isExcludedFromMap(s)) return { ...s, _mapBadge: isFlightSpot(s) ? '✈️' : '📝' };
         groundIdx++;
         return { ...s, _mapBadge: String(groundIdx) };
       });
@@ -129,14 +136,14 @@
     const trip = app().getState();
     const activeDay = app().getActiveDay();
     const daySpots = app().getSortedDaySpots(activeDay);
-    const dayGroundSpots = daySpots.filter((s) => !isFlightSpot(s));
+    const dayGroundSpots = daySpots.filter((s) => !isExcludedFromMap(s));
     const dayValidCount = dayGroundSpots.filter(hasValidWgs84).length;
 
     // Collapsed lightweight summary & conditional missing-coord rescue button (flights completely excluded)
     const summaryEl = document.getElementById('map-collapsed-summary');
     const geocodeBtn = document.getElementById('btn-geocode-missing-spots');
     const scopeSpots = mapScope === 'all' ? trip.itinerary || [] : daySpots;
-    const scopeGroundSpots = scopeSpots.filter((s) => !isFlightSpot(s));
+    const scopeGroundSpots = scopeSpots.filter((s) => !isExcludedFromMap(s));
     const scopeValidCount = scopeGroundSpots.filter(hasValidWgs84).length;
     const missingCount = scopeGroundSpots.filter(
       (s) => !hasValidWgs84(s) && String(s?.name || '').trim()
@@ -410,7 +417,7 @@
     const trip = app().getState();
     const allScopeSpots = getSpotsForCurrentScope();
     // 空中航班絕不作為地面地圖標記或 Polyline 節點（地面路線從「抵達機場」開始、至「出發機場」結束）
-    const validSpots = allScopeSpots.filter((s) => !isFlightSpot(s) && hasValidWgs84(s));
+    const validSpots = allScopeSpots.filter((s) => !isExcludedFromMap(s) && hasValidWgs84(s));
 
     if (validSpots.length === 0) {
       core().destroyActiveMap();
@@ -642,7 +649,7 @@
     const targetTripId = trip.id;
     const pool = scope === 'day' ? app().getSortedDaySpots(app().getActiveDay()) : trip.itinerary || [];
     const missingSpots = pool.filter(
-      (s) => !hasValidWgs84(s) && !app().isFlightOrIntercitySpot?.(s) && String(s?.name || '').trim()
+      (s) => !hasValidWgs84(s) && !isExcludedFromMap(s) && String(s?.name || '').trim()
     );
 
     if (missingSpots.length === 0) {

@@ -1,18 +1,25 @@
 (() => {
   'use strict';
 
-  const SEARCH_RADIUS_METERS = 3000;
+  let searchRadiusMeters = 3000;
+  const searchCache = new Map();
 
   const FILTER_GROUPS = [
     { key: 'all', label: '全部' },
-    { key: 'landmark', label: '🏛️ 景點地標' },
-    { key: 'food', label: '🍜 美食咖啡' },
+    { key: 'food', label: '🍜 美食餐廳' },
+    { key: 'landmark', label: '🏛️ 景點古蹟' },
+    { key: 'cafe', label: '☕ 咖啡甜點' },
+    { key: 'shopping', label: '🛍️ 購物商圈' },
+    { key: 'convenience', label: '🏪 便利商店／藥妝' },
     { key: 'park', label: '🌳 公園休閒' },
   ];
 
   const GROUP_BADGE_STYLES = {
-    landmark: { label: '🏛️ 景點地標', bg: 'bg-forest-sage-soft', text: 'text-forest-sage-dark' },
-    food: { label: '🍜 美食咖啡', bg: 'bg-forest-rose-soft', text: 'text-forest-rose-dark' },
+    landmark: { label: '🏛️ 景點古蹟', bg: 'bg-forest-sage-soft', text: 'text-forest-sage-dark' },
+    food: { label: '🍜 美食餐廳', bg: 'bg-forest-rose-soft', text: 'text-forest-rose-dark' },
+    cafe: { label: '☕ 咖啡甜點', bg: 'bg-forest-ochre-soft', text: 'text-forest-ochre-dark' },
+    shopping: { label: '🛍️ 購物商圈', bg: 'bg-cream-200', text: 'text-ink' },
+    convenience: { label: '🏪 便利商店／藥妝', bg: 'bg-forest-slate-soft', text: 'text-forest-slate-dark' },
     park: { label: '🌳 公園休閒', bg: 'bg-forest-slate-soft', text: 'text-forest-slate-dark' },
   };
 
@@ -23,6 +30,7 @@
   let lastQuery = '';
   let lastAreaLabel = '';
   let lastDataSource = 'osm';
+  let lastCenterCoord = null;
 
   // 中國內地關鍵字判定（明確排除港澳台與常見海外城市，避免誤走高德）
   const NON_MAINLAND_QUERY_RE =
@@ -91,24 +99,25 @@
     const leisure = tags.leisure || '';
     const tourism = tags.tourism || '';
     const historic = tags.historic || '';
+    const shop = tags.shop || '';
 
-    if (/^(restaurant|cafe|bakery|ice_cream|fast_food)$/.test(amenity)) {
-      return {
-        group: 'food',
-        spotCategory: amenity === 'cafe' || amenity === 'bakery' ? '咖啡' : '美食',
-      };
+    if (/^(cafe|bakery|ice_cream)$/.test(amenity) || /^(bakery|pastry|coffee|tea)$/.test(shop)) {
+      return { group: 'cafe', spotCategory: '咖啡' };
+    }
+    if (/^(restaurant|fast_food|food_court)$/.test(amenity)) {
+      return { group: 'food', spotCategory: '美食' };
+    }
+    if (/^(convenience|chemist|pharmacy)$/.test(shop) || amenity === 'pharmacy') {
+      return { group: 'convenience', spotCategory: '購物' };
+    }
+    if (/^(mall|department_store|supermarket|gift|souvenir|clothes)$/.test(shop)) {
+      return { group: 'shopping', spotCategory: '購物' };
     }
     if (/^(park|garden|nature_reserve|marina)$/.test(leisure)) {
-      return {
-        group: 'park',
-        spotCategory: '景點',
-      };
+      return { group: 'park', spotCategory: '景點' };
     }
     if (tourism || historic) {
-      return {
-        group: 'landmark',
-        spotCategory: '景點',
-      };
+      return { group: 'landmark', spotCategory: '景點' };
     }
     return { group: 'landmark', spotCategory: '景點' };
   }
@@ -160,15 +169,16 @@
     };
   }
 
-  async function fetchOverpassPois(lat, lon, radius = SEARCH_RADIUS_METERS) {
+  async function fetchOverpassPois(lat, lon, radius = searchRadiusMeters) {
     const query = `[out:json][timeout:12];
 (
   nwr["tourism"~"^(attraction|museum|viewpoint|gallery|theme_park)$"]["name"](around:${radius},${lat},${lon});
   nwr["historic"~"^(monument|memorial|castle|temple|shrine|ruins)$"]["name"](around:${radius},${lat},${lon});
-  nwr["amenity"~"^(restaurant|cafe|bakery)$"]["name"](around:${radius},${lat},${lon});
+  nwr["amenity"~"^(restaurant|cafe|bakery|ice_cream)$"]["name"](around:${radius},${lat},${lon});
+  nwr["shop"~"^(mall|department_store|convenience|chemist|pharmacy|gift)$"]["name"](around:${radius},${lat},${lon});
   nwr["leisure"~"^(park|garden|nature_reserve)$"]["name"](around:${radius},${lat},${lon});
 );
-out center 45;`;
+out center 60;`;
 
     const endpoints = [
       'https://overpass-api.de/api/interpreter',
@@ -196,7 +206,7 @@ out center 45;`;
     return [];
   }
 
-  async function fetchWikiGeoWithImages(lat, lon, radius = SEARCH_RADIUS_METERS) {
+  async function fetchWikiGeoWithImages(lat, lon, radius = searchRadiusMeters) {
     const url =
       `https://zh.wikipedia.org/w/api.php?action=query&generator=geosearch` +
       `&ggscoord=${lat}|${lon}&ggsradius=${radius}&ggslimit=16` +
@@ -222,8 +232,11 @@ out center 45;`;
     return pages.filter((p) => p && p.title && !p.title.includes('消歧義'));
   }
 
-  async function searchNearby3Km(query) {
-    const geo = await geocodeWithNominatim(query).catch(() => null);
+  async function searchNearby3Km(query, presetCoord = null) {
+    const geo =
+      presetCoord && Number.isFinite(presetCoord.lat) && Number.isFinite(presetCoord.lon)
+        ? { lat: presetCoord.lat, lon: presetCoord.lon, displayName: query }
+        : await geocodeWithNominatim(query).catch(() => null);
     if (!geo || !Number.isFinite(geo.lat) || !Number.isFinite(geo.lon)) {
       // Fallback to Wikipedia text search when Nominatim cannot geocode
       const fallbackPages = await fetchWikiTextSearch(query).catch(() => []);
@@ -250,8 +263,8 @@ out center 45;`;
     const shortArea = geo.displayName.split(',').slice(0, 2).join('・').trim() || query;
 
     const [overpassElements, wikiPages] = await Promise.all([
-      fetchOverpassPois(geo.lat, geo.lon, SEARCH_RADIUS_METERS).catch(() => []),
-      fetchWikiGeoWithImages(geo.lat, geo.lon, SEARCH_RADIUS_METERS).catch(() => []),
+      fetchOverpassPois(geo.lat, geo.lon, searchRadiusMeters).catch(() => []),
+      fetchWikiGeoWithImages(geo.lat, geo.lon, searchRadiusMeters).catch(() => []),
     ]);
 
     // Index Wikipedia pages for matching thumbnails & Chinese descriptions
@@ -284,14 +297,15 @@ out center 45;`;
     }
 
     const seenNames = new Set();
-    const grouped = { landmark: [], food: [], park: [] };
+    const grouped = { landmark: [], food: [], cafe: [], shopping: [], convenience: [], park: [] };
+    const maxDistKm = searchRadiusMeters / 1000 + 0.15;
 
     // 1. Add Wikipedia GeoSearch entries first (rich Chinese intros & thumbnails)
     for (const w of wikiRecords) {
       if (seenNames.has(w.titleLower)) continue;
       if (w.lat === null || w.lon === null) continue;
       const distKm = haversineKm(geo.lat, geo.lon, w.lat, w.lon);
-      if (distKm > 3.1) continue;
+      if (distKm > maxDistKm) continue;
 
       seenNames.add(w.titleLower);
       const { group, spotCategory } = inferWikiGroup(w.title, w.extract);
@@ -323,7 +337,7 @@ out center 45;`;
       if (typeof lat !== 'number' || typeof lon !== 'number') continue;
 
       const distKm = haversineKm(geo.lat, geo.lon, lat, lon);
-      if (distKm > 3.1) continue;
+      if (distKm > maxDistKm) continue;
 
       seenNames.add(nameKey);
       const { group, spotCategory } = classifyOsmElement(tags);
@@ -343,11 +357,11 @@ out center 45;`;
       });
     }
 
-    // Sort each bucket by distance & keep up to 6 per category (max 18 total)
+    // Sort each bucket by distance & keep up to 5 per category
     const balanced = [];
-    for (const key of ['landmark', 'food', 'park']) {
+    for (const key of ['landmark', 'food', 'cafe', 'shopping', 'convenience', 'park']) {
       grouped[key].sort((a, b) => (a.distanceKm ?? 99) - (b.distanceKm ?? 99));
-      balanced.push(...grouped[key].slice(0, 6));
+      balanced.push(...grouped[key].slice(0, 5));
     }
 
     balanced.sort((a, b) => (a.distanceKm ?? 99) - (b.distanceKm ?? 99));
@@ -362,6 +376,78 @@ out center 45;`;
   }
 
   // ==================== RENDERING RESULTS & CATEGORY FILTERS ====================
+  function findExistingSpotDay(placeName) {
+    const trip = app()?.getState?.();
+    if (!trip || !Array.isArray(trip.itinerary) || !placeName) return null;
+    const norm = String(placeName).trim().toLowerCase();
+    const hit = trip.itinerary.find((s) => {
+      const sn = String(s.name || '').trim().toLowerCase();
+      return sn === norm || (norm.length >= 3 && sn.includes(norm));
+    });
+    return hit ? Number(hit.day) || 1 : null;
+  }
+
+  function formatDistanceLabel(km) {
+    if (typeof km !== 'number' || !Number.isFinite(km)) return '已定位';
+    if (km < 1) {
+      const m = Math.max(50, Math.round((km * 1000) / 10) * 10);
+      const walkMin = Math.max(1, Math.round(m / 75));
+      return `距中心 ${m}m · 步行約 ${walkMin} 分鐘`;
+    }
+    return `距中心 ${(Math.round(km * 10) / 10).toFixed(1)} km`;
+  }
+
+  function refreshTripAnchors() {
+    const container = document.getElementById('advisor-trip-anchors');
+    if (!container || !app()) return;
+    const trip = app().getState();
+    if (!trip) return;
+
+    const anchors = [];
+    const seen = new Set();
+    const pushAnchor = (label, query, lat, lon, icon) => {
+      const clean = String(label || '').trim();
+      if (!clean || seen.has(clean)) return;
+      seen.add(clean);
+      anchors.push({ label: clean, query: query || clean, lat, lon, icon });
+    };
+
+    // 1. Hotels from vouchers
+    for (const v of trip.vouchers || []) {
+      if (v.type === 'hotel' && v.hotelName) {
+        pushAnchor(v.hotelName, [trip.destinationCity, v.hotelName].filter(Boolean).join(' '), null, null, '🏨');
+      }
+    }
+
+    // 2. Active day geocoded spots (up to 4)
+    const activeDay = app().getActiveDay ? app().getActiveDay() : 1;
+    const daySpots = app().getSortedDaySpots ? app().getSortedDaySpots(activeDay) : [];
+    for (const s of daySpots) {
+      if (anchors.length >= 6) break;
+      if (app().spotNeedsLocation && !app().spotNeedsLocation(s)) continue;
+      if (app().isFlightOrIntercitySpot && app().isFlightOrIntercitySpot(s)) continue;
+      const hasCoord = typeof s.lat === 'number' && typeof s.lon === 'number' && Number.isFinite(s.lat) && Number.isFinite(s.lon);
+      pushAnchor(s.name, [trip.destinationCity, s.name].filter(Boolean).join(' '), hasCoord ? s.lat : null, hasCoord ? s.lon : null, '📍');
+    }
+
+    if (anchors.length === 0) {
+      container.classList.add('hidden');
+      container.classList.remove('flex');
+      container.innerHTML = '';
+      return;
+    }
+
+    container.classList.remove('hidden');
+    container.classList.add('flex');
+    container.innerHTML =
+      '<span class="text-ink-light mr-0.5 shrink-0">行程周邊：</span>' +
+      anchors
+        .map(
+          (a) => `<button type="button" data-advisor-anchor="${app().escapeHtml(a.query)}" data-anchor-label="${app().escapeHtml(a.label)}" ${a.lat !== null ? `data-anchor-lat="${a.lat}" data-anchor-lon="${a.lon}"` : ''} class="min-h-[32px] px-2.5 py-1 rounded-full bg-forest-sage-soft/75 hover:bg-forest-sage text-forest-sage-dark hover:text-white border border-forest-sage/25 transition-colors max-w-[160px] truncate">${a.icon} ${app().escapeHtml(a.label)}</button>`
+        )
+        .join('');
+  }
+
   function buildDayOptionsHtml() {
     const totalDays = app().getTripDays();
     const activeDay = app().getActiveDay ? app().getActiveDay() : 1;
@@ -470,7 +556,8 @@ out center 45;`;
         : lastDataSource === 'osm-fallback'
         ? '🗺️ OSM + Wikipedia 免 Key 資料（高德降級）'
         : '🗺️ OSM + Wikipedia 免 Key 資料';
-    meta.textContent = `${sourceLabel} · 「${lastAreaLabel}」周邊 3 公里共找到 ${allRecommendations.length} 個真實地點（WGS-84 精準座標）`;
+    const radiusKmLabel = (searchRadiusMeters / 1000).toFixed(0);
+    meta.textContent = `${sourceLabel} · 「${lastAreaLabel}」周邊 ${radiusKmLabel} km 共找到 ${allRecommendations.length} 個真實地點`;
 
     if (visible.length === 0) {
       grid.innerHTML = `
@@ -487,10 +574,8 @@ out center 45;`;
     grid.innerHTML = visible
       .map(({ item, origIdx }) => {
         const badge = GROUP_BADGE_STYLES[item.group] || GROUP_BADGE_STYLES.landmark;
-        const distText =
-          typeof item.distanceKm === 'number'
-            ? `距離中心點 ${Math.max(0.1, Math.round(item.distanceKm * 10) / 10).toFixed(1)} 公里`
-            : '已定位';
+        const distText = formatDistanceLabel(item.distanceKm);
+        const existingDay = findExistingSpotDay(item.name);
 
         return `
           <article class="rounded-2xl bg-cream-100/75 hover:bg-cream-100 border border-cream-300/85 p-4 flex flex-col justify-between gap-3 transition-colors">
@@ -543,9 +628,10 @@ out center 45;`;
               <button
                 type="button"
                 data-advisor-add="${origIdx}"
-                class="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl text-xs font-medium bg-forest-sage hover:bg-forest-sage-dark text-white transition-colors shrink-0"
+                ${existingDay ? 'data-added="1"' : ''}
+                class="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl text-xs font-medium ${existingDay ? 'bg-forest-slate-dark text-white' : 'bg-forest-sage hover:bg-forest-sage-dark text-white'} transition-colors shrink-0"
               >
-                ＋ 加入 Day ${defaultDay}
+                ${existingDay ? `✓ 已排入 Day ${existingDay}` : `＋ 加入 Day ${defaultDay}`}
               </button>
             </div>
           </article>
@@ -554,11 +640,23 @@ out center 45;`;
       .join('');
   }
 
-  async function executeSearch(query) {
+  async function executeSearch(query, presetCoord = null) {
     const cleaned = String(query || '').trim();
     if (!cleaned) return;
     lastQuery = cleaned;
+    lastCenterCoord = presetCoord;
     activeFilterGroup = 'all';
+
+    const cacheKey = `${cleaned}|${presetCoord ? `${presetCoord.lat.toFixed(4)},${presetCoord.lon.toFixed(4)}` : ''}|${searchRadiusMeters}`;
+    if (searchCache.has(cacheKey)) {
+      const cached = searchCache.get(cacheKey);
+      lastAreaLabel = cached.areaLabel;
+      lastDataSource = cached.source;
+      allRecommendations = cached.items;
+      document.getElementById('advisor-results-section')?.classList.remove('hidden');
+      renderFilteredCards();
+      return;
+    }
 
     const searchBtn = document.getElementById('btn-advisor-search');
     if (searchBtn) searchBtn.disabled = true;
@@ -573,7 +671,7 @@ out center 45;`;
           const trip = app()?.getState?.();
           const amapRes = await window.TravelMapAmap.searchNearbyPois(cleaned, {
             city: trip?.destinationCity || '',
-            radiusMeters: SEARCH_RADIUS_METERS,
+            radiusMeters: searchRadiusMeters,
           });
           if (amapRes && Array.isArray(amapRes.items) && amapRes.items.length > 0) {
             result = amapRes;
@@ -585,12 +683,13 @@ out center 45;`;
       }
 
       if (!result) {
-        result = await searchNearby3Km(cleaned);
+        result = await searchNearby3Km(cleaned, presetCoord);
         lastDataSource = preferAmap ? 'osm-fallback' : 'osm';
       }
 
       lastAreaLabel = result.areaLabel || cleaned;
       allRecommendations = result.items || [];
+      searchCache.set(cacheKey, { areaLabel: lastAreaLabel, source: lastDataSource, items: allRecommendations });
       renderFilteredCards();
     } catch (err) {
       console.error('免金鑰地點搜尋失敗：', err);
@@ -728,6 +827,38 @@ out center 45;`;
       if (input) executeSearch(input.value);
     });
 
+    // Radius Selector (1 km / 3 km / 5 km)
+    document.getElementById('advisor-radius-selector')?.addEventListener('click', (e) => {
+      const btn = e.target.closest('[data-advisor-radius]');
+      if (!btn) return;
+      const nextRadius = Number(btn.dataset.advisorRadius) || 3000;
+      if (nextRadius === searchRadiusMeters) return;
+      searchRadiusMeters = nextRadius;
+      document.querySelectorAll('#advisor-radius-selector [data-advisor-radius]').forEach((b) => {
+        const isAct = Number(b.dataset.advisorRadius) === searchRadiusMeters;
+        b.className = isAct
+          ? 'px-2 py-1 rounded-lg font-medium bg-cream-50 text-ink shadow-xs transition-colors'
+          : 'px-2 py-1 rounded-lg font-medium text-ink-muted hover:text-ink transition-colors';
+      });
+      const lbl = document.getElementById('btn-advisor-search-label');
+      if (lbl) lbl.textContent = `探索 ${Math.round(searchRadiusMeters / 1000)} km`;
+      if (lastQuery) executeSearch(lastQuery, lastCenterCoord);
+    });
+
+    // Trip Anchor Chips (Hotel & Active Day Spots)
+    document.getElementById('advisor-trip-anchors')?.addEventListener('click', (e) => {
+      const btn = e.target.closest('[data-advisor-anchor]');
+      if (!btn) return;
+      const q = btn.dataset.advisorAnchor;
+      const label = btn.dataset.anchorLabel || q;
+      const lat = btn.dataset.anchorLat ? Number(btn.dataset.anchorLat) : NaN;
+      const lon = btn.dataset.anchorLon ? Number(btn.dataset.anchorLon) : NaN;
+      const input = document.getElementById('advisor-query-input');
+      if (input) input.value = label;
+      const coord = Number.isFinite(lat) && Number.isFinite(lon) ? { lat, lon } : null;
+      executeSearch(q, coord);
+    });
+
     // Quick Chips
     document.querySelectorAll('[data-advisor-quick]').forEach((chip) => {
       chip.addEventListener('click', () => {
@@ -851,9 +982,10 @@ out center 45;`;
   }
 
   // ==================== INIT ====================
-  window.TravelAdvisor = { refreshDayOptions };
+  window.TravelAdvisor = { refreshDayOptions, refreshTripAnchors };
 
   document.addEventListener('DOMContentLoaded', () => {
     bindEvents();
+    refreshTripAnchors();
   });
 })();

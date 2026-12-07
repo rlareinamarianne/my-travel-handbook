@@ -392,28 +392,45 @@
       }
     }
 
-    // 3. 憑證夾交通票券「提前值機／乘車提醒」排程與補提醒
+    // 3. 憑證夾交通票券「提前值機／乘車提醒」排程與補提醒（支援單程票與來回票去／回程獨立計算）
     if (rem.checkinEnabled && Array.isArray(trip.vouchers)) {
-      for (const voucher of trip.vouchers) {
-        if ((voucher.type !== 'flight' && voucher.type !== 'train') || !voucher.reminderEnabled) {
-          continue;
-        }
-        const departMs = parseVoucherDepartTimestamp(voucher);
-        if (!departMs) continue;
+      const scheduleLeg = (legVoucher) => {
+        if (!legVoucher?.reminderEnabled) return;
+        const departMs = parseVoucherDepartTimestamp(legVoucher);
+        if (!departMs) return;
 
-        const minsBefore = Number(voucher.reminderMinutesBefore) || 180;
+        const minsBefore = Number(legVoucher.reminderMinutesBefore) || 180;
         const triggerMs = departMs - minsBefore * 60 * 1000;
         const catchUpDeadlineMs = departMs + 2 * 3600 * 1000; // 出發後 2 小時內仍可補提醒
 
         if (nowMs >= triggerMs && nowMs <= catchUpDeadlineMs) {
           const isCatchUp = nowMs - triggerMs > 2 * 60 * 1000;
-          fireCheckinReminder(trip, voucher, isCatchUp);
+          fireCheckinReminder(trip, legVoucher, isCatchUp);
         } else if (triggerMs > nowMs && triggerMs - nowMs <= 24 * 3600 * 1000) {
           const delay = Math.max(1000, triggerMs - nowMs);
           const tid = setTimeout(() => {
-            fireCheckinReminder(trip, voucher, false);
+            fireCheckinReminder(trip, legVoucher, false);
           }, delay);
           scheduledTimers.push(tid);
+        }
+      };
+
+      for (const voucher of trip.vouchers) {
+        if (voucher.type !== 'flight' && voucher.type !== 'train') continue;
+        scheduleLeg(voucher);
+        if (voucher.tripMode === 'roundtrip' && voucher.returnLeg?.date && voucher.returnLeg?.reminderEnabled) {
+          scheduleLeg({
+            id: `${voucher.id}_return`,
+            type: voucher.type,
+            origin: voucher.returnLeg.origin || voucher.destination,
+            destination: voucher.returnLeg.destination || voucher.origin,
+            codeNumber: voucher.returnLeg.codeNumber || '',
+            date: voucher.returnLeg.date,
+            startTime: voucher.returnLeg.startTime || '09:00',
+            bookingRef: voucher.bookingRef || '',
+            reminderEnabled: true,
+            reminderMinutesBefore: voucher.returnLeg.reminderMinutesBefore || 180,
+          });
         }
       }
     }

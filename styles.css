@@ -6,6 +6,12 @@
   --journal-letter-spacing: normal;
 }
 
+html,
+body {
+  max-width: 100%;
+  overflow-x: clip;
+}
+
 /* Subtle oat-milk paper grain texture (#F7F8F5 base) */
 body {
   background-color: #F7F8F5;
@@ -62,7 +68,6 @@ body {
 }
 
 /* ==================== MANAGER 3-TIER VISUAL HIERARCHY ==================== */
-/* Tier 1: Borderless Underline Navigation Tabs (Sub-views) */
 .sub-tabs-underline {
   width: 100%;
   border-bottom: 1px solid #DCE3DE;
@@ -96,7 +101,7 @@ body {
   box-shadow: none;
 }
 
-/* Tier 2: Itinerary Control Bar (Left: Day Filter Tags / Right: Action Buttons) */
+/* Tier 2: Itinerary Control Bar */
 .itinerary-control-bar {
   display: flex;
   flex-direction: column;
@@ -130,7 +135,6 @@ body {
   width: 100%;
 }
 
-/* Secondary Tool Buttons vs. Primary CTA (crisp 10px rectangle contrast) */
 .itinerary-btn-secondary {
   border-radius: 10px;
   min-height: 38px;
@@ -156,7 +160,6 @@ body {
   max-width: calc(100vw - 2rem);
 }
 
-/* Desktop & iPad Landscape (>= 1024px): Left Day Tags + Right Action Buttons */
 @media (min-width: 1024px) {
   .itinerary-control-bar {
     flex-direction: row;
@@ -183,7 +186,7 @@ body {
   }
 }
 
-/* ==================== THREE-DEVICE SAFARI & TOUCH NORMALIZATION (DESKTOP / IPAD / MOBILE) ==================== */
+/* ==================== THREE-DEVICE SAFARI & TOUCH NORMALIZATION ==================== */
 .safari-field {
   box-sizing: border-box;
   min-width: 0;
@@ -194,7 +197,7 @@ body {
 }
 
 select.safari-field {
-  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='14' height='14' viewBox='0 0 24 24' fill='none' stroke='%2364756C' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpolyline points='6 9 12 15 18 9'/%3E%3C/svg%3E");
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='[http://www.w3.org/2000/svg](http://www.w3.org/2000/svg)' width='14' height='14' viewBox='0 0 24 24' fill='none' stroke='%2364756C' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpolyline points='6 9 12 15 18 9'/%3E%3C/svg%3E");
   background-repeat: no-repeat;
   background-position: right 0.75rem center;
   padding-right: 2.1rem;
@@ -222,7 +225,6 @@ select.safari-field {
   -webkit-overflow-scrolling: touch;
 }
 
-/* Prevent iOS/iPadOS Safari auto-zoom on input focus & guarantee >=40px touch targets */
 @media (max-width: 1024px) {
   .safari-field {
     font-size: 16px;
@@ -235,7 +237,7 @@ select.safari-field {
   }
 }
 
-/* Custom Sage checkbox for Packing List */
+/* Custom Sage checkbox */
 .forest-checkbox {
   appearance: none;
   -webkit-appearance: none;
@@ -259,17 +261,17 @@ select.safari-field {
 .forest-checkbox:checked {
   background-color: #6B8E78;
   border-color: #6B8E78;
-  background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 16 16' fill='none' xmlns='http://www.w3.org/2000/svg'%3E%3Cpath d='M3.5 8.5L6.5 11.5L12.5 4.5' stroke='%23FFFFFF' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+  background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 16 16' fill='none' xmlns='[http://www.w3.org/2000/svg'%3E%3Cpath](http://www.w3.org/2000/svg'%3E%3Cpath) d='M3.5 8.5L6.5 11.5L12.5 4.5' stroke='%23FFFFFF' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
   background-size: 0.85rem;
   background-position: center;
   background-repeat: no-repeat;
 }
 
-/* Timeline vertical dashed rail in Sage Green */
+/* Timeline vertical dashed rail */
 .timeline-rail::before {
   content: '';
   position: absolute;
-  left: 19px;
+  left: 15px;
   top: 16px;
   bottom: 16px;
   width: 2px;
@@ -277,7 +279,13 @@ select.safari-field {
   background-size: 2px 10px;
 }
 
-/* Itinerary Drag & Drop Reorder Styles (Pointer Events / Touch friendly) */
+@media (min-width: 640px) {
+  .timeline-rail::before {
+    left: 19px;
+  }
+}
+
+/* Drag & Drop */
 .spot-drag-handle,
 [data-spot-drag-handle] {
   touch-action: none;
@@ -311,7 +319,7 @@ body.is-spot-dragging {
   border: 1.5px solid #6B8E78;
   box-shadow: 0 18px 36px -12px rgba(44, 62, 53, 0.28);
   padding: 0.75rem 1rem;
-  max-width: 340px;
+  max-width: min(340px, calc(100vw - 1.5rem));
   transform: scale(1.02);
 }
 
@@ -336,14 +344,12 @@ body.is-spot-dragging {
   box-shadow: 0 6px 16px -4px rgba(107, 142, 120, 0.45);
 }
 
-/* Map <-> Timeline Bidirectional Focus Highlight */
 .spot-card-highlighted > .rounded-2xl {
   border-color: #6B8E78 !important;
   background-color: #E6EDE8 !important;
   box-shadow: 0 0 0 3px rgba(107, 142, 120, 0.28);
 }
 
-/* Trip Cover Color Swatch Selected Ring */
 .trip-color-swatch {
   cursor: pointer;
 }
@@ -353,7 +359,6 @@ body.is-spot-dragging {
   box-shadow: 0 0 0 3px rgba(107, 142, 120, 0.25);
 }
 
-/* Voucher Type Selector Buttons */
 .voucher-type-btn {
   background-color: #F7F8F5;
   border-color: #DCE3DE;
@@ -369,7 +374,6 @@ body.is-spot-dragging {
   color: #FFFFFF;
 }
 
-/* Boarding Pass / Ticket Stub Perforation Divider */
 .ticket-perforation {
   position: relative;
   border-top: 1.5px dashed #DCE3DE;
@@ -392,7 +396,6 @@ body.is-spot-dragging {
   right: -25px;
 }
 
-/* Modal entrance animation */
 @keyframes modalIn {
   from {
     opacity: 0;
@@ -408,7 +411,6 @@ body.is-spot-dragging {
   animation: modalIn 0.2s ease-out forwards;
 }
 
-/* Toast animation */
 @keyframes toastSlideIn {
   from {
     opacity: 0;
@@ -425,8 +427,6 @@ body.is-spot-dragging {
 }
 
 /* ==================== JOURNAL STUDIO & THEMES ==================== */
-
-/* Theme switcher active button */
 .theme-option-btn {
   background-color: #F7F8F5;
   border-color: #DCE3DE;
@@ -440,19 +440,18 @@ body.is-spot-dragging {
   box-shadow: 0 0 0 2px rgba(107, 142, 120, 0.25);
 }
 
-/* Journal Weather & Mood Active Pill */
 .journal-meta-pill.active {
   background-color: #6B8E78;
   border-color: #6B8E78;
   color: #FFFFFF;
 }
 
-/* Standard A4/A5 journal paper sheet with fixed height & safe footer zone */
 .journal-page {
   display: flex;
   flex-direction: column;
   height: 980px;
   min-height: 980px;
+  max-width: 100%;
   box-shadow:
     0 20px 50px -18px rgba(44, 62, 53, 0.2),
     0 4px 14px -4px rgba(44, 62, 53, 0.09);
@@ -465,7 +464,7 @@ body.is-spot-dragging {
   flex: 1 1 auto;
   min-height: 0;
   box-sizing: border-box;
-  padding: 26px 26px 26px 26px;
+  padding: 20px 18px 20px 18px;
 }
 
 .journal-page-body {
@@ -495,11 +494,10 @@ body.is-spot-dragging {
 @media (max-width: 640px) {
   .journal-page {
     height: auto;
-    min-height: 820px;
+    min-height: 760px;
   }
 }
 
-/* ---------- Theme A (Default): 森林棉紙手繪風 (Cotton Paper + Dot Grid + Washi Tape) ---------- */
 .journal-theme-japanese {
   --j-bg: #F7F8F5;
   --j-dot: #CCD6CF;
@@ -529,7 +527,6 @@ body.is-spot-dragging {
   font-family: 'Caveat', 'LXGW WenKai TC', cursive;
 }
 
-/* Washi Tape Decorations (Palette-Aware) */
 .washi-tape {
   position: relative;
   display: inline-block;
@@ -565,7 +562,6 @@ body.is-spot-dragging {
   );
 }
 
-/* ---------- Theme B: 復古牛皮紙拼貼風 (Vintage Kraft Collage) ---------- */
 .journal-theme-vintage {
   --j-bg: #E3CFAF;
   --j-dot: rgba(110, 82, 50, 0.1);
@@ -610,7 +606,6 @@ body.is-spot-dragging {
   box-shadow: 2px 3px 10px rgba(45, 34, 24, 0.14);
 }
 
-/* ---------- Theme C: 極簡雜誌風 (Minimalist Magazine) ---------- */
 .journal-theme-magazine {
   --j-bg: #FFFFFF;
   --j-dot: transparent;
@@ -634,7 +629,6 @@ body.is-spot-dragging {
   color: var(--j-ink);
 }
 
-/* ==================== INDEPENDENT COLOR PALETTES (APPLIES TO ALL 3 LAYOUTS) ==================== */
 .journal-palette-sage.journal-theme-japanese {
   --j-bg: #F7F8F5;
   --j-dot: #CCD6CF;
@@ -720,7 +714,6 @@ body.is-spot-dragging {
   --j-tape-3: rgba(222, 211, 186, 0.6);
 }
 
-/* Dark Night Mode Palette — Transforms ANY of the 3 Layouts into High-Contrast Dark Mode */
 .journal-palette-starlight {
   --j-bg: #2E2B2A;
   --j-dot: rgba(249, 245, 200, 0.2);
@@ -754,8 +747,6 @@ body.is-spot-dragging {
     drop-shadow(0 2px 6px rgba(14, 12, 18, 0.5));
 }
 
-/* ==================== HANDWRITTEN FONT VARIABLE SYSTEM (STABLE LINE-HEIGHT FOR PAGINATION) ==================== */
-/* Applies --journal-font (Latin/Numeric + CJK stack) consistently without disturbing page pagination height */
 .journal-page,
 .journal-page .journal-page-inner,
 .journal-page .font-serif,
@@ -781,7 +772,6 @@ body.is-spot-dragging {
   letter-spacing: var(--journal-letter-spacing, normal);
 }
 
-/* Active pill states for Palette Swatches & Font Switcher */
 .journal-swatch-btn.active,
 .journal-font-btn.active {
   background-color: #E6EDE8;
@@ -791,7 +781,6 @@ body.is-spot-dragging {
   font-weight: 600;
 }
 
-/* Sticky Left Journal Editor: keeps controls comfortably accessible on Desktop & iPad Landscape */
 @media (min-width: 1024px) {
   #journal-toolbox-panel {
     position: sticky;
@@ -801,7 +790,6 @@ body.is-spot-dragging {
   }
 }
 
-/* ---------- Theme D: 莫蘭迪色系風 (Morandi Art) ---------- */
 .journal-theme-morandi {
   background-color: #EFECE6;
   background-image:
@@ -824,19 +812,10 @@ body.is-spot-dragging {
   box-shadow: 0 4px 14px -6px rgba(74, 71, 68, 0.12);
 }
 
-.washi-tape-morandi-blue {
-  background-color: rgba(149, 163, 176, 0.48);
-}
+.washi-tape-morandi-blue { background-color: rgba(149, 163, 176, 0.48); }
+.washi-tape-morandi-rose { background-color: rgba(201, 169, 166, 0.5); }
+.washi-tape-morandi-sage { background-color: rgba(158, 169, 159, 0.5); }
 
-.washi-tape-morandi-rose {
-  background-color: rgba(201, 169, 166, 0.5);
-}
-
-.washi-tape-morandi-sage {
-  background-color: rgba(158, 169, 159, 0.5);
-}
-
-/* ---------- Theme E: 晴空雲朵 (theme-cloud — 28px 水平橫線＋點線內框＋雲朵膠囊) ---------- */
 .journal-theme-skycloud,
 .theme-cloud {
   background-color: #F6FAFE;
@@ -875,7 +854,6 @@ body.is-spot-dragging {
   box-shadow: 0 3px 10px -6px rgba(84, 111, 137, 0.14);
 }
 
-/* ---------- Theme F: 暖陽陶土 (theme-sunshine — 20px 暖奶油細方格＋微圓角斜貼膠帶拼貼) ---------- */
 .journal-theme-terracotta,
 .theme-sunshine {
   background-color: #FAF4E8;
@@ -912,7 +890,6 @@ body.is-spot-dragging {
   pointer-events: none;
 }
 
-/* ---------- Theme G: 雪花冰藍 (theme-snowflake — 16px 冰藍細點陣＋雙線冰晶外框＋無陰影細線卡) ---------- */
 .journal-theme-iceblue,
 .theme-snowflake {
   background-color: #F4F9FD;
@@ -931,7 +908,6 @@ body.is-spot-dragging {
   box-shadow: none;
 }
 
-/* ---------- Theme H: 星夜微光 (theme-moonstars — 深炭夜幕 #2E2B2A ＋微弱金星點＋細金框) ---------- */
 .journal-theme-starlight,
 .theme-moonstars {
   background-color: #2E2B2A;
@@ -956,7 +932,6 @@ body.is-spot-dragging {
   box-shadow: 0 4px 16px -8px rgba(0, 0, 0, 0.45);
 }
 
-/* Washi tape variants for new palette themes */
 .washi-tape-sky-blue { background-color: rgba(117, 151, 186, 0.5); }
 .washi-tape-sky-mist { background-color: rgba(162, 192, 200, 0.52); }
 .washi-tape-sky-sand { background-color: rgba(217, 205, 191, 0.62); }
@@ -973,14 +948,12 @@ body.is-spot-dragging {
 .washi-tape-star-gold { background-color: rgba(217, 182, 154, 0.58); }
 .washi-tape-star-silver { background-color: rgba(188, 190, 202, 0.52); }
 
-/* Dark canvas sticker contrast protection (ensures all sticker categories remain crisp on Starlight theme) */
 .journal-theme-starlight .placed-sticker-inner svg {
   filter:
     drop-shadow(0 0 1.8px rgba(249, 245, 200, 0.6))
     drop-shadow(0 2px 6px rgba(14, 12, 18, 0.5));
 }
 
-/* ---------- Polaroid Photo Frame ---------- */
 .polaroid-card {
   background-color: #FFFFFF;
   padding: 8px 8px 26px 8px;
@@ -1004,7 +977,6 @@ body.is-spot-dragging {
 .polaroid-tilt-1 { transform: rotate(2.2deg); }
 .polaroid-tilt-2 { transform: rotate(-1.6deg); }
 
-/* ---------- Placed Draggable SVG Stickers ---------- */
 .placed-sticker {
   position: absolute;
   pointer-events: auto;
@@ -1054,12 +1026,10 @@ body.is-spot-dragging {
   display: inline-flex;
 }
 
-/* Dedicated multi-page print container: hidden on screen */
 .journal-print-only {
   display: none;
 }
 
-/* ---------- Print / Save as PDF (1 Day = 1 Full Page) ---------- */
 @page {
   size: A4 portrait;
   margin: 0;
@@ -1083,7 +1053,6 @@ body.is-spot-dragging {
     background-image: none !important;
   }
 
-  /* Hide all interactive UI, navbar, toolbars, modals & screen workspace */
   header,
   main,
   .journal-no-print,
@@ -1101,7 +1070,6 @@ body.is-spot-dragging {
     display: none !important;
   }
 
-  /* Show full multi-day journal print container */
   .journal-print-only {
     display: block !important;
     width: 210mm !important;

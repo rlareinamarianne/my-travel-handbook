@@ -66,7 +66,7 @@
   <!-- html2canvas for high-resolution PNG export -->
   <script src="https://cdn.jsdelivr.net/npm/html2canvas@1.4.1/dist/html2canvas.min.js" defer></script>
 </head>
-<body class="bg-cream-100 text-ink font-sans antialiased min-h-screen overflow-x-hidden selection:bg-forest-sage/25 selection:text-ink">
+<body class="bg-cream-100 text-ink font-sans antialiased min-h-screen overflow-x-clip selection:bg-forest-sage/25 selection:text-ink">
   <!-- Top Navigation Header with Left-Aligned Physical Folder Tabs -->
   <header class="sticky top-0 z-30 bg-cream-100/95 backdrop-blur-md border-b border-cream-300/90">
     <div class="max-w-5xl mx-auto px-3.5 sm:px-6 pt-2.5 pb-0 space-y-2">
@@ -560,9 +560,60 @@
               <h2 class="font-serif text-lg font-semibold text-ink">行李打包進度</h2>
               <p id="packing-encouragement" class="text-xs text-ink-muted mt-0.5">逐項確認，讓出發更從容</p>
             </div>
-            <div class="text-right">
-              <span id="packing-progress-text" class="font-serif text-xl font-semibold text-forest-sage-dark">0%</span>
-              <span id="packing-count-text" class="block text-xs text-ink-muted">0 / 0 項已完成</span>
+            <div class="flex items-center gap-3">
+              <button
+                id="btn-toggle-smart-packing"
+                type="button"
+                aria-expanded="false"
+                aria-controls="packing-smart-panel"
+                class="min-h-[36px] inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-medium bg-forest-sage-soft hover:bg-forest-sage text-forest-sage-dark hover:text-white border border-forest-sage/30 transition-colors whitespace-nowrap"
+              >
+                <span>✨ 自動生成參考清單</span>
+              </button>
+              <div class="text-right">
+                <span id="packing-progress-text" class="font-serif text-xl font-semibold text-forest-sage-dark">0%</span>
+                <span id="packing-count-text" class="block text-xs text-ink-muted">0 / 0 項已完成</span>
+              </div>
+            </div>
+          </div>
+
+          <!-- Smart Packing Generator Panel (Collapsed by default) -->
+          <div id="packing-smart-panel" class="hidden rounded-2xl bg-forest-sage-soft/45 border border-forest-sage/30 p-3.5 space-y-3 text-xs">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <div id="packing-smart-context" class="font-medium text-forest-sage-dark leading-relaxed">
+                依據本趟旅程目的地、天數與預計天氣生成打包建議
+              </div>
+            </div>
+            <div class="flex flex-wrap items-center gap-2">
+              <span class="text-[11px] text-ink-muted">補充情境：</span>
+              <label class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-cream-50 border border-cream-300 cursor-pointer select-none">
+                <input id="smart-pack-opt-beach" type="checkbox" class="forest-checkbox" />
+                <span>🏖️ 海邊／泳池</span>
+              </label>
+              <label class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-cream-50 border border-cream-300 cursor-pointer select-none">
+                <input id="smart-pack-opt-hike" type="checkbox" class="forest-checkbox" />
+                <span>⛰️ 山區／健行</span>
+              </label>
+              <label class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-cream-50 border border-cream-300 cursor-pointer select-none">
+                <input id="smart-pack-opt-adapter" type="checkbox" class="forest-checkbox" checked />
+                <span>🔌 需轉接插頭</span>
+              </label>
+            </div>
+            <div class="flex flex-wrap items-center gap-2 pt-1">
+              <button
+                id="btn-smart-packing-merge"
+                type="button"
+                class="min-h-[36px] px-3.5 py-1.5 rounded-xl bg-forest-sage hover:bg-forest-sage-dark text-white font-medium transition-colors"
+              >
+                ✨ 智慧合併（保留已勾選）
+              </button>
+              <button
+                id="btn-smart-packing-replace"
+                type="button"
+                class="min-h-[36px] px-3 py-1.5 rounded-xl bg-cream-50 hover:bg-forest-rose-soft text-ink-muted hover:text-forest-rose-dark border border-cream-300 font-medium transition-colors"
+              >
+                重新覆蓋生成
+              </button>
             </div>
           </div>
 
@@ -1017,7 +1068,12 @@
                 <span>🧭</span>
                 <span>地點靈感探索</span>
               </h2>
-              <p class="text-[11px] text-ink-muted mt-0.5">搜尋周邊 3 km 景點美食，快速加入行程</p>
+              <p class="text-[11px] text-ink-muted mt-0.5">搜尋周邊景點美食、咖啡與商圈，一鍵帶座標加入行程</p>
+            </div>
+            <div id="advisor-radius-selector" class="inline-flex items-center bg-cream-200/85 p-0.5 rounded-xl border border-cream-300/80 text-[11px] shrink-0">
+              <button type="button" data-advisor-radius="1000" class="px-2 py-1 rounded-lg font-medium text-ink-muted hover:text-ink transition-colors">1 km</button>
+              <button type="button" data-advisor-radius="3000" class="px-2 py-1 rounded-lg font-medium bg-cream-50 text-ink shadow-xs transition-colors">3 km</button>
+              <button type="button" data-advisor-radius="5000" class="px-2 py-1 rounded-lg font-medium text-ink-muted hover:text-ink transition-colors">5 km</button>
             </div>
           </div>
 
@@ -1041,9 +1097,12 @@
               type="submit"
               class="min-h-[42px] inline-flex items-center justify-center gap-1 px-4 py-2 rounded-2xl text-xs sm:text-sm font-medium bg-forest-sage hover:bg-forest-sage-dark text-white shadow-xs transition-colors shrink-0 disabled:opacity-60 disabled:cursor-wait whitespace-nowrap"
             >
-              <span>探索 3 km</span>
+              <span id="btn-advisor-search-label">探索 3 km</span>
             </button>
           </form>
+
+          <!-- Trip-Aware Quick Anchors (Hotel & Active Day Spots) -->
+          <div id="advisor-trip-anchors" class="hidden flex-wrap items-center gap-1.5 text-[11px] pt-0.5"></div>
 
           <!-- Quick Example Chips -->
           <div class="flex flex-wrap items-center gap-1.5 text-[11px]">
@@ -1682,6 +1741,7 @@
             >
               <!-- Populated dynamically by app.js (Default + Global Custom Categories + ＋自設類別) -->
             </select>
+            <p id="spot-location-mode-hint" class="mt-1 text-[11px] text-ink-muted leading-snug"></p>
           </div>
         </div>
 
@@ -1704,14 +1764,18 @@
             </button>
           </div>
 
-          <div class="flex items-center gap-2">
+          <div class="flex flex-wrap sm:flex-nowrap items-center gap-2">
             <input
               id="custom-category-new-input"
               type="text"
               maxlength="12"
-              placeholder="輸入新類別名稱（如：溫泉、親子）"
+              placeholder="輸入新類別名稱（如：自由活動、溫泉）"
               class="safari-field flex-1 min-w-0 min-h-[40px] px-3 py-2 rounded-xl bg-white border border-cream-300 text-xs sm:text-sm text-ink placeholder:text-ink-light focus:outline-none focus:border-forest-sage"
             />
+            <label class="inline-flex items-center gap-1.5 px-2.5 py-2 rounded-xl bg-white border border-cream-300 text-xs text-ink cursor-pointer shrink-0 select-none">
+              <input id="custom-category-needs-location" type="checkbox" checked class="forest-checkbox" />
+              <span>需定位</span>
+            </label>
             <button
               id="btn-add-custom-category"
               type="button"
@@ -1726,7 +1790,7 @@
           </div>
         </div>
 
-        <div>
+        <div id="spot-location-field-wrap" class="min-w-0">
           <label for="spot-location" class="block text-xs font-medium text-ink-muted mb-1">地點 / 地址</label>
           <input
             id="spot-location"
@@ -2167,8 +2231,18 @@
           <input type="hidden" id="voucher-type-input" value="flight" />
         </div>
 
+        <!-- Trip Mode Selector (One-Way vs Round-Trip — Transport Only) -->
+        <div id="voucher-trip-mode-wrap" class="space-y-1.5">
+          <label class="block text-xs font-medium text-ink-muted">行程類型</label>
+          <div id="voucher-trip-mode-selector" class="inline-flex items-center bg-cream-200/85 p-0.5 rounded-xl border border-cream-300/80 text-xs">
+            <button type="button" data-voucher-trip-mode="oneway" class="px-3 py-1.5 rounded-lg font-medium bg-cream-50 text-ink shadow-xs transition-colors">單程票</button>
+            <button type="button" data-voucher-trip-mode="roundtrip" class="px-3 py-1.5 rounded-lg font-medium text-ink-muted hover:text-ink transition-colors">⇄ 來回票</button>
+          </div>
+          <input type="hidden" id="voucher-trip-mode-input" value="oneway" />
+        </div>
+
         <!-- Core Transport Fields (Flight / Train) -->
-        <div id="voucher-fields-transport" class="grid grid-cols-2 sm:grid-cols-3 gap-2.5">
+        <div id="voucher-fields-transport" class="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
           <div>
             <label for="voucher-origin" class="block text-xs font-medium text-ink-muted mb-1">出發地 *</label>
             <input id="voucher-origin" type="text" placeholder="例如：MFM 澳門 / 廣州南" class="w-full px-3 py-2 rounded-xl bg-cream-100 border border-cream-300 text-sm text-ink placeholder:text-ink-light focus:outline-none focus:border-forest-sage focus:bg-white" />
@@ -2212,6 +2286,93 @@
           <div id="voucher-end-time-wrap">
             <label id="voucher-end-time-label" for="voucher-end-time" class="block text-xs font-medium text-ink-muted mb-1">抵達時間</label>
             <input id="voucher-end-time" type="time" class="w-full px-3 py-2 rounded-xl bg-cream-100 border border-cream-300 text-sm text-ink focus:outline-none focus:border-forest-sage focus:bg-white" />
+          </div>
+        </div>
+
+        <!-- Return Leg Section (Round-Trip Transport Only) -->
+        <div id="voucher-return-section" class="hidden rounded-2xl bg-forest-sage-soft/40 border border-forest-sage/30 p-3.5 space-y-3">
+          <div class="flex items-center justify-between gap-2">
+            <span class="text-xs font-semibold text-forest-sage-dark flex items-center gap-1.5">
+              <span>↩️</span>
+              <span>回程資訊（來回票）</span>
+            </span>
+            <span class="text-[11px] text-ink-muted">起訖預設自動對調，可手動微調</span>
+          </div>
+
+          <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+            <div class="min-w-0">
+              <label for="voucher-return-origin" class="block text-xs font-medium text-ink-muted mb-1">回程出發地</label>
+              <input id="voucher-return-origin" type="text" placeholder="預設為去程目的地" class="w-full px-3 py-2 rounded-xl bg-cream-50 border border-cream-300 text-sm text-ink placeholder:text-ink-light focus:outline-none focus:border-forest-sage min-w-0" />
+            </div>
+            <div class="min-w-0">
+              <label for="voucher-return-destination" class="block text-xs font-medium text-ink-muted mb-1">回程目的地</label>
+              <input id="voucher-return-destination" type="text" placeholder="預設為去程出發地" class="w-full px-3 py-2 rounded-xl bg-cream-50 border border-cream-300 text-sm text-ink placeholder:text-ink-light focus:outline-none focus:border-forest-sage min-w-0" />
+            </div>
+            <div class="min-w-0">
+              <label id="voucher-return-code-label" for="voucher-return-code-number" class="block text-xs font-medium text-ink-muted mb-1">回程航班號</label>
+              <input id="voucher-return-code-number" type="text" placeholder="例如：NX861" class="w-full px-3 py-2 rounded-xl bg-cream-50 border border-cream-300 text-sm font-mono text-ink placeholder:text-ink-light focus:outline-none focus:border-forest-sage min-w-0" />
+            </div>
+          </div>
+
+          <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+            <div class="min-w-0">
+              <label for="voucher-return-date" class="block text-xs font-medium text-ink-muted mb-1">回程日期 *</label>
+              <input id="voucher-return-date" type="date" class="w-full px-3 py-2 rounded-xl bg-cream-50 border border-cream-300 text-sm text-ink focus:outline-none focus:border-forest-sage min-w-0" />
+            </div>
+            <div class="min-w-0">
+              <label id="voucher-return-start-time-label" for="voucher-return-start-time" class="block text-xs font-medium text-ink-muted mb-1">回程起飛時間</label>
+              <input id="voucher-return-start-time" type="time" class="w-full px-3 py-2 rounded-xl bg-cream-50 border border-cream-300 text-sm text-ink focus:outline-none focus:border-forest-sage min-w-0" />
+            </div>
+            <div class="min-w-0">
+              <label id="voucher-return-end-time-label" for="voucher-return-end-time" class="block text-xs font-medium text-ink-muted mb-1">回程抵達時間</label>
+              <input id="voucher-return-end-time" type="time" class="w-full px-3 py-2 rounded-xl bg-cream-50 border border-cream-300 text-sm text-ink focus:outline-none focus:border-forest-sage min-w-0" />
+            </div>
+          </div>
+
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+            <div class="min-w-0">
+              <label id="voucher-return-seat-label" for="voucher-return-seat" class="block text-xs font-medium text-ink-muted mb-1">回程座位號</label>
+              <input id="voucher-return-seat" type="text" placeholder="例如：14F" class="w-full px-3 py-2 rounded-xl bg-cream-50 border border-cream-300 text-sm text-ink placeholder:text-ink-light focus:outline-none focus:border-forest-sage min-w-0" />
+            </div>
+            <div class="min-w-0">
+              <label id="voucher-return-terminal-label" for="voucher-return-terminal" class="block text-xs font-medium text-ink-muted mb-1">回程航廈 / 登機門</label>
+              <input id="voucher-return-terminal" type="text" placeholder="例如：T2 / Gate 24" class="w-full px-3 py-2 rounded-xl bg-cream-50 border border-cream-300 text-sm text-ink placeholder:text-ink-light focus:outline-none focus:border-forest-sage min-w-0" />
+            </div>
+          </div>
+
+          <div class="rounded-xl bg-cream-50 border border-cream-300/80 px-3 py-2 flex flex-wrap items-center justify-between gap-2">
+            <label class="inline-flex items-center gap-2 text-xs font-medium text-ink cursor-pointer">
+              <input id="voucher-return-reminder-enabled" type="checkbox" class="forest-checkbox" />
+              <span id="voucher-return-reminder-label">🔔 啟用回程值機提前提醒</span>
+            </label>
+            <select
+              id="voucher-return-reminder-minutes"
+              aria-label="回程提前提醒時間"
+              class="px-2.5 py-1 rounded-lg bg-cream-100 border border-cream-300 text-xs text-ink focus:outline-none focus:border-forest-sage"
+            >
+              <option value="60">出發前 1 小時</option>
+              <option value="120">出發前 2 小時</option>
+              <option value="180" selected>出發前 3 小時</option>
+              <option value="360">出發前 6 小時</option>
+              <option value="1440">出發前 24 小時</option>
+            </select>
+          </div>
+
+          <!-- Return Leg Electronic Ticket / QR Code Upload -->
+          <div class="space-y-2">
+            <div class="flex items-center justify-between">
+              <label class="text-xs font-medium text-ink-muted">🖼️ 回程電子票券 / QR Code（最多 2 張）</label>
+              <span id="voucher-return-image-count" class="text-[11px] text-ink-light">0 / 2</span>
+            </div>
+            <label
+              id="voucher-return-image-upload-label"
+              for="voucher-return-image-input"
+              class="flex items-center justify-center gap-2 px-4 py-2 rounded-2xl border-2 border-dashed border-cream-300 hover:border-forest-sage bg-cream-50/80 hover:bg-cream-50 cursor-pointer transition-colors text-xs text-ink-muted text-center"
+            >
+              <span>📎 點擊上傳回程二維碼或登機證截圖</span>
+            </label>
+            <input id="voucher-return-image-input" type="file" accept="image/*" multiple class="hidden" />
+            <div id="voucher-return-image-preview-list" class="flex flex-wrap gap-2.5"></div>
           </div>
         </div>
 

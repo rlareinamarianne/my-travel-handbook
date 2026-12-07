@@ -14,6 +14,8 @@
   // draftImages: Array<{ id, imageRef?, dataUrl?, blob?, previewUrl?, isNew? }>
   let draftImages = [];
   let removedImageRefs = [];
+  let draftReturnImages = [];
+  let removedReturnImageRefs = [];
   let voucherRenderVersion = 0;
 
   function getEntryImageRef(entry) {
@@ -26,7 +28,7 @@
   }
 
   function cleanupDraftPreviewUrls() {
-    for (const item of draftImages) {
+    for (const item of [...draftImages, ...draftReturnImages]) {
       if (item?.isNew && item?.previewUrl) {
         try {
           URL.revokeObjectURL(item.previewUrl);
@@ -577,12 +579,12 @@
     return true;
   }
 
-  function buildImagesStripHtml(voucher) {
-    const imgs = Array.isArray(voucher.images) ? voucher.images : [];
+  function buildImagesStripHtml(voucher, customImages = null, leg = 'outbound') {
+    const imgs = Array.isArray(customImages) ? customImages : Array.isArray(voucher.images) ? voucher.images : [];
     if (imgs.length === 0) return '';
 
     return `
-      <div class="pt-3 flex flex-wrap items-center gap-2.5">
+      <div class="pt-2.5 flex flex-wrap items-center gap-2.5">
         ${imgs
           .map((entry, idx) => {
             const ref = getEntryImageRef(entry);
@@ -593,6 +595,7 @@
               type="button"
               data-open-lightbox="${voucher.id}"
               data-img-index="${idx}"
+              data-img-leg="${leg}"
               title="點擊全螢幕放大檢視（適合現場掃碼）"
               class="group relative w-20 h-16 sm:w-24 sm:h-16 rounded-xl overflow-hidden border border-cream-300 bg-cream-200 shadow-xs hover:border-forest-sage transition-all ${needsAsync ? 'animate-pulse' : ''}"
             >
@@ -656,22 +659,34 @@
 
   function buildTransportCardHtml(v) {
     const isFlight = v.type === 'flight';
+    const isRoundTrip = v.tripMode === 'roundtrip' && v.returnLeg;
     const typeBadge = isFlight ? '✈️ 航班登機證' : '🚂 高鐵 / 火車票';
     const accentBg = isFlight ? 'bg-forest-sage' : 'bg-forest-slate';
     const timeRange = [v.startTime, v.endTime].filter(Boolean).join(' ➔ ') || '--:--';
+    const fmtRem = (mins) =>
+      window.TravelReminders?.formatMinutesBeforeLabel
+        ? window.TravelReminders.formatMinutesBeforeLabel(mins)
+        : `${Math.round((Number(mins) || 180) / 60)} 小時`;
+
+    const ret = isRoundTrip ? v.returnLeg : null;
+    const retOrigin = ret?.origin || v.destination || '未填寫';
+    const retDest = ret?.destination || v.origin || '未填寫';
+    const retTimeRange = ret ? [ret.startTime, ret.endTime].filter(Boolean).join(' ➔ ') || '--:--' : '';
 
     return `
-      <article class="bg-cream-50 rounded-3xl border border-cream-300/90 shadow-card overflow-hidden flex flex-col justify-between">
+      <article class="bg-cream-50 rounded-3xl border border-cream-300/90 shadow-card overflow-hidden flex flex-col justify-between min-w-0">
         <!-- Top Boarding Pass Strip -->
-        <div class="${accentBg} px-4 py-2 flex items-center justify-between text-white">
-          <span class="text-xs font-medium tracking-wide">${typeBadge}</span>
-          <span class="font-mono text-xs font-semibold px-2 py-0.5 rounded-lg bg-white/20">
-            ${app().escapeHtml(v.codeNumber || (isFlight ? 'FLIGHT' : 'TRAIN'))}
+        <div class="${accentBg} px-4 py-2 flex items-center justify-between gap-2 text-white">
+          <div class="flex items-center gap-1.5 min-w-0">
+            <span class="text-xs font-medium tracking-wide truncate">${typeBadge}</span>
+            <span class="text-[10px] px-1.5 py-0.5 rounded-md bg-white/20 font-medium shrink-0">${isRoundTrip ? '⇄ 來回票' : '單程票'}</span>
+          </div>
+          <span class="font-mono text-xs font-semibold px-2 py-0.5 rounded-lg bg-white/20 shrink-0">
+            ${app().escapeHtml(v.codeNumber || (isFlight ? 'FLIGHT' : 'TRAIN'))}${isRoundTrip && ret?.codeNumber ? ` / ${app().escapeHtml(ret.codeNumber)}` : ''}
           </span>
         </div>
 
         <div class="p-4 flex-1 flex flex-col justify-between">
-          <!-- Route & Times -->
           <div class="space-y-2.5">
             <div class="flex items-center justify-between gap-2">
               <div class="min-w-0">
@@ -680,7 +695,7 @@
               </div>
               <div class="shrink-0 flex flex-col items-center px-2">
                 <span class="text-forest-sage text-sm">${isFlight ? '✈️' : '🚂'}</span>
-                <span class="text-[11px] text-ink-light">➔</span>
+                <span class="text-[11px] text-ink-light">${isRoundTrip ? '⇄' : '➔'}</span>
               </div>
               <div class="min-w-0 text-right">
                 <div class="text-[10px] uppercase tracking-wider text-ink-light">TO</div>
@@ -688,23 +703,59 @@
               </div>
             </div>
 
-            <!-- Perforated Ticket Stub Divider -->
-            <div class="ticket-perforation pt-2.5 grid grid-cols-3 gap-2 text-xs">
-              <div>
-                <div class="text-[10px] text-ink-light">日期</div>
-                <div class="font-mono font-medium text-ink mt-0.5">${app().escapeHtml(v.date || '--')}</div>
+            <!-- Outbound Leg Stub -->
+            <div class="ticket-perforation pt-2.5 space-y-2">
+              ${isRoundTrip ? `<div class="flex items-center justify-between text-[11px] font-semibold text-forest-sage-dark"><span>🛫 去程${v.codeNumber ? ` · ${app().escapeHtml(v.codeNumber)}` : ''}</span>${v.terminal ? `<span class="font-normal text-ink-muted">📍 ${app().escapeHtml(v.terminal)}</span>` : ''}</div>` : ''}
+              <div class="grid grid-cols-3 gap-2 text-xs">
+                <div>
+                  <div class="text-[10px] text-ink-light">日期</div>
+                  <div class="font-mono font-medium text-ink mt-0.5">${app().escapeHtml(v.date || '--')}</div>
+                </div>
+                <div>
+                  <div class="text-[10px] text-ink-light">時間</div>
+                  <div class="font-mono font-medium text-ink mt-0.5">${app().escapeHtml(timeRange)}</div>
+                </div>
+                <div class="text-right">
+                  <div class="text-[10px] text-ink-light">座位</div>
+                  <div class="font-mono font-semibold text-forest-sage-dark mt-0.5">${app().escapeHtml(v.seat || '--')}</div>
+                </div>
               </div>
-              <div>
-                <div class="text-[10px] text-ink-light">時間</div>
-                <div class="font-mono font-medium text-ink mt-0.5">${app().escapeHtml(timeRange)}</div>
-              </div>
-              <div class="text-right">
-                <div class="text-[10px] text-ink-light">座位</div>
-                <div class="font-mono font-semibold text-forest-sage-dark mt-0.5">${app().escapeHtml(v.seat || '--')}</div>
-              </div>
+              ${buildImagesStripHtml(v, v.images, 'outbound')}
             </div>
 
-            <!-- PNR & Terminal -->
+            <!-- Return Leg Stub (Round-Trip Only) -->
+            ${
+              isRoundTrip
+                ? `<div class="rounded-2xl bg-forest-sage-soft/45 border border-forest-sage/25 p-3 space-y-2">
+                    <div class="flex flex-wrap items-center justify-between gap-1 text-[11px] font-semibold text-forest-sage-dark">
+                      <span>↩️ 回程${ret.codeNumber ? ` · ${app().escapeHtml(ret.codeNumber)}` : ''}（${app().escapeHtml(retOrigin)} ➔ ${app().escapeHtml(retDest)}）</span>
+                      ${ret.terminal ? `<span class="font-normal text-ink-muted">📍 ${app().escapeHtml(ret.terminal)}</span>` : ''}
+                    </div>
+                    <div class="grid grid-cols-3 gap-2 text-xs">
+                      <div>
+                        <div class="text-[10px] text-ink-light">回程日期</div>
+                        <div class="font-mono font-medium text-ink mt-0.5">${app().escapeHtml(ret.date || '--')}</div>
+                      </div>
+                      <div>
+                        <div class="text-[10px] text-ink-light">回程時間</div>
+                        <div class="font-mono font-medium text-ink mt-0.5">${app().escapeHtml(retTimeRange)}</div>
+                      </div>
+                      <div class="text-right">
+                        <div class="text-[10px] text-ink-light">回程座位</div>
+                        <div class="font-mono font-semibold text-forest-sage-dark mt-0.5">${app().escapeHtml(ret.seat || '--')}</div>
+                      </div>
+                    </div>
+                    ${
+                      ret.reminderEnabled
+                        ? `<div class="inline-flex items-center gap-1 text-[11px] px-2 py-0.5 rounded-full bg-cream-50 text-forest-sage-dark font-medium border border-forest-sage/25">🔔 回程提前 ${app().escapeHtml(fmtRem(ret.reminderMinutesBefore))}提醒</div>`
+                        : ''
+                    }
+                    ${buildImagesStripHtml(v, ret.images, 'return')}
+                  </div>`
+                : ''
+            }
+
+            <!-- PNR, Terminal & Outbound Reminder -->
             <div class="flex flex-wrap items-center justify-between gap-2 pt-1">
               ${
                 v.bookingRef
@@ -716,13 +767,13 @@
                   : ''
               }
               ${
-                v.terminal
+                !isRoundTrip && v.terminal
                   ? `<span class="text-[11px] text-ink-muted">📍 ${app().escapeHtml(v.terminal)}</span>`
                   : ''
               }
               ${
                 v.reminderEnabled
-                  ? `<span class="inline-flex items-center gap-1 text-[11px] px-2 py-0.5 rounded-full bg-forest-sage-soft text-forest-sage-dark font-medium">🔔 提前 ${app().escapeHtml(window.TravelReminders?.formatMinutesBeforeLabel ? window.TravelReminders.formatMinutesBeforeLabel(v.reminderMinutesBefore) : `${Math.round((Number(v.reminderMinutesBefore) || 180) / 60)} 小時`)}提醒</span>`
+                  ? `<span class="inline-flex items-center gap-1 text-[11px] px-2 py-0.5 rounded-full bg-forest-sage-soft text-forest-sage-dark font-medium">🔔 ${isRoundTrip ? '去程' : ''}提前 ${app().escapeHtml(fmtRem(v.reminderMinutesBefore))}提醒</span>`
                   : ''
               }
             </div>
@@ -732,7 +783,6 @@
                 ? `<p class="text-xs text-ink-muted bg-cream-100/80 rounded-xl px-3 py-2 border border-cream-200 leading-relaxed">${app().escapeHtml(v.notes)}</p>`
                 : ''
             }
-            ${buildImagesStripHtml(v)}
           </div>
 
           ${buildCardFooterHtml(v)}
@@ -932,6 +982,93 @@
     if (label) label.textContent = expanded ? '收合 ▴' : '展開 ▾';
   }
 
+  function setModalTripMode(mode) {
+    const valid = mode === 'roundtrip' ? 'roundtrip' : 'oneway';
+    const type = document.getElementById('voucher-type-input')?.value || 'flight';
+    const isTransport = type === 'flight' || type === 'train';
+    const effective = isTransport ? valid : 'oneway';
+
+    const inputEl = document.getElementById('voucher-trip-mode-input');
+    if (inputEl) inputEl.value = effective;
+
+    document.querySelectorAll('#voucher-trip-mode-selector [data-voucher-trip-mode]').forEach((btn) => {
+      const isAct = btn.dataset.voucherTripMode === effective;
+      btn.className = isAct
+        ? 'px-3 py-1.5 rounded-lg font-medium bg-cream-50 text-ink shadow-xs transition-colors'
+        : 'px-3 py-1.5 rounded-lg font-medium text-ink-muted hover:text-ink transition-colors';
+    });
+
+    const retSection = document.getElementById('voucher-return-section');
+    const retDateInput = document.getElementById('voucher-return-date');
+    if (retSection) retSection.classList.toggle('hidden', effective !== 'roundtrip');
+    if (retDateInput) retDateInput.required = effective === 'roundtrip';
+
+    // Update return leg labels for flight vs train
+    const isTrain = type === 'train';
+    const setTxt = (id, txt) => {
+      const el = document.getElementById(id);
+      if (el) el.textContent = txt;
+    };
+    setTxt('voucher-return-code-label', isTrain ? '回程車次' : '回程航班號');
+    setTxt('voucher-return-start-time-label', isTrain ? '回程發車時間' : '回程起飛時間');
+    setTxt('voucher-return-seat-label', isTrain ? '回程車廂與座位' : '回程座位號');
+    setTxt('voucher-return-terminal-label', isTrain ? '回程檢票口 / 月台' : '回程航廈 / 登機門');
+    setTxt('voucher-return-reminder-label', isTrain ? '🔔 啟用回程乘車提前提醒' : '🔔 啟用回程值機提前提醒');
+
+    if (effective === 'roundtrip') {
+      const outOrigin = document.getElementById('voucher-origin')?.value.trim() || '';
+      const outDest = document.getElementById('voucher-destination')?.value.trim() || '';
+      const retOriginEl = document.getElementById('voucher-return-origin');
+      const retDestEl = document.getElementById('voucher-return-destination');
+      if (retOriginEl && !retOriginEl.value.trim() && outDest) retOriginEl.value = outDest;
+      if (retDestEl && !retDestEl.value.trim() && outOrigin) retDestEl.value = outOrigin;
+      if (retDateInput && !retDateInput.value) {
+        retDateInput.value = app()?.getState?.()?.endDate || document.getElementById('voucher-date')?.value || '';
+      }
+    }
+  }
+
+  function renderDraftReturnImagePreviews() {
+    const countEl = document.getElementById('voucher-return-image-count');
+    const uploadLabel = document.getElementById('voucher-return-image-upload-label');
+    const listEl = document.getElementById('voucher-return-image-preview-list');
+
+    if (countEl) countEl.textContent = `${draftReturnImages.length} / ${MAX_VOUCHER_IMAGES}`;
+    if (uploadLabel) {
+      uploadLabel.classList.toggle('opacity-50', draftReturnImages.length >= MAX_VOUCHER_IMAGES);
+      uploadLabel.classList.toggle('pointer-events-none', draftReturnImages.length >= MAX_VOUCHER_IMAGES);
+    }
+    if (!listEl) return;
+
+    listEl.innerHTML = draftReturnImages
+      .map((item, idx) => {
+        const directSrc = item.previewUrl || item.dataUrl || '';
+        const ref = item.imageRef || '';
+        const needsAsync = Boolean(ref && !directSrc);
+        return `
+        <div class="relative w-24 h-20 rounded-xl overflow-hidden border border-cream-300 bg-cream-200 ${needsAsync ? 'animate-pulse' : ''}">
+          <img
+            ${ref ? `data-idb-vch-ref="${app().escapeHtml(ref)}"` : ''}
+            ${directSrc ? `data-fallback-src="${directSrc}" src="${directSrc}"` : ''}
+            alt="回程截圖 ${idx + 1}"
+            class="w-full h-full object-cover transition-opacity duration-200 ${needsAsync ? 'opacity-0' : ''}"
+          />
+          <button
+            type="button"
+            data-remove-draft-return-img="${idx}"
+            title="移除此圖片"
+            class="absolute top-1 right-1 w-5 h-5 rounded-full bg-ink/80 text-white text-[10px] flex items-center justify-center hover:bg-forest-rose-dark"
+          >
+            ✕
+          </button>
+        </div>
+      `;
+      })
+      .join('');
+
+    hydrateVoucherImages(listEl);
+  }
+
   function setModalVoucherType(type) {
     const valid = ['flight', 'train', 'hotel', 'ticket'].includes(type) ? type : 'flight';
     document.getElementById('voucher-type-input').value = valid;
@@ -946,7 +1083,13 @@
     const isHotel = valid === 'hotel';
     const isTicket = valid === 'ticket';
 
+    document.getElementById('voucher-trip-mode-wrap')?.classList.toggle('hidden', !isTransport);
     document.getElementById('voucher-fields-transport')?.classList.toggle('hidden', !isTransport);
+    if (!isTransport) {
+      setModalTripMode('oneway');
+    } else {
+      setModalTripMode(document.getElementById('voucher-trip-mode-input')?.value || 'oneway');
+    }
     document.getElementById('voucher-fields-hotel')?.classList.toggle('hidden', !isHotel);
     document.getElementById('voucher-fields-ticket')?.classList.toggle('hidden', !isTicket);
     document.getElementById('voucher-details-transport')?.classList.toggle('hidden', !isTransport);
@@ -1095,8 +1238,32 @@
       document.getElementById('voucher-end-time').value = voucher.endTime || '';
       document.getElementById('voucher-booking-ref').value = voucher.bookingRef || '';
       document.getElementById('voucher-notes').value = voucher.notes || '';
+      const isRT = (voucher.type === 'flight' || voucher.type === 'train') && voucher.tripMode === 'roundtrip' && voucher.returnLeg;
+      const rl = isRT ? voucher.returnLeg : {};
+      document.getElementById('voucher-return-origin').value = rl.origin || '';
+      document.getElementById('voucher-return-destination').value = rl.destination || '';
+      document.getElementById('voucher-return-code-number').value = rl.codeNumber || '';
+      document.getElementById('voucher-return-date').value = rl.date || '';
+      document.getElementById('voucher-return-start-time').value = rl.startTime || '';
+      document.getElementById('voucher-return-end-time').value = rl.endTime || '';
+      document.getElementById('voucher-return-seat').value = rl.seat || '';
+      document.getElementById('voucher-return-terminal').value = rl.terminal || '';
+      const retRemCheck = document.getElementById('voucher-return-reminder-enabled');
+      const retRemMins = document.getElementById('voucher-return-reminder-minutes');
+      if (retRemCheck) retRemCheck.checked = Boolean(rl.reminderEnabled);
+      if (retRemMins) retRemMins.value = String(Number(rl.reminderMinutesBefore) || 180);
+      setModalTripMode(isRT ? 'roundtrip' : 'oneway');
+
       cleanupDraftPreviewUrls();
       removedImageRefs = [];
+      removedReturnImageRefs = [];
+      draftReturnImages = Array.isArray(rl.images)
+        ? rl.images.map((entry, idx) =>
+            typeof entry === 'string'
+              ? { id: `legacy_ret_${idx}`, dataUrl: entry, isNew: false }
+              : { id: entry.id || `vchretimg_${idx}`, imageRef: entry.imageRef || '', dataUrl: entry.dataUrl || '', isNew: false }
+          )
+        : [];
       draftImages = Array.isArray(voucher.images)
         ? voucher.images.map((entry, idx) =>
             typeof entry === 'string'
@@ -1140,9 +1307,29 @@
       const remMins = document.getElementById('voucher-reminder-minutes');
       if (remCheck) remCheck.checked = false;
       if (remMins) remMins.value = '180';
+      [
+        'voucher-return-origin',
+        'voucher-return-destination',
+        'voucher-return-code-number',
+        'voucher-return-date',
+        'voucher-return-start-time',
+        'voucher-return-end-time',
+        'voucher-return-seat',
+        'voucher-return-terminal',
+      ].forEach((id) => {
+        const el = document.getElementById(id);
+        if (el) el.value = '';
+      });
+      const retRemCheck = document.getElementById('voucher-return-reminder-enabled');
+      const retRemMins = document.getElementById('voucher-return-reminder-minutes');
+      if (retRemCheck) retRemCheck.checked = false;
+      if (retRemMins) retRemMins.value = '180';
+      setModalTripMode('oneway');
       cleanupDraftPreviewUrls();
       removedImageRefs = [];
+      removedReturnImageRefs = [];
       draftImages = [];
+      draftReturnImages = [];
     }
 
     // 智慧貼上區：預設收合為一行切換鈕，使用者可在新增／編輯流程中按需展開
@@ -1162,6 +1349,7 @@
     setDetailsExpanded(hasSecondaryDetails);
 
     renderDraftImagePreviews();
+    renderDraftReturnImagePreviews();
     modal.classList.remove('hidden');
     modal.classList.add('flex');
 
@@ -1174,6 +1362,8 @@
     cleanupDraftPreviewUrls();
     draftImages = [];
     removedImageRefs = [];
+    draftReturnImages = [];
+    removedReturnImageRefs = [];
     const modal = document.getElementById('voucher-modal');
     if (!modal) return;
     modal.classList.add('hidden');
@@ -1255,6 +1445,35 @@
     }
 
     app().addSpotToItinerary(spotData);
+
+    if ((voucher.type === 'flight' || voucher.type === 'train') && voucher.tripMode === 'roundtrip' && voucher.returnLeg?.date) {
+      const ret = voucher.returnLeg;
+      const retDay = getDayNumberForDate(ret.date);
+      const icon = voucher.type === 'flight' ? '✈️' : '🚂';
+      const retOrigin = ret.origin || voucher.destination || '出發地';
+      const retDest = ret.destination || voucher.origin || '目的地';
+      const route = `${retOrigin} ➔ ${retDest}`;
+      const code = ret.codeNumber ? `${ret.codeNumber} ` : '';
+      const retNotes = [];
+      if (ret.endTime) retNotes.push(`預計抵達：${ret.endTime}`);
+      if (ret.seat) retNotes.push(`座位：${ret.seat}`);
+      if (voucher.bookingRef) retNotes.push(`訂位代號：${voucher.bookingRef}`);
+      if (voucher.notes) retNotes.push(voucher.notes);
+
+      app().addSpotToItinerary({
+        day: retDay,
+        time: ret.startTime || '14:00',
+        name: `${icon} ${code}${route}（回程）`,
+        category: '交通',
+        location: ret.terminal || route,
+        notes: retNotes.join(' · '),
+        voucherId: voucher.id,
+        voucherLeg: 'return',
+      });
+      app().showToast(`已同步去程（Day ${targetDay}）與回程（Day ${retDay}）至行程時間軸！`, 'success');
+      return;
+    }
+
     app().showToast(`已同步「${spotData.name}」至 Day ${targetDay} 行程時間軸與手帳！`, 'success');
   }
 
@@ -1289,6 +1508,13 @@
       const btn = e.target.closest('[data-voucher-type]');
       if (!btn) return;
       setModalVoucherType(btn.dataset.voucherType);
+    });
+
+    // Trip Mode Selector (One-Way vs Round-Trip)
+    document.getElementById('voucher-trip-mode-selector')?.addEventListener('click', (e) => {
+      const btn = e.target.closest('[data-voucher-trip-mode]');
+      if (!btn) return;
+      setModalTripMode(btn.dataset.voucherTripMode);
     });
 
     // Collapsible Smart Paste & Secondary Details Toggles inside Voucher Modal
@@ -1407,6 +1633,52 @@
       renderDraftImagePreviews();
     });
 
+    // Return Leg Image Upload & Remove
+    document.getElementById('voucher-return-image-input')?.addEventListener('change', async (e) => {
+      const files = Array.from(e.target.files || []);
+      e.target.value = '';
+      if (files.length === 0) return;
+
+      const remaining = MAX_VOUCHER_IMAGES - draftReturnImages.length;
+      if (remaining <= 0) {
+        app().showToast(`回程最多上傳 ${MAX_VOUCHER_IMAGES} 張截圖`, 'error');
+        return;
+      }
+
+      for (const file of files.slice(0, remaining)) {
+        if (!file.type.startsWith('image/')) continue;
+        try {
+          const blob = await compressVoucherImageToBlob(file);
+          const previewUrl = URL.createObjectURL(blob);
+          draftReturnImages.push({
+            id: app().uid('vchretimg'),
+            blob,
+            previewUrl,
+            isNew: true,
+          });
+        } catch {
+          app().showToast('圖片處理失敗，請換一張圖片試試', 'error');
+        }
+      }
+      renderDraftReturnImagePreviews();
+    });
+
+    document.getElementById('voucher-return-image-preview-list')?.addEventListener('click', (e) => {
+      const btn = e.target.closest('[data-remove-draft-return-img]');
+      if (!btn) return;
+      const idx = Number(btn.dataset.removeDraftReturnImg);
+      const removed = draftReturnImages[idx];
+      if (removed?.isNew && removed?.previewUrl) {
+        try {
+          URL.revokeObjectURL(removed.previewUrl);
+        } catch {}
+      } else if (removed?.imageRef) {
+        removedReturnImageRefs.push(removed.imageRef);
+      }
+      draftReturnImages.splice(idx, 1);
+      renderDraftReturnImagePreviews();
+    });
+
     // Submit Voucher Form (async IndexedDB persistence)
     document.getElementById('voucher-form')?.addEventListener('submit', async (e) => {
       e.preventDefault();
@@ -1437,6 +1709,12 @@
           (type === 'flight' || type === 'train') &&
           Boolean(document.getElementById('voucher-reminder-enabled')?.checked),
         reminderMinutesBefore: Number(document.getElementById('voucher-reminder-minutes')?.value) || 180,
+        tripMode:
+          (type === 'flight' || type === 'train') &&
+          document.getElementById('voucher-trip-mode-input')?.value === 'roundtrip'
+            ? 'roundtrip'
+            : 'oneway',
+        returnLeg: null,
         images: [],
       };
 
@@ -1472,8 +1750,42 @@
       }
       payload.images = persistedImages;
 
+      if (payload.tripMode === 'roundtrip') {
+        const retDate = document.getElementById('voucher-return-date')?.value || '';
+        if (!retDate) {
+          app().showToast('來回票請填寫回程日期', 'error');
+          return;
+        }
+        const persistedReturnImages = [];
+        for (const item of draftReturnImages) {
+          if (item.isNew && item.blob) {
+            const saved = await window.TravelStorage.saveImage(trip.id, item.id, item.blob, 'voucher_image');
+            const imgObj = { id: item.id, imageRef: saved.key };
+            if (!saved.storedInIdb && saved.fallbackDataUrl) imgObj.dataUrl = saved.fallbackDataUrl;
+            persistedReturnImages.push(imgObj);
+          } else {
+            const imgObj = { id: item.id, imageRef: item.imageRef || '' };
+            if (!imgObj.imageRef && item.dataUrl) imgObj.dataUrl = item.dataUrl;
+            persistedReturnImages.push(imgObj);
+          }
+        }
+        payload.returnLeg = {
+          origin: document.getElementById('voucher-return-origin')?.value.trim() || payload.destination,
+          destination: document.getElementById('voucher-return-destination')?.value.trim() || payload.origin,
+          codeNumber: document.getElementById('voucher-return-code-number')?.value.trim() || '',
+          date: retDate,
+          startTime: document.getElementById('voucher-return-start-time')?.value || '',
+          endTime: document.getElementById('voucher-return-end-time')?.value || '',
+          seat: document.getElementById('voucher-return-seat')?.value.trim() || '',
+          terminal: document.getElementById('voucher-return-terminal')?.value.trim() || '',
+          reminderEnabled: Boolean(document.getElementById('voucher-return-reminder-enabled')?.checked),
+          reminderMinutesBefore: Number(document.getElementById('voucher-return-reminder-minutes')?.value) || 180,
+          images: persistedReturnImages,
+        };
+      }
+
       // Clean up images removed during editing
-      for (const oldRef of removedImageRefs) {
+      for (const oldRef of [...removedImageRefs, ...removedReturnImageRefs]) {
         await window.TravelStorage?.deleteImage(oldRef);
       }
 
@@ -1510,28 +1822,7 @@
 
       const lbBtn = e.target.closest('[data-open-lightbox]');
       if (lbBtn) {
-        const vouchers = ensureVouchersArray();
-        const v = vouchers.find((x) => x.id === lbBtn.dataset.openLightbox);
-        const imgIdx = Number(lbBtn.dataset.imgIndex) || 0;
-        const entry = v?.images?.[imgIdx];
-        if (entry) {
-          const ref = getEntryImageRef(entry);
-          const fallback = getEntryFallbackUrl(entry);
-          const src = ref && window.TravelStorage
-            ? await window.TravelStorage.getImageUrl(ref, fallback)
-            : fallback;
-          if (src) {
-            const title =
-              v.type === 'hotel'
-                ? v.hotelName
-                : v.type === 'ticket'
-                ? v.ticketTitle
-                : `${v.codeNumber || ''} ${v.origin || ''} ➔ ${v.destination || ''}`;
-            openLightbox(src, title.trim());
-          } else {
-            app().showToast('圖片載入失敗，請確認瀏覽器儲存資料是否完整', 'error');
-          }
-        }
+        await openVoucherLightbox(lbBtn.dataset.openLightbox, Number(lbBtn.dataset.imgIndex) || 0, lbBtn.dataset.imgLeg || 'outbound');
         return;
       }
 
@@ -1580,8 +1871,12 @@
         const trip = app().getState();
         const id = delBtn.dataset.deleteVoucher;
         const target = ensureVouchersArray().find((x) => x.id === id);
-        if (target && Array.isArray(target.images) && window.TravelStorage) {
-          for (const entry of target.images) {
+        if (target && window.TravelStorage) {
+          const allImgs = [
+            ...(Array.isArray(target.images) ? target.images : []),
+            ...(Array.isArray(target.returnLeg?.images) ? target.returnLeg.images : []),
+          ];
+          for (const entry of allImgs) {
             const ref = getEntryImageRef(entry);
             if (ref) await window.TravelStorage.deleteImage(ref);
           }
@@ -1603,13 +1898,44 @@
     });
   }
 
+  async function openVoucherLightbox(voucherId, imgIdx = 0, leg = 'outbound') {
+    const vouchers = ensureVouchersArray();
+    const v = vouchers.find((x) => x.id === voucherId);
+    if (!v) return;
+    const imgList = leg === 'return' ? v.returnLeg?.images : v.images;
+    const entry = Array.isArray(imgList) ? imgList[imgIdx] || imgList[0] : null;
+    if (!entry) {
+      app().showToast('此憑證尚未上傳電子票券或 QR Code 截圖', 'info');
+      return;
+    }
+    const ref = getEntryImageRef(entry);
+    const fallback = getEntryFallbackUrl(entry);
+    const src = ref && window.TravelStorage
+      ? await window.TravelStorage.getImageUrl(ref, fallback)
+      : fallback;
+    if (src) {
+      const title =
+        v.type === 'hotel'
+          ? v.hotelName
+          : v.type === 'ticket'
+          ? v.ticketTitle
+          : leg === 'return'
+          ? `${v.returnLeg?.codeNumber || ''} ${v.returnLeg?.origin || v.destination || ''} ➔ ${v.returnLeg?.destination || v.origin || ''}（回程）`
+          : `${v.codeNumber || ''} ${v.origin || ''} ➔ ${v.destination || ''}`;
+      openLightbox(src, title.trim());
+    } else {
+      app().showToast('圖片載入失敗，請確認瀏覽器儲存資料是否完整', 'error');
+    }
+  }
+
   function resetForTrip() {
     activeFilter = 'all';
     draftImages = [];
+    draftReturnImages = [];
   }
 
   // ==================== INIT ====================
-  window.TravelVouchers = { render, resetForTrip };
+  window.TravelVouchers = { render, resetForTrip, openVoucherLightbox };
 
   document.addEventListener('DOMContentLoaded', () => {
     bindEvents();

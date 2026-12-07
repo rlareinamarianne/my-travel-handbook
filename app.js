@@ -55,13 +55,18 @@
 
   // ==================== COLOR & CATEGORY METADATA ====================
   const SPOT_CATEGORIES = {
-    景點: { bg: 'bg-forest-sage-soft', text: 'text-ink', dot: 'bg-forest-sage' },
-    美食: { bg: 'bg-forest-rose-soft', text: 'text-forest-rose-dark', dot: 'bg-forest-rose' },
-    體驗: { bg: 'bg-forest-ochre-soft', text: 'text-forest-ochre-dark', dot: 'bg-forest-ochre' },
-    咖啡: { bg: 'bg-forest-ochre-soft', text: 'text-forest-ochre-dark', dot: 'bg-forest-ochre' },
-    交通: { bg: 'bg-forest-slate-soft', text: 'text-ink', dot: 'bg-forest-slate' },
-    住宿: { bg: 'bg-forest-lavender-soft', text: 'text-ink', dot: 'bg-forest-lavender' },
-    購物: { bg: 'bg-cream-200', text: 'text-ink', dot: 'bg-forest-sage-dark' },
+    景點: { bg: 'bg-forest-sage-soft', text: 'text-ink', dot: 'bg-forest-sage', needsLocation: true },
+    美食: { bg: 'bg-forest-rose-soft', text: 'text-forest-rose-dark', dot: 'bg-forest-rose', needsLocation: true },
+    體驗: { bg: 'bg-forest-ochre-soft', text: 'text-forest-ochre-dark', dot: 'bg-forest-ochre', needsLocation: true },
+    咖啡: { bg: 'bg-forest-ochre-soft', text: 'text-forest-ochre-dark', dot: 'bg-forest-ochre', needsLocation: true },
+    交通: { bg: 'bg-forest-slate-soft', text: 'text-ink', dot: 'bg-forest-slate', needsLocation: true },
+    住宿: { bg: 'bg-forest-lavender-soft', text: 'text-ink', dot: 'bg-forest-lavender', needsLocation: true },
+    購物: { bg: 'bg-cream-200', text: 'text-ink', dot: 'bg-forest-sage-dark', needsLocation: true },
+    // 預設免定位純時間軸分類
+    交通移動: { bg: 'bg-forest-slate-soft', text: 'text-ink-muted', dot: 'bg-forest-slate', needsLocation: false },
+    辦理手續: { bg: 'bg-cream-200', text: 'text-ink-muted', dot: 'bg-ink-light', needsLocation: false },
+    自由活動: { bg: 'bg-forest-ochre-soft/70', text: 'text-forest-ochre-dark', dot: 'bg-forest-ochre', needsLocation: false },
+    備忘提醒: { bg: 'bg-cream-200', text: 'text-ink-muted', dot: 'bg-ink-light', needsLocation: false },
   };
   const DEFAULT_SPOT_CATEGORY_NAMES = Object.keys(SPOT_CATEGORIES);
   const CUSTOM_SPOT_CATEGORIES_KEY = 'travel_handbook_custom_categories';
@@ -70,9 +75,11 @@
     bg: 'bg-forest-sage-soft/90',
     text: 'text-forest-sage-dark',
     dot: 'bg-forest-sage',
+    needsLocation: true,
   };
 
-  function loadCustomSpotCategories() {
+  // 相容舊版 string[] 與新版 { name, needsLocation }[]
+  function loadCustomSpotCategoryObjects() {
     try {
       const raw = localStorage.getItem(CUSTOM_SPOT_CATEGORIES_KEY);
       const parsed = raw ? JSON.parse(raw) : [];
@@ -80,10 +87,12 @@
       const seen = new Set(DEFAULT_SPOT_CATEGORY_NAMES);
       const clean = [];
       for (const item of parsed) {
-        const name = String(item || '').trim().slice(0, 12);
+        const isObj = item && typeof item === 'object';
+        const name = String(isObj ? item.name : item || '').trim().slice(0, 12);
+        const needsLocation = isObj ? item.needsLocation !== false : true;
         if (name && !seen.has(name)) {
           seen.add(name);
-          clean.push(name);
+          clean.push({ name, needsLocation });
         }
       }
       return clean;
@@ -92,14 +101,20 @@
     }
   }
 
-  function saveCustomSpotCategories(list) {
+  function loadCustomSpotCategories() {
+    return loadCustomSpotCategoryObjects().map((c) => c.name);
+  }
+
+  function saveCustomSpotCategoryObjects(list) {
     const seen = new Set(DEFAULT_SPOT_CATEGORY_NAMES);
     const clean = [];
     for (const item of Array.isArray(list) ? list : []) {
-      const name = String(item || '').trim().slice(0, 12);
+      const isObj = item && typeof item === 'object';
+      const name = String(isObj ? item.name : item || '').trim().slice(0, 12);
+      const needsLocation = isObj ? item.needsLocation !== false : true;
       if (name && !seen.has(name)) {
         seen.add(name);
-        clean.push(name);
+        clean.push({ name, needsLocation });
       }
     }
     try {
@@ -108,8 +123,26 @@
     return clean;
   }
 
+  function saveCustomSpotCategories(list) {
+    return saveCustomSpotCategoryObjects(list).map((c) => c.name);
+  }
+
   function getAllSpotCategoryNames() {
     return [...DEFAULT_SPOT_CATEGORY_NAMES, ...loadCustomSpotCategories()];
+  }
+
+  function categoryNeedsLocation(categoryName) {
+    const name = String(categoryName || '').trim();
+    if (SPOT_CATEGORIES[name]) return SPOT_CATEGORIES[name].needsLocation !== false;
+    const custom = loadCustomSpotCategoryObjects().find((c) => c.name === name);
+    if (custom) return custom.needsLocation !== false;
+    return true;
+  }
+
+  function spotNeedsLocation(spot) {
+    if (!spot) return false;
+    if (typeof spot.needsLocation === 'boolean') return spot.needsLocation;
+    return categoryNeedsLocation(spot.category || '景點');
   }
 
   function getSpotCategoryMeta(categoryName) {
@@ -1072,6 +1105,7 @@
 
   function isRouteAnchorSpot(spot) {
     if (!spot) return false;
+    if (!spotNeedsLocation(spot)) return true;
     return isFixedTimeAnchor(spot) || isFlightOrIntercitySpot(spot) || isAirportTransferSpot(spot) || spot.category === '交通';
   }
 
@@ -1286,11 +1320,8 @@
     const trip = getActiveTrip();
     const totalDays = getTripDays();
     let calibratedDays = 0;
-    let airportNodesAdded = 0;
 
     for (let d = 1; d <= totalDays; d++) {
-      const syncRes = syncAirportGroundNodesForDay(trip, d);
-      airportNodesAdded += syncRes.added;
       const daySpots = getSortedDaySpots(d, trip);
       if (daySpots.length < 2) continue;
       recalculateDayTimeline(daySpots, trip);
@@ -1308,12 +1339,7 @@
     saveState();
     renderAll();
     window.TravelMapUI?.refresh?.();
-    showToast(
-      airportNodesAdded > 0
-        ? `⏱️ 已完成全旅程 ${calibratedDays} 天時間校準，並自動補齊 ${airportNodesAdded} 個機場地面接駁節點`
-        : `⏱️ 已完成全旅程共 ${calibratedDays} 天的時間校準（依停留時長、路程與航班錨點更新）`,
-      'success'
-    );
+    showToast(`⏱️ 已完成全旅程共 ${calibratedDays} 天的時間校準（依停留時長、路程與時間錨點更新）`, 'success');
   }
 
   // ==================== HOTEL DEPART / RETURN & CHECK-IN / CHECK-OUT SCHEDULER ====================
@@ -1569,8 +1595,7 @@
     const btn = document.getElementById('btn-optimize-route');
     const menuTrigger = document.getElementById('btn-smart-schedule-menu');
 
-    // 自動補齊當日航班對應的抵達／出發機場地面節點（含內建機場 WGS-84 座標），確保地面路線完整
-    syncAirportGroundNodesForDay(trip, uiState.activeDay);
+    // 尊重手動時間軸，不再自動插入跨城機場地面接駁節點
 
     // 先嚴格依明確時間（HH:MM）排序；同時間時維持「出發機場 → 航班 → 抵達機場」正確順序
     const daySpots = trip.itinerary
@@ -1603,8 +1628,8 @@
     }
 
     try {
-      // 僅針對市內彈性景點補齊缺漏座標（跳過跨城航班，避免將航班目的地誤定位至他城）
-      const missing = daySpots.filter((s) => !hasValidCoords(s) && !isFlightOrIntercitySpot(s));
+      // 僅針對需要定位的市內彈性景點補齊缺漏座標（跳過免定位分類與跨城航班）
+      const missing = daySpots.filter((s) => spotNeedsLocation(s) && !hasValidCoords(s) && !isFlightOrIntercitySpot(s));
       for (const spot of missing.slice(0, 6)) {
         const q = [trip.destinationCity, spot.name, spot.location].filter(Boolean).join(' ');
         const coords = await geocodeSpotQuick(q);
@@ -2198,70 +2223,218 @@
   }
 
   // -------------------- A. ITINERARY --------------------
-  function renderDayVouchersBar(trip, dayNumber) {
-    const barEl = document.getElementById('itinerary-day-vouchers-bar');
-    if (!barEl) return;
-
+  function getDayVoucherItems(trip, dayNumber) {
     const dayIso = getIsoDateForDay(dayNumber);
     const vouchers = Array.isArray(trip.vouchers) ? trip.vouchers : [];
-    if (!dayIso || vouchers.length === 0) {
-      barEl.classList.add('hidden');
-      barEl.innerHTML = '';
-      return;
-    }
+    if (!dayIso || vouchers.length === 0) return [];
 
     const matched = [];
     for (const v of vouchers) {
       if (v.type === 'hotel') {
+        const hasQr = Array.isArray(v.images) && v.images.length > 0;
         if (v.date === dayIso) {
           matched.push({
+            voucherId: v.id,
+            leg: 'outbound',
+            kind: 'hotel_checkin',
             icon: '🏨',
             tag: '今日入住',
             time: v.startTime || '15:00',
             label: v.hotelName || '酒店住宿',
             ref: v.bookingRef || '',
+            detail: [v.roomType, v.address].filter(Boolean).join(' · '),
+            hasQr,
           });
         } else if (v.endDate && v.endDate === dayIso) {
           matched.push({
+            voucherId: v.id,
+            leg: 'outbound',
+            kind: 'hotel_checkout',
             icon: '🏨',
             tag: '今日退房',
             time: v.endTime || '11:00',
             label: v.hotelName || '酒店住宿',
             ref: v.bookingRef || '',
+            detail: v.address || '',
+            hasQr,
           });
         } else if (v.date && v.endDate && v.date < dayIso && v.endDate > dayIso) {
           matched.push({
+            voucherId: v.id,
+            leg: 'outbound',
+            kind: 'hotel_stay',
             icon: '🏨',
-            tag: '續住',
+            tag: '今晚續住',
             time: '',
             label: v.hotelName || '酒店住宿',
             ref: v.bookingRef || '',
+            detail: v.address || '',
+            hasQr,
           });
         }
-      } else if (v.date === dayIso) {
-        if (v.type === 'flight' || v.type === 'train') {
-          const icon = v.type === 'flight' ? '✈️' : '🚂';
+      } else if (v.type === 'flight' || v.type === 'train') {
+        const icon = v.type === 'flight' ? '✈️' : '🚂';
+        const isRT = v.tripMode === 'roundtrip' && v.returnLeg;
+        if (v.date === dayIso) {
           const route = [v.origin, v.destination].filter(Boolean).join(' ➔ ');
           const title = [v.codeNumber, route].filter(Boolean).join(' ');
           matched.push({
+            voucherId: v.id,
+            leg: 'outbound',
+            kind: 'transport',
             icon,
-            tag: v.type === 'flight' ? '航班' : '車次',
+            tag: isRT ? (v.type === 'flight' ? '去程航班' : '去程車次') : (v.type === 'flight' ? '航班' : '車次'),
             time: v.startTime || '',
             label: title || '交通票券',
             ref: v.bookingRef || '',
-          });
-        } else {
-          matched.push({
-            icon: '🎟️',
-            tag: '憑證',
-            time: v.startTime || '',
-            label: v.ticketTitle || '門票憑證',
-            ref: v.bookingRef || '',
+            detail: [v.terminal, v.seat ? `座位 ${v.seat}` : ''].filter(Boolean).join(' · '),
+            hasQr: Array.isArray(v.images) && v.images.length > 0,
+            codeNumber: v.codeNumber || '',
           });
         }
+        if (isRT && v.returnLeg.date === dayIso) {
+          const ret = v.returnLeg;
+          const retOrigin = ret.origin || v.destination;
+          const retDest = ret.destination || v.origin;
+          const route = [retOrigin, retDest].filter(Boolean).join(' ➔ ');
+          const title = [ret.codeNumber, route].filter(Boolean).join(' ');
+          matched.push({
+            voucherId: v.id,
+            leg: 'return',
+            kind: 'transport',
+            icon,
+            tag: v.type === 'flight' ? '回程航班' : '回程車次',
+            time: ret.startTime || '',
+            label: title || '回程交通票券',
+            ref: v.bookingRef || '',
+            detail: [ret.terminal, ret.seat ? `座位 ${ret.seat}` : ''].filter(Boolean).join(' · '),
+            hasQr: Array.isArray(ret.images) && ret.images.length > 0,
+            codeNumber: ret.codeNumber || '',
+          });
+        }
+      } else if (v.date === dayIso) {
+        matched.push({
+          voucherId: v.id,
+          leg: 'outbound',
+          kind: 'ticket',
+          icon: '🎟️',
+          tag: '門票憑證',
+          time: v.startTime || '',
+          label: v.ticketTitle || '門票憑證',
+          ref: v.bookingRef || '',
+          detail: v.venue || '',
+          hasQr: Array.isArray(v.images) && v.images.length > 0,
+        });
+      }
+    }
+    return matched;
+  }
+
+  function matchDayVouchersToSpots(spots, dayVouchers) {
+    const bySpotId = new Map();
+    const unmatched = [];
+    if (!Array.isArray(dayVouchers) || dayVouchers.length === 0) return { bySpotId, unmatched };
+    if (!Array.isArray(spots) || spots.length === 0) return { bySpotId, unmatched: dayVouchers };
+
+    const attach = (spotId, item) => {
+      if (!bySpotId.has(spotId)) bySpotId.set(spotId, []);
+      bySpotId.get(spotId).push(item);
+    };
+
+    for (const item of dayVouchers) {
+      let targetSpot = null;
+
+      // 1. Direct voucherId link
+      targetSpot = spots.find(
+        (s) => s.voucherId === item.voucherId && (!s.voucherLeg || s.voucherLeg === item.leg)
+      );
+
+      // 2. Hotel matching (check-in / check-out / staying)
+      if (!targetSpot && item.kind.startsWith('hotel_')) {
+        if (item.kind === 'hotel_checkin') {
+          targetSpot =
+            spots.find((s) => s.hotelRole === 'checkin' || (s.category === '住宿' && /入住|check[\s-]*in/i.test(s.name || ''))) ||
+            spots.find((s) => s.category === '住宿');
+        } else if (item.kind === 'hotel_checkout') {
+          targetSpot =
+            spots.find((s) => s.hotelRole === 'checkout' || (s.category === '住宿' && /退房|check[\s-]*out/i.test(s.name || ''))) ||
+            spots.find((s) => s.category === '住宿');
+        } else {
+          targetSpot =
+            spots.find((s) => s.hotelRole === 'return' || s.hotelRole === 'depart') ||
+            spots.find((s) => s.category === '住宿');
+        }
+      }
+
+      // 3. Transport matching (codeNumber or category 交通/交通移動/辦理手續)
+      if (!targetSpot && item.kind === 'transport') {
+        if (item.codeNumber) {
+          targetSpot = spots.find((s) => String(s.name || '').toUpperCase().includes(item.codeNumber.toUpperCase()));
+        }
+        if (!targetSpot) {
+          targetSpot = spots.find((s) => ['交通', '交通移動', '辦理手續'].includes(s.category));
+        }
+      }
+
+      // 4. Ticket matching (title overlap)
+      if (!targetSpot && item.kind === 'ticket') {
+        const kw = String(item.label || '').slice(0, 4);
+        if (kw) {
+          targetSpot = spots.find((s) => String(s.name || '').includes(kw));
+        }
+      }
+
+      if (targetSpot) {
+        attach(targetSpot.id, item);
+      } else {
+        unmatched.push(item);
       }
     }
 
+    return { bySpotId, unmatched };
+  }
+
+  function buildInlineVoucherCapsulesHtml(items) {
+    if (!Array.isArray(items) || items.length === 0) return '';
+    return `
+      <div class="mt-2.5 flex flex-wrap gap-1.5">
+        ${items
+          .map(
+            (m) => `
+            <div class="inline-flex flex-wrap items-center gap-1.5 px-2.5 py-1 rounded-xl bg-forest-sage-soft/75 border border-forest-sage/25 text-[11px] text-ink max-w-full">
+              <span>${m.icon}</span>
+              <span class="px-1.5 py-0.5 rounded-md bg-cream-50 text-forest-sage-dark font-semibold text-[10px]">${escapeHtml(m.tag)}</span>
+              ${m.time ? `<span class="font-mono font-semibold text-forest-sage-dark">${escapeHtml(m.time)}</span>` : ''}
+              <span class="font-medium truncate max-w-[180px]">${escapeHtml(m.label)}</span>
+              ${m.detail ? `<span class="text-ink-muted truncate max-w-[160px]">· ${escapeHtml(m.detail)}</span>` : ''}
+              ${
+                m.ref
+                  ? `<button type="button" data-copy-day-ref="${escapeHtml(m.ref)}" title="點擊複製訂位代號" class="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-md bg-cream-50 hover:bg-forest-sage hover:text-white font-mono text-[10px] text-ink-muted border border-cream-300/80 transition-colors">
+                      <span>${escapeHtml(m.ref)}</span>
+                      <span>📋</span>
+                    </button>`
+                  : ''
+              }
+              ${
+                m.hasQr
+                  ? `<button type="button" data-open-inline-qr="${escapeHtml(m.voucherId)}" data-inline-qr-leg="${escapeHtml(m.leg || 'outbound')}" title="開啟高對比電子票券／QR Code" class="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-md bg-forest-sage hover:bg-forest-sage-dark text-white font-medium text-[10px] transition-colors">
+                      <span>🔍 QR</span>
+                    </button>`
+                  : ''
+              }
+            </div>
+          `
+          )
+          .join('')}
+      </div>
+    `;
+  }
+
+  function renderDayVouchersBar(trip, dayNumber, unmatchedItems = null) {
+    const barEl = document.getElementById('itinerary-day-vouchers-bar');
+    if (!barEl) return;
+
+    const matched = Array.isArray(unmatchedItems) ? unmatchedItems : getDayVoucherItems(trip, dayNumber);
     if (matched.length === 0) {
       barEl.classList.add('hidden');
       barEl.innerHTML = '';
@@ -2273,7 +2446,7 @@
       <div class="flex items-center justify-between gap-2">
         <span class="text-xs font-semibold text-forest-sage-dark flex items-center gap-1.5">
           <span>🎫</span>
-          <span>當日憑證與住宿提示（${matched.length}）</span>
+          <span>當日其他憑證與住宿提示（${matched.length}）</span>
         </span>
         <button
           type="button"
@@ -2300,6 +2473,13 @@
                     </button>`
                   : ''
               }
+              ${
+                m.hasQr
+                  ? `<button type="button" data-open-inline-qr="${escapeHtml(m.voucherId)}" data-inline-qr-leg="${escapeHtml(m.leg || 'outbound')}" title="開啟高對比電子票券／QR Code" class="inline-flex items-center gap-0.5 px-2 py-0.5 rounded-md bg-forest-sage hover:bg-forest-sage-dark text-white font-medium text-[11px] transition-colors">
+                      <span>🔍 QR</span>
+                    </button>`
+                  : ''
+              }
             </div>
           `
           )
@@ -2315,7 +2495,7 @@
     const dayTabsEl = document.getElementById('day-tabs-container');
     const timelineEl = document.getElementById('itinerary-timeline');
 
-    renderDayVouchersBar(trip, uiState.activeDay);
+    const dayVouchers = getDayVoucherItems(trip, uiState.activeDay);
 
     // Render Day Pills
     let tabsHtml = '';
@@ -2350,6 +2530,8 @@
 
     // Spots for current day sorted by manual order / time
     const spots = getSortedDaySpots(uiState.activeDay, trip);
+    const { bySpotId: vouchersBySpotId, unmatched: unmatchedDayVouchers } = matchDayVouchersToSpots(spots, dayVouchers);
+    renderDayVouchersBar(trip, uiState.activeDay, unmatchedDayVouchers);
 
     const completedCount = spots.filter((s) => Boolean(s.completed)).length;
     const remainingCount = spots.length - completedCount;
@@ -2423,6 +2605,7 @@
       .map((spot, idx) => {
         const meta = getSpotCategoryMeta(spot.category);
         const isCompleted = Boolean(spot.completed);
+        const needsLoc = spotNeedsLocation(spot);
         const isIntercityCard = isFlightOrIntercitySpot(spot);
         const showIntercityLocation =
           isIntercityCard && Boolean(spot.location) && !isLocationRedundantWithTitle(spot.name, spot.location);
@@ -2431,24 +2614,18 @@
         const nextSpot = displaySpots[idx + 1];
         const skipLeg = nextSpot ? shouldSkipIntracityLeg(spot, nextSpot) : true;
         const legBadgeHtml =
-          nextSpot && !skipLeg && hasValidCoords(spot) && hasValidCoords(nextSpot)
-            ? `<div class="relative pl-12 pt-3" data-leg-from-id="${spot.id}" data-leg-to-id="${nextSpot.id}">
+          nextSpot && needsLoc && spotNeedsLocation(nextSpot) && !skipLeg && hasValidCoords(spot) && hasValidCoords(nextSpot)
+            ? `<div class="relative pl-9 sm:pl-12 pt-3" data-leg-from-id="${spot.id}" data-leg-to-id="${nextSpot.id}">
                 <div class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-forest-sage-soft/85 border border-forest-sage/25 text-[11px] font-medium text-forest-sage-dark">
                   <span data-leg-text>${escapeHtml(formatLegDistanceText(haversineKm(spot.lat, spot.lon, nextSpot.lat, nextSpot.lon)))}</span>
-                </div>
-              </div>`
-            : nextSpot && skipLeg && (isFlightOrIntercitySpot(spot) || isFlightOrIntercitySpot(nextSpot))
-            ? `<div class="relative pl-12 pt-3">
-                <div class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-cream-200/80 border border-cream-300 text-[11px] font-medium text-ink-muted">
-                  <span>✈️ 跨城航班銜接</span>
                 </div>
               </div>`
             : '';
 
         return `
-          <article class="relative pl-12 group" data-spot-card="${spot.id}">
+          <article class="relative pl-9 sm:pl-12 group min-w-0" data-spot-card="${spot.id}">
             <!-- Timeline Dot -->
-            <div class="absolute left-[11px] top-4 w-[18px] h-[18px] rounded-full ${isCompleted ? 'bg-forest-sage border-2 border-forest-sage text-white' : 'bg-cream-50 border-2 border-cream-300'} flex items-center justify-center z-10 transition-colors">
+            <div class="absolute left-[7px] sm:left-[11px] top-4 w-[18px] h-[18px] rounded-full ${isCompleted ? 'bg-forest-sage border-2 border-forest-sage text-white' : 'bg-cream-50 border-2 border-cream-300'} flex items-center justify-center z-10 transition-colors">
               ${isCompleted ? '<span class="text-[10px] font-bold leading-none">✓</span>' : `<span class="w-2.5 h-2.5 rounded-full ${meta.dot}"></span>`}
             </div>
 
@@ -2484,7 +2661,7 @@
                     ${escapeHtml(spot.time || '--:--')}
                   </span>
                   <span class="text-[11px] font-medium px-2.5 py-0.5 rounded-full ${meta.bg} ${meta.text}">
-                    ${escapeHtml(spot.category || '景點')}
+                    ${escapeHtml(spot.category || '景點')}${!needsLoc ? ' · 免定位' : ''}
                   </span>
                   <h3 class="font-serif text-base sm:text-lg font-semibold ${isCompleted ? 'line-through text-ink-muted' : 'text-ink'} transition-colors">
                     ${escapeHtml(spot.name)}
@@ -2547,7 +2724,16 @@
               </div>
 
               ${
-                isIntercityCard
+                !needsLoc
+                  ? spot.location
+                    ? `<div class="mt-2.5 flex flex-wrap items-center gap-2 text-xs text-ink-muted">
+                        <div class="flex items-center gap-1.5 min-w-0">
+                          <span class="text-[11px] shrink-0">📝</span>
+                          <span class="truncate">${escapeHtml(spot.location)}</span>
+                        </div>
+                      </div>`
+                    : ''
+                  : isIntercityCard
                   ? showIntercityLocation
                     ? `<div class="mt-2.5 flex flex-wrap items-center gap-2 text-xs text-ink-muted">
                         <div class="flex items-center gap-1.5 min-w-0">
@@ -2595,6 +2781,7 @@
                     </div>`
               }
 
+              ${buildInlineVoucherCapsulesHtml(vouchersBySpotId.get(spot.id))}
               ${
                 spot.notes
                   ? `<div class="mt-3 pl-3 border-l-2 border-forest-rose/60 text-xs sm:text-sm text-ink/85 leading-relaxed whitespace-pre-line">
@@ -2613,6 +2800,7 @@
   // -------------------- B. PACKING LIST --------------------
   function renderPacking() {
     const trip = getActiveTrip();
+    updateSmartPackingContextText();
     const total = trip.packing.length;
     const done = trip.packing.filter((i) => i.checked).length;
     const pct = total === 0 ? 0 : Math.round((done / total) * 100);
@@ -2733,6 +2921,186 @@
         `;
       })
       .join('');
+  }
+
+  // -------------------- B2. SMART PACKING LIST GENERATOR --------------------
+  function summarizeTripWeatherForPacking(trip) {
+    const totalDays = getTripDays();
+    const tempsMin = [];
+    const tempsMax = [];
+    let hasRain = false;
+    let hasSnow = false;
+
+    for (let d = 1; d <= totalDays; d++) {
+      const w = window.TravelWeather?.getWeatherForDay?.(trip, d);
+      if (!w) continue;
+      if (Number.isFinite(Number(w.tMin))) tempsMin.push(Number(w.tMin));
+      if (Number.isFinite(Number(w.tMax))) tempsMax.push(Number(w.tMax));
+      const code = Number(w.code);
+      if ((code >= 51 && code <= 67) || (code >= 80 && code <= 82) || (code >= 95 && code <= 99)) hasRain = true;
+      if ((code >= 71 && code <= 77) || code === 85 || code === 86) hasSnow = true;
+      if (typeof w.precipProb === 'number' && w.precipProb >= 40) hasRain = true;
+    }
+
+    const minTemp = tempsMin.length > 0 ? Math.min(...tempsMin) : null;
+    const maxTemp = tempsMax.length > 0 ? Math.max(...tempsMax) : null;
+    const tempSwing = minTemp !== null && maxTemp !== null ? maxTemp - minTemp : 0;
+
+    return {
+      hasData: minTemp !== null && maxTemp !== null,
+      minTemp,
+      maxTemp,
+      isCold: minTemp !== null && minTemp < 15,
+      isHot: maxTemp !== null && maxTemp >= 28,
+      isRainy: hasRain || hasSnow,
+      isSnowy: hasSnow,
+      isLargeSwing: tempSwing >= 10,
+    };
+  }
+
+  function updateSmartPackingContextText() {
+    const ctxEl = document.getElementById('packing-smart-context');
+    if (!ctxEl) return;
+    const trip = getActiveTrip();
+    const days = getTripDays();
+    const nights = Math.max(days - 1, 0);
+    const dest = [trip.destinationCity, trip.country].filter(Boolean).join(' · ') || '目前旅程';
+    const w = summarizeTripWeatherForPacking(trip);
+
+    const weatherDesc = w.hasData
+      ? `預計 ${w.minTemp}°C～${w.maxTemp}°C${w.isRainy ? '・有降雨機會' : ''}${w.isCold ? '・偏冷' : w.isHot ? '・炎熱' : ''}`
+      : '尚未取得天氣預報（將依天數與地點生成基礎建議）';
+
+    ctxEl.textContent = `依據「${dest}・${days} 天 ${nights} 夜・${weatherDesc}」生成參考清單`;
+  }
+
+  function buildSmartPackingSuggestions(trip, options = {}) {
+    const days = getTripDays();
+    const w = summarizeTripWeatherForPacking(trip);
+    const destText = `${trip.destinationCity || ''} ${trip.country || ''} ${trip.title || ''}`;
+    const isOutbound = Boolean(trip.country && !/澳門|澳门/.test(trip.country));
+    const underwearQty = days > 6 ? 6 : Math.min(days + 1, 7);
+    const topQty = days <= 3 ? days : Math.min(Math.max(days - 1, 3), 6);
+
+    const items = [];
+    const add = (category, name, qty = 1) => {
+      if (!items.some((x) => x.name === name)) {
+        items.push({ category, name, qty });
+      }
+    };
+
+    // 1. 證件與錢包
+    add('證件與錢包', isOutbound ? '護照／通行證及簽證' : '身份證件', 1);
+    add('證件與錢包', '當地現金與信用卡', 1);
+    add('證件與錢包', '旅遊保險與憑證備份', 1);
+
+    // 2. 衣物穿搭（依天數與天氣）
+    add('衣物穿搭', '替換上衣', topQty);
+    add('衣物穿搭', '下著（長褲／裙裝）', Math.min(Math.max(Math.ceil(days / 2), 2), 4));
+    add('衣物穿搭', '內衣褲與襪子', underwearQty);
+    add('衣物穿搭', '睡衣', 1);
+    add('衣物穿搭', '好走的休閒鞋', 1);
+
+    if (w.isCold) {
+      add('衣物穿搭', '保暖外套／羽絨衣', 1);
+      add('衣物穿搭', '針織／發熱內搭', Math.min(days, 3));
+      add('衣物穿搭', '圍巾／手套', 1);
+    } else if (w.isHot) {
+      add('衣物穿搭', '透氣短袖／輕薄衣物', topQty);
+      add('衣物穿搭', '遮陽帽與墨鏡', 1);
+    }
+    if (w.isLargeSwing || (!w.isCold && !w.isHot)) {
+      add('衣物穿搭', '薄外套（防溫差／冷氣）', 1);
+    }
+    if (w.isRainy) {
+      add('衣物穿搭', '防潑水外套／替換鞋襪', 1);
+    }
+    if (options.beach || /沖繩|冲绳|峇里|三亞|三亚|布吉|普吉|夏威夷|海島|海岛/.test(destText)) {
+      add('衣物穿搭', '泳衣與沙灘拖鞋', 1);
+    }
+
+    // 3. 電子產品
+    add('電子產品', '手機與充電線', 1);
+    add('電子產品', '行動電源', 1);
+    if (options.adapter || isOutbound) {
+      add('電子產品', '萬用轉接插頭', 1);
+      add('電子產品', '漫遊／eSIM／當地網卡', 1);
+    }
+
+    // 4. 日用盥洗
+    add('日用盥洗', '個人盥洗與保養分裝組', 1);
+    add('日用盥洗', '面紙與濕紙巾', 1);
+    if (w.isCold) {
+      add('日用盥洗', '護唇膏與保濕乳液', 1);
+    }
+    if (w.isHot || options.beach) {
+      add('日用盥洗', '防曬乳', 1);
+    }
+
+    // 5. 其他
+    add('其他', '常備藥品與 OK 繃', 1);
+    if (w.isRainy) {
+      add('其他', '摺疊傘／輕便雨衣', 1);
+    }
+    if (days >= 4) {
+      add('其他', '衣物收納袋與髒衣袋', 1);
+      add('其他', '小包裝洗衣精／洗衣紙', 1);
+    }
+    if (options.hike || /山|健行|郊外|國家公園|国家公园|富士山|阿爾卑斯/.test(destText)) {
+      add('其他', '防蚊液與輕便後背包', 1);
+    }
+    if (options.beach) {
+      add('其他', '防水手機袋', 1);
+    }
+
+    return items;
+  }
+
+  function applySmartPackingList(mode = 'merge') {
+    const trip = getActiveTrip();
+    const options = {
+      beach: Boolean(document.getElementById('smart-pack-opt-beach')?.checked),
+      hike: Boolean(document.getElementById('smart-pack-opt-hike')?.checked),
+      adapter: Boolean(document.getElementById('smart-pack-opt-adapter')?.checked),
+    };
+    const suggestions = buildSmartPackingSuggestions(trip, options);
+
+    if (mode === 'replace') {
+      trip.packing = suggestions.map((s) => ({
+        id: uid('pack'),
+        name: s.name,
+        category: s.category,
+        qty: s.qty,
+        checked: false,
+      }));
+      saveState();
+      renderAll();
+      showToast(`✨ 已重新生成 ${trip.packing.length} 項行李參考清單`, 'success');
+      return;
+    }
+
+    // Smart merge: preserve existing items & checked state, only add missing suggestions
+    const existingNames = new Set((trip.packing || []).map((i) => String(i.name || '').trim()));
+    let added = 0;
+    for (const s of suggestions) {
+      if (!existingNames.has(s.name)) {
+        trip.packing.push({
+          id: uid('pack'),
+          name: s.name,
+          category: s.category,
+          qty: s.qty,
+          checked: false,
+        });
+        existingNames.add(s.name);
+        added++;
+      }
+    }
+    saveState();
+    renderAll();
+    showToast(
+      added > 0 ? `✨ 已智慧補齊 ${added} 項行李建議（保留您原本的進度）` : '目前清單已涵蓋所有建議項目！',
+      'success'
+    );
   }
 
   // -------------------- C. EXPENSES & CURRENCY CONVERTER --------------------
@@ -3206,6 +3574,9 @@
     if (window.TravelAdvisor && typeof window.TravelAdvisor.refreshDayOptions === 'function') {
       window.TravelAdvisor.refreshDayOptions();
     }
+    if (window.TravelAdvisor && typeof window.TravelAdvisor.refreshTripAnchors === 'function') {
+      window.TravelAdvisor.refreshTripAnchors();
+    }
     if (window.TravelVouchers && typeof window.TravelVouchers.render === 'function') {
       window.TravelVouchers.render();
     }
@@ -3248,6 +3619,31 @@
     selectEl.innerHTML = html;
     selectEl.value = targetVal || '景點';
     lastValidSpotCategory = selectEl.value;
+    updateSpotLocationFieldState(selectEl.value);
+  }
+
+  function updateSpotLocationFieldState(categoryName) {
+    const needsLoc = categoryNeedsLocation(categoryName);
+    const hintEl = document.getElementById('spot-location-mode-hint');
+    const wrapEl = document.getElementById('spot-location-field-wrap');
+    const locInput = document.getElementById('spot-location');
+
+    if (hintEl) {
+      hintEl.textContent = needsLoc
+        ? '📍 此類別會納入地圖標記與順路排序'
+        : '🚫 免定位類別：僅顯示於時間軸與手帳，不計入地圖';
+      hintEl.className = needsLoc
+        ? 'mt-1 text-[11px] text-forest-sage-dark leading-snug'
+        : 'mt-1 text-[11px] text-ink-muted leading-snug';
+    }
+    if (wrapEl) {
+      wrapEl.classList.toggle('opacity-60', !needsLoc);
+    }
+    if (locInput) {
+      locInput.placeholder = needsLoc
+        ? '輸入地點名稱或詳細地址（選填）'
+        : '此類型無需地圖定位（可留空）';
+    }
   }
 
   function setCustomCategoryManagerOpen(open) {
@@ -3265,15 +3661,17 @@
     const listEl = document.getElementById('custom-category-list');
     if (!listEl) return;
 
-    const customList = loadCustomSpotCategories();
+    const customList = loadCustomSpotCategoryObjects();
     if (customList.length === 0) {
       listEl.innerHTML =
-        '<div class="text-[11px] text-ink-light py-1">尚未建立自設類別，輸入上方名稱後點「＋ 新增」即可跨所有旅程共用。</div>';
+        '<div class="text-[11px] text-ink-light py-1">尚未建立自設類別，輸入上方名稱並勾選是否需定位後點「＋ 新增」即可跨所有旅程共用。</div>';
       return;
     }
 
     listEl.innerHTML = customList
-      .map((cat) => {
+      .map((catObj) => {
+        const cat = catObj.name;
+        const needsLoc = catObj.needsLocation !== false;
         if (editingCustomCategoryName === cat) {
           return `
             <div class="flex items-center gap-1.5 bg-white rounded-xl border border-forest-sage/50 px-2.5 py-1.5">
@@ -3303,9 +3701,21 @@
           `;
         }
         return `
-          <div class="flex items-center justify-between gap-2 bg-white rounded-xl border border-cream-300/80 px-3 py-1.5">
+          <div class="flex flex-wrap items-center justify-between gap-2 bg-white rounded-xl border border-cream-300/80 px-3 py-1.5">
             <span class="text-xs sm:text-sm font-medium text-ink truncate">${escapeHtml(cat)}</span>
             <div class="flex items-center gap-1.5 shrink-0">
+              <button
+                type="button"
+                data-toggle-cat-loc="${escapeHtml(cat)}"
+                title="切換此類別是否需要地圖定位"
+                class="min-h-[34px] px-2 py-1 rounded-lg text-[11px] font-medium border transition-colors ${
+                  needsLoc
+                    ? 'bg-forest-sage-soft text-forest-sage-dark border-forest-sage/30 hover:bg-forest-sage hover:text-white'
+                    : 'bg-cream-100 text-ink-muted border-cream-300 hover:bg-cream-200'
+                }"
+              >
+                ${needsLoc ? '📍 需定位' : '🚫 免定位'}
+              </button>
               <button
                 type="button"
                 data-start-rename-cat="${escapeHtml(cat)}"
@@ -3327,7 +3737,24 @@
       .join('');
   }
 
-  function addCustomSpotCategory(rawName) {
+  function toggleCustomCategoryNeedsLocation(targetName) {
+    const list = loadCustomSpotCategoryObjects();
+    const item = list.find((c) => c.name === targetName);
+    if (!item) return;
+    item.needsLocation = !item.needsLocation;
+    saveCustomSpotCategoryObjects(list);
+
+    const selectEl = document.getElementById('spot-category');
+    if (selectEl && selectEl.value === targetName) {
+      updateSpotLocationFieldState(targetName);
+    }
+    renderCustomCategoryManagerList();
+    renderItinerary();
+    window.TravelMapUI?.refresh?.();
+    showToast(`「${targetName}」已設為${item.needsLocation ? '需要地圖定位' : '免定位（純時間軸）'}`, 'info');
+  }
+
+  function addCustomSpotCategory(rawName, needsLocation = true) {
     const name = String(rawName || '').trim().slice(0, 12);
     if (!name) {
       showToast('請輸入自設類別名稱', 'info');
@@ -3338,11 +3765,11 @@
       showToast(`「${name}」類別已存在，已為您選取`, 'info');
       return true;
     }
-    const next = [...loadCustomSpotCategories(), name];
-    saveCustomSpotCategories(next);
+    const next = [...loadCustomSpotCategoryObjects(), { name, needsLocation: needsLocation !== false }];
+    saveCustomSpotCategoryObjects(next);
     populateSpotCategorySelect(name);
     renderCustomCategoryManagerList();
-    showToast(`已新增自設類別「${name}」（全旅程共用）`, 'success');
+    showToast(`已新增自設類別「${name}」（${needsLocation !== false ? '需定位' : '免定位'}・全旅程共用）`, 'success');
     return true;
   }
 
@@ -3362,8 +3789,10 @@
       return false;
     }
 
-    const updatedList = loadCustomSpotCategories().map((c) => (c === oldName ? newName : c));
-    saveCustomSpotCategories(updatedList);
+    const updatedList = loadCustomSpotCategoryObjects().map((c) =>
+      c.name === oldName ? { ...c, name: newName } : c
+    );
+    saveCustomSpotCategoryObjects(updatedList);
 
     // Sync all spots across ALL trips that used the old category name
     let updatedSpots = 0;
@@ -3395,8 +3824,8 @@
   }
 
   function deleteCustomSpotCategory(targetName) {
-    const nextList = loadCustomSpotCategories().filter((c) => c !== targetName);
-    saveCustomSpotCategories(nextList);
+    const nextList = loadCustomSpotCategoryObjects().filter((c) => c.name !== targetName);
+    saveCustomSpotCategoryObjects(nextList);
 
     // Safe fallback for any existing spots across ALL trips using the deleted category
     let affectedSpots = 0;
@@ -4359,6 +4788,7 @@
         setTimeout(() => document.getElementById('custom-category-new-input')?.focus(), 40);
       } else {
         lastValidSpotCategory = val || '景點';
+        updateSpotLocationFieldState(lastValidSpotCategory);
       }
     });
 
@@ -4377,9 +4807,12 @@
 
     document.getElementById('btn-add-custom-category')?.addEventListener('click', () => {
       const input = document.getElementById('custom-category-new-input');
+      const locCheckbox = document.getElementById('custom-category-needs-location');
       if (!input) return;
-      if (addCustomSpotCategory(input.value)) {
+      const needsLoc = locCheckbox ? locCheckbox.checked : true;
+      if (addCustomSpotCategory(input.value, needsLoc)) {
         input.value = '';
+        if (locCheckbox) locCheckbox.checked = true;
       }
     });
 
@@ -4387,13 +4820,22 @@
       if (e.key === 'Enter') {
         e.preventDefault();
         const input = e.target;
-        if (addCustomSpotCategory(input.value)) {
+        const locCheckbox = document.getElementById('custom-category-needs-location');
+        const needsLoc = locCheckbox ? locCheckbox.checked : true;
+        if (addCustomSpotCategory(input.value, needsLoc)) {
           input.value = '';
+          if (locCheckbox) locCheckbox.checked = true;
         }
       }
     });
 
     document.getElementById('custom-category-list')?.addEventListener('click', (e) => {
+      const toggleLocBtn = e.target.closest('[data-toggle-cat-loc]');
+      if (toggleLocBtn) {
+        toggleCustomCategoryNeedsLocation(toggleLocBtn.dataset.toggleCatLoc);
+        return;
+      }
+
       const startRenameBtn = e.target.closest('[data-start-rename-cat]');
       if (startRenameBtn) {
         editingCustomCategoryName = startRenameBtn.dataset.startRenameCat;
@@ -4464,9 +4906,6 @@
       }
 
       uiState.activeDay = spotData.day;
-      if (isFlightOrIntercitySpot(spotData)) {
-        syncAirportGroundNodesForDay(trip, spotData.day);
-      }
       saveState();
       renderAll();
       window.TravelMapUI?.refresh?.();
@@ -4477,6 +4916,11 @@
       const jumpBtn = e.target.closest('[data-jump-vouchers]');
       if (jumpBtn) {
         switchSubTab('vouchers');
+        return;
+      }
+      const qrBtn = e.target.closest('[data-open-inline-qr]');
+      if (qrBtn) {
+        window.TravelVouchers?.openVoucherLightbox?.(qrBtn.dataset.openInlineQr, 0, qrBtn.dataset.inlineQrLeg || 'outbound');
         return;
       }
       const copyBtn = e.target.closest('[data-copy-day-ref]');
@@ -4505,7 +4949,25 @@
       renderItinerary();
     });
 
-    document.getElementById('itinerary-timeline').addEventListener('click', (e) => {
+    document.getElementById('itinerary-timeline').addEventListener('click', async (e) => {
+      const qrBtn = e.target.closest('[data-open-inline-qr]');
+      if (qrBtn) {
+        window.TravelVouchers?.openVoucherLightbox?.(qrBtn.dataset.openInlineQr, 0, qrBtn.dataset.inlineQrLeg || 'outbound');
+        return;
+      }
+
+      const copyRefBtn = e.target.closest('[data-copy-day-ref]');
+      if (copyRefBtn) {
+        const ref = copyRefBtn.dataset.copyDayRef;
+        try {
+          if (navigator.clipboard?.writeText) await navigator.clipboard.writeText(ref);
+          showToast(`已複製訂位代號：${ref}`, 'success');
+        } catch {
+          showToast(`訂位代號：${ref}`, 'info');
+        }
+        return;
+      }
+
       const resetFilterBtn = e.target.closest('[data-reset-itinerary-filter]');
       if (resetFilterBtn) {
         uiState.itineraryFilter = 'all';
@@ -4548,6 +5010,25 @@
         renderAll();
         showToast('已刪除該行程景點', 'info');
       }
+    });
+
+    // Smart Packing List Generator Toggle & Actions
+    document.getElementById('btn-toggle-smart-packing')?.addEventListener('click', () => {
+      const panel = document.getElementById('packing-smart-panel');
+      const btn = document.getElementById('btn-toggle-smart-packing');
+      if (!panel) return;
+      const willOpen = panel.classList.contains('hidden');
+      panel.classList.toggle('hidden', !willOpen);
+      if (btn) btn.setAttribute('aria-expanded', willOpen ? 'true' : 'false');
+      if (willOpen) updateSmartPackingContextText();
+    });
+
+    document.getElementById('btn-smart-packing-merge')?.addEventListener('click', () => {
+      applySmartPackingList('merge');
+    });
+
+    document.getElementById('btn-smart-packing-replace')?.addEventListener('click', () => {
+      applySmartPackingList('replace');
     });
 
     // Packing List: Add, Toggle, Delete, Filter
@@ -5170,6 +5651,8 @@
     prefillExpenseForm,
     ensureActiveJournalFontReady,
     renderItinerary,
+    categoryNeedsLocation,
+    spotNeedsLocation,
     isFlightOrIntercitySpot,
     shouldSkipIntracityLeg,
     getActiveDay: () => uiState.activeDay,
