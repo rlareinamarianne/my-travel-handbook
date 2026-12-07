@@ -1137,12 +1137,155 @@
    * - 「半小時」→ 30 分鐘
    * 自動排除交通耗時／提前值機等非停留描述（如「乘地鐵約1小時到市區」、「提前2小時抵達」）。
    */
+  // ==================== P1-2: 旅行節奏預設檔、疲勞係數與輕量休息提示引擎 ====================
+  const TRIP_PACE_PRESETS = Object.freeze({
+    relaxed: {
+      key: 'relaxed',
+      label: '悠閒慢旅',
+      baseBufferMins: 15,
+      fatigueAlpha: 0.08,
+      maxDayHours: 9.0,
+      restThresholdMins: 180, // 3.0 小時
+    },
+    balanced: {
+      key: 'balanced',
+      label: '標準平衡',
+      baseBufferMins: 10,
+      fatigueAlpha: 0.05,
+      maxDayHours: 11.0,
+      restThresholdMins: 210, // 3.5 小時
+    },
+    intensive: {
+      key: 'intensive',
+      label: '特種兵打卡',
+      baseBufferMins: 5,
+      fatigueAlpha: 0.0,
+      maxDayHours: 13.5,
+      restThresholdMins: 270, // 4.5 小時
+    },
+  });
+
   function getTripSchedulePrefs(trip) {
     const raw = trip?.schedulePrefs || {};
     return {
       hotelBufferMins: normalizeDurationMins(raw.hotelBufferMins, 25),
       fallbackTravelMins: normalizeDurationMins(raw.fallbackTravelMins, 25),
       travelMode: ['driving', 'transit', 'walking'].includes(raw.travelMode) ? raw.travelMode : 'driving',
+      pace: TRIP_PACE_PRESETS[raw.pace] ? raw.pace : 'balanced',
+    };
+  }
+
+  function getCategoryFatigueWeight(spot) {
+    const cat = String(spot?.category || '景點');
+    if (cat === '美食' || cat === '餐飲' || cat === '咖啡') return 0.35;
+    if (cat === '住宿') return 0.2;
+    if (cat === '交通') return 0.6;
+    if (cat === '購物') return 1.0;
+    return 1.15; // 景點 / 體驗 / 戶外
+  }
+
+  function isNaturalRestSpot(spot) {
+    if (!spot) return false;
+    const cat = String(spot.category || '');
+    if (cat === '美食' || cat === '餐飲' || cat === '咖啡' || cat === '住宿') return true;
+    return /咖啡|下午茶|茶屋|休息|小憩|午餐|晚餐|早餐|餐廳|café|cafe|coffee|tea/i.test(spot.name || '');
+  }
+
+  /**
+   * 純分析函數（絕不修改 trip.itinerary、不影響景點數與手帳頁數）：
+   * 1. 偵測連續活動達門檻（預設 3.5 小時）且無餐飲／休息間隔的插槽，輸出輕量 fatigueHints[]。
+   * 2. 計算單日總時長與最晚結束時間，超過節奏上限或晚於 22:30 時輸出 overtimeWarning。
+   */
+  function analyzeDayFatigueAndPace(daySpots, trip = null) {
+    const prefs = getTripSchedulePrefs(trip);
+    const paceCfg = TRIP_PACE_PRESETS[prefs.pace] || TRIP_PACE_PRESETS.balanced;
+    const fatigueHints = [];
+
+    if (!Array.isArray(daySpots) || daySpots.length === 0) {
+      return {
+        paceKey: paceCfg.key,
+        paceLabel: paceCfg.label,
+        totalSpanHours: 0,
+        maxDayHours: paceCfg.maxDayHours,
+        overHours: 0,
+        lastEndTime: null,
+        overtimeWarning: null,
+        fatigueHints,
+      };
+    }
+
+    let continuousActiveMins = 0;
+    let firstStartMins = null;
+    let lastEndMins = null;
+
+    for (let i = 0; i < daySpots.length; i++) {
+      const spot = daySpots[i];
+      if (!spot) continue;
+      const startMins = parseTimeToMinutes(spot.time);
+      const stayMins = parseStayMinutes(spot, trip);
+
+      if (startMins !== null) {
+        if (firstStartMins === null || startMins < firstStartMins) firstStartMins = startMins;
+        const endM = startMins + stayMins;
+        if (lastEndMins === null || endM > lastEndMins) lastEndMins = endM;
+      }
+
+      if (isNaturalRestSpot(spot) || isFlightOrIntercitySpot(spot)) {
+        continuousActiveMins = 0;
+        continue;
+      }
+
+      const prevSpot = i > 0 ? daySpots[i - 1] : null;
+      const legMins = prevSpot && !isFlightOrIntercitySpot(prevSpot) ? estimateIntracityTravelMinutes(prevSpot, spot, trip) : 0;
+      continuousActiveMins += stayMins + (continuousActiveMins > 0 ? legMins : 0);
+
+      const hasNext = i < daySpots.length - 1;
+      const nextIsRest = hasNext && isNaturalRestSpot(daySpots[i + 1]);
+      if (hasNext && !nextIsRest && continuousActiveMins >= paceCfg.restThresholdMins) {
+        const suggestedMins = startMins !== null ? roundToNearest5(startMins + stayMins + 10) : null;
+        fatigueHints.push({
+          afterSpotId: spot.id,
+          suggestedTime: suggestedMins !== null ? formatMinutesToTime(suggestedMins) : '15:00',
+          continuousHours: Math.round((continuousActiveMins / 60) * 10) / 10,
+          restMins: 20,
+          reason: `連續活動已達 ${(continuousActiveMins / 60).toFixed(1)} 小時，建議預留 20 分鐘喘息或喝杯咖啡`,
+        });
+        continuousActiveMins = 0;
+      }
+    }
+
+    const totalSpanHours =
+      firstStartMins !== null && lastEndMins !== null && lastEndMins > firstStartMins
+        ? Math.round(((lastEndMins - firstStartMins) / 60) * 10) / 10
+        : 0;
+    const overHours = Math.max(0, Math.round((totalSpanHours - paceCfg.maxDayHours) * 10) / 10);
+    const lastEndTime = lastEndMins !== null ? formatMinutesToTime(lastEndMins) : null;
+    const tooLate = lastEndMins !== null && lastEndMins > 22 * 60 + 30;
+
+    let overtimeWarning = null;
+    if (overHours > 0) {
+      overtimeWarning = {
+        reason: 'over_hours',
+        badgeText: `⚠️ 行程偏滿（${totalSpanHours.toFixed(1)}h，超時 ${overHours.toFixed(1)}h）`,
+        detail: `目前「${paceCfg.label}」單日建議上限為 ${paceCfg.maxDayHours} 小時，今日共 ${totalSpanHours.toFixed(1)} 小時（預計 ${lastEndTime} 結束），建議移出 1 個彈性景點或切換節奏。`,
+      };
+    } else if (tooLate) {
+      overtimeWarning = {
+        reason: 'too_late',
+        badgeText: `⚠️ 結束偏晚（預計 ${lastEndTime}）`,
+        detail: `今日最後一站預計 ${lastEndTime} 結束（晚於 22:30），請留意夜間交通與體力保留。`,
+      };
+    }
+
+    return {
+      paceKey: paceCfg.key,
+      paceLabel: paceCfg.label,
+      totalSpanHours,
+      maxDayHours: paceCfg.maxDayHours,
+      overHours,
+      lastEndTime,
+      overtimeWarning,
+      fatigueHints,
     };
   }
 
@@ -1289,9 +1432,16 @@
       }
     }
 
-    // 步驟 3：由前至後順推非錨點彈性景點時間（以第一站原時間或 09:00 起算）
+    // 步驟 3：由前至後順推非錨點彈性景點時間（結合節奏喘息緩衝與疲勞係數膨脹，保護固定錨點）
+    const prefs = getTripSchedulePrefs(trip);
+    const paceCfg = TRIP_PACE_PRESETS[prefs.pace] || TRIP_PACE_PRESETS.balanced;
+    let accumulatedFatigueHours = 0;
+
     for (let i = 0; i < daySpots.length; i++) {
-      if (lockedFlags[i]) continue;
+      if (lockedFlags[i]) {
+        accumulatedFatigueHours += (parseStayMinutes(daySpots[i], trip) / 60) * getCategoryFatigueWeight(daySpots[i]);
+        continue;
+      }
 
       const s = daySpots[i];
       const existingMins = parseTimeToMinutes(s.time);
@@ -1321,7 +1471,12 @@
             plannedMins[i - 1] !== null ? plannedMins[i - 1] : parseTimeToMinutes(prevSpot.time) ?? 9 * 60;
           const stayMins = parseStayMinutes(prevSpot, trip);
           const travelMins = estimateIntracityTravelMinutes(prevSpot, s, trip, travelMatrix);
-          targetMins = roundToNearest5(prevMins + stayMins + travelMins);
+          const fatigueExcess = Math.max(0, accumulatedFatigueHours - 5.0);
+          const fatigueBuffer =
+            prevSpot.hotelRole || s.hotelRole
+              ? 0
+              : Math.min(30, roundToNearest5(paceCfg.baseBufferMins * (1 + paceCfg.fatigueAlpha * fatigueExcess)));
+          targetMins = roundToNearest5(prevMins + stayMins + travelMins + fatigueBuffer);
         }
       }
 
@@ -1332,6 +1487,7 @@
       }
 
       plannedMins[i] = targetMins;
+      accumulatedFatigueHours += (parseStayMinutes(s, trip) / 60) * getCategoryFatigueWeight(s);
     }
 
     // 步驟 4：寫回時間（僅更新非固定錨點項目，固定錨點保留原字串）
@@ -1340,6 +1496,10 @@
         daySpots[i].time = formatMinutesToTime(plannedMins[i]);
       }
     }
+
+    return {
+      fatigueReport: analyzeDayFatigueAndPace(daySpots, trip),
+    };
   }
 
   async function calibrateAllTripDaysTimes() {
@@ -1626,10 +1786,12 @@
     const bufInput = document.getElementById('hotel-schedule-checkin-buffer');
     const modeSelect = document.getElementById('hotel-schedule-travel-mode');
     const fbTravelInput = document.getElementById('hotel-schedule-fallback-travel');
+    const paceSelect = document.getElementById('hotel-schedule-pace');
     const onlineToggle = document.getElementById('hotel-schedule-online-routing');
     if (bufInput) bufInput.value = prefs.hotelBufferMins;
     if (modeSelect) modeSelect.value = prefs.travelMode;
     if (fbTravelInput) fbTravelInput.value = prefs.fallbackTravelMins;
+    if (paceSelect) paceSelect.value = prefs.pace;
     if (onlineToggle) {
       onlineToggle.checked = window.TravelMapCore?.isOnlineRoutingEnabled
         ? window.TravelMapCore.isOnlineRoutingEnabled()
@@ -2618,6 +2780,7 @@
         travelMode: ['driving', 'transit', 'walking'].includes(raw.schedulePrefs?.travelMode)
           ? raw.schedulePrefs.travelMode
           : 'driving',
+        pace: TRIP_PACE_PRESETS[raw.schedulePrefs?.pace] ? raw.schedulePrefs.pace : 'balanced',
       },
     };
   }
@@ -3371,6 +3534,20 @@
       return;
     }
 
+    // P1-2: 單日疲勞與超時預警分析（純計算，不寫入 trip.itinerary、不影響景點數與手帳頁數）
+    const fatigueReport = analyzeDayFatigueAndPace(spots, trip);
+    const overtimePill = document.getElementById('itinerary-day-overtime-pill');
+    if (overtimePill) {
+      if (fatigueReport.overtimeWarning) {
+        overtimePill.textContent = fatigueReport.overtimeWarning.badgeText;
+        overtimePill.title = fatigueReport.overtimeWarning.detail;
+        overtimePill.classList.remove('hidden');
+      } else {
+        overtimePill.classList.add('hidden');
+      }
+    }
+    const restHintByAfterSpotId = new Map(fatigueReport.fatigueHints.map((h) => [h.afterSpotId, h]));
+
     timelineEl.className = 'relative space-y-5 timeline-rail';
     timelineEl.innerHTML = displaySpots
       .map((spot, idx) => {
@@ -3562,6 +3739,27 @@
               }
             </div>
           </article>
+          ${
+            (() => {
+              const restHint = restHintByAfterSpotId.get(spot.id);
+              if (!restHint) return '';
+              return `
+                <div class="ml-7 sm:ml-9 my-2 px-3 py-2 rounded-2xl border border-dashed border-forest-ochre/45 bg-forest-ochre-soft/45 flex flex-wrap items-center justify-between gap-2 text-xs">
+                  <div class="flex items-center gap-1.5 text-forest-ochre-dark min-w-0">
+                    <span class="shrink-0">☕</span>
+                    <span class="leading-snug">${escapeHtml(restHint.reason)}</span>
+                  </div>
+                  <button
+                    type="button"
+                    data-convert-rest-time="${escapeHtml(restHint.suggestedTime)}"
+                    class="px-2.5 py-1 rounded-lg bg-cream-50 hover:bg-forest-sage-soft text-forest-sage-dark border border-forest-sage/30 text-[11px] font-medium transition-colors shrink-0 whitespace-nowrap"
+                  >
+                    ＋ 排入咖啡／休息點
+                  </button>
+                </div>
+              `;
+            })()
+          }
           ${legBadgeHtml}
         `;
       })
@@ -5514,9 +5712,11 @@
       const fallbackTravelMins = Math.min(120, Math.max(5, Number(document.getElementById('hotel-schedule-fallback-travel')?.value) || 25));
       const rawTravelMode = document.getElementById('hotel-schedule-travel-mode')?.value || 'driving';
       const travelMode = ['driving', 'transit', 'walking'].includes(rawTravelMode) ? rawTravelMode : 'driving';
+      const rawPace = document.getElementById('hotel-schedule-pace')?.value || 'balanced';
+      const pace = TRIP_PACE_PRESETS[rawPace] ? rawPace : 'balanced';
       const onlineRouting = Boolean(document.getElementById('hotel-schedule-online-routing')?.checked);
 
-      trip.schedulePrefs = { hotelBufferMins, fallbackTravelMins, travelMode };
+      trip.schedulePrefs = { hotelBufferMins, fallbackTravelMins, travelMode, pace };
       window.TravelMapCore?.setOnlineRoutingEnabled?.(onlineRouting);
 
       const targetDays =
@@ -5807,6 +6007,23 @@
     });
 
     document.getElementById('itinerary-timeline').addEventListener('click', async (e) => {
+      const restBtn = e.target.closest('[data-convert-rest-time]');
+      if (restBtn) {
+        const suggestedTime = restBtn.dataset.convertRestTime || '15:00';
+        openSpotModal();
+        const timeEl = document.getElementById('spot-time');
+        const nameEl = document.getElementById('spot-name');
+        const durEl = document.getElementById('spot-duration-mins');
+        const notesEl = document.getElementById('spot-notes');
+        const validCats = getAllSpotCategoryNames();
+        const preferredCat = validCats.includes('咖啡') ? '咖啡' : validCats.includes('美食') ? '美食' : '景點';
+        populateSpotCategorySelect(preferredCat);
+        if (timeEl) timeEl.value = suggestedTime;
+        if (nameEl) nameEl.value = '☕ 咖啡／休息小憩';
+        if (durEl) durEl.value = '30';
+        if (notesEl) notesEl.value = '建議喘息充電、補充水分與整理戰利品';
+        return;
+      }
       const qrBtn = e.target.closest('[data-open-inline-qr]');
       if (qrBtn) {
         window.TravelVouchers?.openVoucherLightbox?.(qrBtn.dataset.openInlineQr, 0, qrBtn.dataset.inlineQrLeg || 'outbound');
@@ -6528,6 +6745,8 @@
     sanitizeAiJsonInput,
     computeConstrainedDayRoutePlan,
     detectRoutePlanConflicts,
+    analyzeDayFatigueAndPace,
+    TRIP_PACE_PRESETS,
     buildDualMapButtonsHtml,
     refreshStorageWarning,
     switchMainTab,
