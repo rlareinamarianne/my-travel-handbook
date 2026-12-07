@@ -2289,6 +2289,55 @@
           </div>
         </div>
 
+        <!-- Outbound Transport Seat, Terminal & Boarding Reminder (Unified with Return Leg Layout) -->
+        <div id="voucher-details-transport" class="space-y-2.5">
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+            <div class="min-w-0">
+              <label id="voucher-seat-label" for="voucher-seat" class="block text-xs font-medium text-ink-muted mb-1">座位號</label>
+              <input id="voucher-seat" type="text" placeholder="例如：12A" class="w-full px-3 py-2 rounded-xl bg-cream-100 border border-cream-300 text-sm text-ink placeholder:text-ink-light focus:outline-none focus:border-forest-sage focus:bg-white min-w-0" />
+            </div>
+            <div class="min-w-0">
+              <label id="voucher-terminal-label" for="voucher-terminal" class="block text-xs font-medium text-ink-muted mb-1">航廈 / 登機門</label>
+              <input id="voucher-terminal" type="text" placeholder="例如：T1 / Gate 12" class="w-full px-3 py-2 rounded-xl bg-cream-100 border border-cream-300 text-sm text-ink placeholder:text-ink-light focus:outline-none focus:border-forest-sage focus:bg-white min-w-0" />
+            </div>
+          </div>
+
+          <div class="rounded-xl bg-cream-100/80 border border-cream-300/80 px-3 py-2 flex flex-wrap items-center justify-between gap-2">
+            <label class="inline-flex items-center gap-2 text-xs font-medium text-ink cursor-pointer">
+              <input id="voucher-reminder-enabled" type="checkbox" class="forest-checkbox" />
+              <span id="voucher-reminder-label">🔔 啟用值機提前提醒</span>
+            </label>
+            <select
+              id="voucher-reminder-minutes"
+              aria-label="提前提醒時間"
+              class="px-2.5 py-1 rounded-lg bg-cream-50 border border-cream-300 text-xs text-ink focus:outline-none focus:border-forest-sage"
+            >
+              <option value="60">出發前 1 小時</option>
+              <option value="120">出發前 2 小時</option>
+              <option value="180" selected>出發前 3 小時</option>
+              <option value="360">出發前 6 小時</option>
+              <option value="1440">出發前 24 小時</option>
+            </select>
+          </div>
+        </div>
+
+        <!-- Outbound / Main Electronic Ticket Screenshots / QR Codes -->
+        <div class="space-y-2">
+          <div class="flex items-center justify-between">
+            <label class="text-xs font-medium text-ink-muted">🖼️ 電子票券截圖 / QR Code（最多 2 張）</label>
+            <span id="voucher-image-count" class="text-[11px] text-ink-light">0 / 2</span>
+          </div>
+          <label
+            id="voucher-image-upload-label"
+            for="voucher-image-input"
+            class="flex items-center justify-center gap-2 px-4 py-2.5 rounded-2xl border-2 border-dashed border-cream-300 hover:border-forest-sage bg-cream-100/70 hover:bg-cream-100 cursor-pointer transition-colors text-xs text-ink-muted"
+          >
+            <span>📎 點擊上傳二維碼、登機證或酒店確認單截圖</span>
+          </label>
+          <input id="voucher-image-input" type="file" accept="image/*" multiple class="hidden" />
+          <div id="voucher-image-preview-list" class="flex flex-wrap gap-2.5"></div>
+        </div>
+
         <!-- Return Leg Section (Round-Trip Transport Only) -->
         <div id="voucher-return-section" class="hidden rounded-2xl bg-forest-sage-soft/40 border border-forest-sage/30 p-3.5 space-y-3">
           <div class="flex items-center justify-between gap-2">
@@ -2382,23 +2431,6 @@
           <input id="voucher-booking-ref" type="text" placeholder="例如：AB12CD" class="w-full px-3 py-2 rounded-xl bg-cream-100 border border-cream-300 text-sm font-mono text-ink placeholder:text-ink-light focus:outline-none focus:border-forest-sage focus:bg-white" />
         </div>
 
-        <!-- Core Method B: Upload 1-2 Electronic Ticket Screenshots / QR Codes -->
-        <div class="space-y-2">
-          <div class="flex items-center justify-between">
-            <label class="text-xs font-medium text-ink-muted">🖼️ 電子票券截圖 / QR Code（最多 2 張）</label>
-            <span id="voucher-image-count" class="text-[11px] text-ink-light">0 / 2</span>
-          </div>
-          <label
-            id="voucher-image-upload-label"
-            for="voucher-image-input"
-            class="flex items-center justify-center gap-2 px-4 py-2.5 rounded-2xl border-2 border-dashed border-cream-300 hover:border-forest-sage bg-cream-100/70 hover:bg-cream-100 cursor-pointer transition-colors text-xs text-ink-muted"
-          >
-            <span>📎 點擊上傳二維碼、登機證或酒店確認單截圖</span>
-          </label>
-          <input id="voucher-image-input" type="file" accept="image/*" multiple class="hidden" />
-          <div id="voucher-image-preview-list" class="flex flex-wrap gap-2.5"></div>
-        </div>
-
         <!-- Collapsible Secondary Details & Reminders (Optional) -->
         <div class="rounded-2xl border border-cream-300/80 bg-cream-100/50 overflow-hidden">
           <button
@@ -2413,38 +2445,6 @@
           </button>
 
           <div id="voucher-details-body" class="hidden px-3.5 pb-3.5 pt-2.5 space-y-3 border-t border-cream-200/80">
-            <!-- Transport Secondary: Seat, Terminal & Boarding Reminder -->
-            <div id="voucher-details-transport" class="space-y-2.5">
-              <div class="grid grid-cols-2 gap-2.5">
-                <div>
-                  <label id="voucher-seat-label" for="voucher-seat" class="block text-xs font-medium text-ink-muted mb-1">座位號</label>
-                  <input id="voucher-seat" type="text" placeholder="例如：12A" class="w-full px-3 py-2 rounded-xl bg-cream-50 border border-cream-300 text-sm text-ink placeholder:text-ink-light focus:outline-none focus:border-forest-sage" />
-                </div>
-                <div>
-                  <label id="voucher-terminal-label" for="voucher-terminal" class="block text-xs font-medium text-ink-muted mb-1">航廈 / 登機門</label>
-                  <input id="voucher-terminal" type="text" placeholder="例如：T1 / Gate 12" class="w-full px-3 py-2 rounded-xl bg-cream-50 border border-cream-300 text-sm text-ink placeholder:text-ink-light focus:outline-none focus:border-forest-sage" />
-                </div>
-              </div>
-
-              <div class="rounded-xl bg-cream-50 border border-cream-300/80 px-3 py-2 flex flex-wrap items-center justify-between gap-2">
-                <label class="inline-flex items-center gap-2 text-xs font-medium text-ink cursor-pointer">
-                  <input id="voucher-reminder-enabled" type="checkbox" class="forest-checkbox" />
-                  <span id="voucher-reminder-label">🔔 啟用值機提前提醒</span>
-                </label>
-                <select
-                  id="voucher-reminder-minutes"
-                  aria-label="提前提醒時間"
-                  class="px-2.5 py-1 rounded-lg bg-cream-100 border border-cream-300 text-xs text-ink focus:outline-none focus:border-forest-sage"
-                >
-                  <option value="60">出發前 1 小時</option>
-                  <option value="120">出發前 2 小時</option>
-                  <option value="180" selected>出發前 3 小時</option>
-                  <option value="360">出發前 6 小時</option>
-                  <option value="1440">出發前 24 小時</option>
-                </select>
-              </div>
-            </div>
-
             <!-- Hotel Secondary: Room Type & Address -->
             <div id="voucher-details-hotel" class="hidden space-y-2.5">
               <div>
