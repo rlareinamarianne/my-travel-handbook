@@ -70,90 +70,89 @@
   <!-- Top Navigation Header with Left-Aligned Physical Folder Tabs -->
   <header class="sticky top-0 z-30 bg-cream-100/95 backdrop-blur-md border-b border-cream-300/90">
     <div class="max-w-5xl mx-auto px-3.5 sm:px-6 pt-2.5 pb-0 space-y-2">
-      <!-- Top Row: Left Brand + Trip Switcher / Right Cloud & Backup Utilities -->
-      <div class="flex flex-wrap items-center justify-between gap-2">
-        <div class="flex flex-wrap items-center gap-2.5 min-w-0 flex-1">
-          <div class="flex items-center gap-2 shrink-0">
+      <!-- Top Row: Mobile 2-Row Clean Stack (Row 1: Brand + Utilities / Row 2: Full-width Trip Switcher + New Trip); Desktop 1-Row -->
+      <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
+        <!-- Brand + Mobile Utilities Row -->
+        <div class="flex items-center justify-between gap-2 sm:contents">
+          <div class="flex items-center gap-2 shrink-0 sm:order-1">
             <div class="w-8 h-8 rounded-2xl bg-forest-sage/15 border border-forest-sage/30 flex items-center justify-center text-forest-sage-dark shrink-0">
               <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
                 <path d="M12 2L14.5 9.5L22 12L14.5 14.5L12 22L9.5 14.5L2 12L9.5 9.5L12 2Z" />
                 <circle cx="12" cy="12" r="2.2" />
               </svg>
             </div>
-            <h1 class="font-serif text-base font-semibold tracking-wide text-ink leading-tight">旅途拾光</h1>
+            <h1 class="font-serif text-base font-semibold tracking-wide text-ink leading-tight whitespace-nowrap">旅途拾光</h1>
           </div>
 
-          <span class="hidden sm:inline-block w-[1px] h-5 bg-cream-300 shrink-0"></span>
-
-          <!-- Trip Switcher Dropdown & + 新增旅程 -->
-          <div class="flex items-center gap-2 min-w-0 flex-1 sm:max-w-sm lg:max-w-[330px]">
-            <div class="relative flex items-center bg-cream-50 border border-cream-300 hover:border-forest-sage rounded-2xl pl-3 pr-2 py-1.5 shadow-xs transition-colors flex-1 min-w-0">
-              <span id="trip-switcher-dot" class="w-2 h-2 rounded-full bg-forest-sage shrink-0 mr-2"></span>
-              <select
-                id="trip-switcher-select"
-                aria-label="切換當前旅程"
-                class="appearance-none bg-transparent text-xs sm:text-sm font-medium text-ink pr-6 focus:outline-none cursor-pointer truncate w-full"
-              >
-                <!-- Populated by app.js -->
-              </select>
-              <svg class="w-3.5 h-3.5 text-ink-muted pointer-events-none absolute right-2.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                <polyline points="6 9 12 15 18 9" />
-              </svg>
-            </div>
+          <!-- Right: Cloud Sync & Backup Actions -->
+          <div class="flex items-center gap-1.5 shrink-0 sm:order-3">
+            <button
+              id="btn-open-cloud-sync"
+              type="button"
+              title="Google 帳號多裝置雲端同步"
+              class="min-h-[34px] sm:min-h-[36px] inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl text-xs font-medium bg-cream-50 hover:bg-forest-sage-soft text-ink-muted hover:text-forest-sage-dark border border-cream-300/90 transition-colors whitespace-nowrap"
+            >
+              <span id="cloud-sync-dot" class="w-2 h-2 rounded-full bg-cream-300 shrink-0"></span>
+              <span id="cloud-sync-btn-label">雲端</span>
+            </button>
 
             <button
-              id="btn-open-new-trip"
+              id="btn-export-json"
               type="button"
-              class="min-h-[36px] inline-flex items-center gap-1 px-3 py-1.5 rounded-2xl text-xs sm:text-sm font-medium bg-forest-sage hover:bg-forest-sage-dark text-white shadow-xs transition-colors shrink-0 whitespace-nowrap"
+              title="匯出所有旅程 JSON 備份"
+              class="min-h-[34px] sm:min-h-[36px] inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl text-xs font-medium bg-cream-50 hover:bg-cream-200 text-ink-muted hover:text-ink border border-cream-300/90 transition-colors whitespace-nowrap"
             >
-              <svg class="w-3.5 h-3.5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
-                <line x1="12" y1="5" x2="12" y2="19" />
-                <line x1="5" y1="12" x2="19" y2="12" />
+              <svg class="w-3.5 h-3.5 text-forest-slate-dark shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+                <polyline points="7 10 12 15 17 10" />
+                <line x1="12" y1="15" x2="12" y2="3" />
               </svg>
-              <span>新增旅程</span>
+              <span>匯出</span>
             </button>
+
+            <label
+              for="input-import-json"
+              title="匯入 JSON 備份"
+              class="min-h-[34px] sm:min-h-[36px] cursor-pointer inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl text-xs font-medium bg-cream-50 hover:bg-cream-200 text-ink-muted hover:text-ink border border-cream-300/90 transition-colors whitespace-nowrap"
+            >
+              <svg class="w-3.5 h-3.5 text-forest-ochre-dark shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+                <polyline points="17 8 12 3 7 8" />
+                <line x1="12" y1="3" x2="12" y2="15" />
+              </svg>
+              <span>匯入</span>
+            </label>
+            <input id="input-import-json" type="file" accept=".json,application/json" class="hidden" />
           </div>
         </div>
 
-        <!-- Right: Cloud Sync & Backup Actions -->
-        <div class="flex items-center gap-1.5 shrink-0">
-          <button
-            id="btn-open-cloud-sync"
-            type="button"
-            title="Google 帳號多裝置雲端同步"
-            class="min-h-[36px] inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl text-xs font-medium bg-cream-50 hover:bg-forest-sage-soft text-ink-muted hover:text-forest-sage-dark border border-cream-300/90 transition-colors"
-          >
-            <span id="cloud-sync-dot" class="w-2 h-2 rounded-full bg-cream-300 shrink-0"></span>
-            <span id="cloud-sync-btn-label">雲端</span>
-          </button>
+        <!-- Trip Switcher Dropdown & + 新增旅程 (Full-width Row 2 on Mobile, Inline Center on Desktop) -->
+        <div class="flex items-center gap-2 min-w-0 w-full sm:w-auto sm:flex-1 sm:max-w-sm lg:max-w-[340px] sm:order-2 sm:pl-2 sm:border-l sm:border-cream-300">
+          <div class="relative flex items-center bg-cream-50 border border-cream-300 hover:border-forest-sage rounded-2xl pl-3 pr-2 py-1.5 shadow-xs transition-colors flex-1 min-w-0">
+            <span id="trip-switcher-dot" class="w-2 h-2 rounded-full bg-forest-sage shrink-0 mr-2"></span>
+            <select
+              id="trip-switcher-select"
+              aria-label="切換當前旅程"
+              class="appearance-none bg-transparent text-xs sm:text-sm font-medium text-ink pr-6 focus:outline-none cursor-pointer truncate w-full min-w-0"
+            >
+              <!-- Populated by app.js -->
+            </select>
+            <svg class="w-3.5 h-3.5 text-ink-muted pointer-events-none absolute right-2.5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <polyline points="6 9 12 15 18 9" />
+            </svg>
+          </div>
 
           <button
-            id="btn-export-json"
+            id="btn-open-new-trip"
             type="button"
-            title="匯出所有旅程 JSON 備份"
-            class="min-h-[36px] inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl text-xs font-medium bg-cream-50 hover:bg-cream-200 text-ink-muted hover:text-ink border border-cream-300/90 transition-colors"
+            class="min-h-[36px] inline-flex items-center gap-1 px-3 py-1.5 rounded-2xl text-xs sm:text-sm font-medium bg-forest-sage hover:bg-forest-sage-dark text-white shadow-xs transition-colors shrink-0 whitespace-nowrap"
           >
-            <svg class="w-3.5 h-3.5 text-forest-slate-dark shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-              <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
-              <polyline points="7 10 12 15 17 10" />
-              <line x1="12" y1="15" x2="12" y2="3" />
+            <svg class="w-3.5 h-3.5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+              <line x1="12" y1="5" x2="12" y2="19" />
+              <line x1="5" y1="12" x2="19" y2="12" />
             </svg>
-            <span>匯出</span>
+            <span>新增旅程</span>
           </button>
-
-          <label
-            for="input-import-json"
-            title="匯入 JSON 備份"
-            class="min-h-[36px] cursor-pointer inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl text-xs font-medium bg-cream-50 hover:bg-cream-200 text-ink-muted hover:text-ink border border-cream-300/90 transition-colors"
-          >
-            <svg class="w-3.5 h-3.5 text-forest-ochre-dark shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-              <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
-              <polyline points="17 8 12 3 7 8" />
-              <line x1="12" y1="3" x2="12" y2="15" />
-            </svg>
-            <span>匯入</span>
-          </label>
-          <input id="input-import-json" type="file" accept=".json,application/json" class="hidden" />
         </div>
       </div>
 
@@ -271,8 +270,8 @@
             </div>
 
             <div class="flex flex-wrap items-center gap-2 sm:gap-2.5 text-sm text-ink-muted">
-              <div class="inline-flex flex-wrap items-center gap-1.5 sm:gap-2 bg-cream-100 border border-cream-300/80 rounded-xl px-3 py-1.5 max-w-full">
-                <svg class="w-4 h-4 text-forest-slate-dark shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+              <div class="w-full sm:w-auto flex items-center justify-between sm:justify-start gap-1 sm:gap-2 bg-cream-100 border border-cream-300/80 rounded-xl px-2.5 sm:px-3 py-1.5 max-w-full overflow-hidden">
+                <svg class="w-4 h-4 text-forest-slate-dark shrink-0 hidden sm:block" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
                   <rect x="3" y="4" width="18" height="18" rx="2" ry="2" />
                   <line x1="16" y1="2" x2="16" y2="6" />
                   <line x1="8" y1="2" x2="8" y2="6" />
@@ -282,14 +281,14 @@
                   id="trip-start-date"
                   type="date"
                   aria-label="出發日期"
-                  class="bg-transparent text-ink text-xs sm:text-sm focus:outline-none cursor-pointer min-w-0"
+                  class="bg-transparent text-ink text-xs sm:text-sm focus:outline-none cursor-pointer min-w-0 flex-1 sm:flex-none"
                 />
-                <span class="text-ink-light">→</span>
+                <span class="text-ink-light shrink-0 px-0.5">→</span>
                 <input
                   id="trip-end-date"
                   type="date"
                   aria-label="結束日期"
-                  class="bg-transparent text-ink text-xs sm:text-sm focus:outline-none cursor-pointer min-w-0"
+                  class="bg-transparent text-ink text-xs sm:text-sm focus:outline-none cursor-pointer min-w-0 flex-1 sm:flex-none"
                 />
               </div>
 
