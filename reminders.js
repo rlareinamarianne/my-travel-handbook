@@ -117,95 +117,6 @@
     badgeEl.className = `inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-semibold transition-colors ${state.badgeClass}`;
   }
 
-  // ==================== NOTIFICATION PERMISSION HELPERS ====================
-  function getNotificationPermission() {
-    if (typeof Notification === 'undefined') return 'unsupported';
-    return Notification.permission || 'default';
-  }
-
-  function renderPermissionUi() {
-    const badgeEl = document.getElementById('reminder-perm-badge');
-    const descEl = document.getElementById('reminder-perm-desc');
-    const reqBtn = document.getElementById('btn-request-notification-perm');
-    const perm = getNotificationPermission();
-
-    if (perm === 'granted') {
-      if (badgeEl) {
-        badgeEl.textContent = '✓ 已授權系統通知';
-        badgeEl.className = 'text-[11px] px-2.5 py-0.5 rounded-full bg-forest-sage-soft text-forest-sage-dark font-medium';
-      }
-      if (descEl) {
-        descEl.textContent = '已啟用瀏覽器系統通知，到達提醒時間點時將同步彈出系統通知與頁面內提醒橫幅。';
-      }
-      if (reqBtn) reqBtn.classList.add('hidden');
-    } else if (perm === 'denied') {
-      if (badgeEl) {
-        badgeEl.textContent = '已封鎖（降級頁內提醒）';
-        badgeEl.className = 'text-[11px] px-2.5 py-0.5 rounded-full bg-forest-rose-soft text-forest-rose-dark font-medium';
-      }
-      if (descEl) {
-        descEl.textContent = '瀏覽器已封鎖系統通知權限，提醒已自動降級為頁面內橫幅提示（如需改為系統通知，請於瀏覽器網址列左側權限設定手動開啟）。';
-      }
-      if (reqBtn) reqBtn.classList.add('hidden');
-    } else if (perm === 'unsupported') {
-      if (badgeEl) {
-        badgeEl.textContent = '不支援（降級頁內提醒）';
-        badgeEl.className = 'text-[11px] px-2.5 py-0.5 rounded-full bg-cream-200 text-ink-muted font-medium';
-      }
-      if (descEl) {
-        descEl.textContent = '目前瀏覽器環境不支援 Notification API，所有出發與值機提醒將自動改以頁面內橫幅顯示。';
-      }
-      if (reqBtn) reqBtn.classList.add('hidden');
-    } else {
-      if (badgeEl) {
-        badgeEl.textContent = '尚未授權';
-        badgeEl.className = 'text-[11px] px-2.5 py-0.5 rounded-full bg-forest-ochre-soft text-forest-ochre-dark font-medium';
-      }
-      if (descEl) {
-        descEl.textContent = '點擊下方按鈕授權系統通知；若選擇暫不授權，系統仍會在頁面內以橫幅溫馨提醒。';
-      }
-      if (reqBtn) reqBtn.classList.remove('hidden');
-    }
-  }
-
-  async function requestNotificationPermission() {
-    if (typeof Notification === 'undefined') {
-      app().showToast('目前瀏覽器不支援系統通知，將自動使用頁面內提醒橫幅', 'info');
-      renderPermissionUi();
-      return 'unsupported';
-    }
-
-    try {
-      const result = await Notification.requestPermission();
-      renderPermissionUi();
-      if (result === 'granted') {
-        app().showToast('已開啟瀏覽器系統通知！', 'success');
-      } else {
-        app().showToast('未授權系統通知，將優雅降級為頁面內提醒橫幅', 'info');
-      }
-      return result;
-    } catch (err) {
-      console.warn('[TravelReminders] 請求通知權限失敗：', err);
-      renderPermissionUi();
-      app().showToast('無法請求系統通知權限，將自動改用頁面內提醒', 'info');
-      return 'denied';
-    }
-  }
-
-  function sendSystemNotification(title, body, tag) {
-    if (getNotificationPermission() !== 'granted') return false;
-    try {
-      new Notification(title, {
-        body,
-        tag: tag || undefined,
-      });
-      return true;
-    } catch (err) {
-      console.warn('[TravelReminders] 發送系統通知失敗，已降級頁內顯示：', err);
-      return false;
-    }
-  }
-
   // ==================== IN-APP REMINDER BANNER ====================
   function renderInAppBanners() {
     const container = document.getElementById('inapp-reminder-banner');
@@ -327,7 +238,6 @@
     });
 
     if (!rem.notifiedKeys.includes(notifyKey)) {
-      sendSystemNotification(titleText, bodyText, notifyKey);
       markNotified(trip, notifyKey);
     }
   }
@@ -387,7 +297,6 @@
       }
 
       if (!rem.notifiedKeys.includes(eveKey)) {
-        sendSystemNotification(titleText, packingHint, eveKey);
         markNotified(trip, eveKey);
       }
     }
@@ -456,7 +365,6 @@
     if (eveToggle) eveToggle.checked = Boolean(rem.departEveEnabled);
     if (checkinToggle) checkinToggle.checked = Boolean(rem.checkinEnabled);
 
-    renderPermissionUi();
     modal.classList.remove('hidden');
     modal.classList.add('flex');
   }
@@ -475,29 +383,6 @@
     document.getElementById('btn-done-reminder-modal')?.addEventListener('click', closeReminderModal);
     document.getElementById('reminder-settings-modal')?.addEventListener('click', (e) => {
       if (e.target.id === 'reminder-settings-modal') closeReminderModal();
-    });
-
-    // User-initiated Notification permission request (never silent)
-    document.getElementById('btn-request-notification-perm')?.addEventListener('click', requestNotificationPermission);
-
-    // Send Test Reminder (verifies Notification or graceful in-app fallback)
-    document.getElementById('btn-test-reminder-notify')?.addEventListener('click', () => {
-      const trip = app().getState();
-      const title = `🔔 旅途拾光測試提醒（${trip.title || '我的旅程'}）`;
-      const body = '提醒功能運作正常！出發前一天與設定的航班／高鐵值機時間皆會準時通知您。';
-      const sentNative = sendSystemNotification(title, body, 'test_reminder');
-      const testAlertId = `test_alert_${Date.now()}`;
-      upsertInAppAlert({
-        id: testAlertId,
-        icon: '🔔',
-        title,
-        body: sentNative ? `${body}（已同時發送瀏覽器系統通知）` : `${body}（目前以頁面內提醒橫幅顯示）`,
-        tone: 'info',
-      });
-      app().showToast(
-        sentNative ? '已發送系統通知與頁面內提醒！' : '未授權系統通知，已於頁面內顯示測試提醒橫幅',
-        'success'
-      );
     });
 
     // Per-trip reminder switches

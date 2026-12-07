@@ -2518,22 +2518,22 @@
     </div>
   </div>
 
-  <!-- ==================== MODAL: 🔔 主動提醒與通知設定 ==================== -->
+  <!-- ==================== MODAL: 🔔 頁內提醒設定 ==================== -->
   <div
     id="reminder-settings-modal"
-    class="fixed inset-0 z-50 hidden items-center justify-center p-4 bg-ink/35 backdrop-blur-[2px]"
+    class="modal-backdrop fixed inset-0 z-50 hidden items-center justify-center p-3 sm:p-4 bg-ink/35 backdrop-blur-[2px] overflow-y-auto"
     role="dialog"
     aria-modal="true"
     aria-labelledby="reminder-modal-title"
   >
-    <div class="bg-cream-50 rounded-3xl border border-cream-300 shadow-xl w-full max-w-md p-5 sm:p-7 space-y-5 animate-modal-in max-h-[92vh] overflow-y-auto">
+    <div class="modal-sheet bg-cream-50 rounded-3xl border border-cream-300 shadow-xl w-full max-w-md p-5 sm:p-7 space-y-5 animate-modal-in max-h-[90dvh] overflow-y-auto my-auto">
       <div class="flex items-center justify-between border-b border-cream-200 pb-3.5">
         <div>
           <h3 id="reminder-modal-title" class="font-serif text-lg font-semibold text-ink flex items-center gap-2">
             <span>🔔</span>
-            <span>主動提醒與通知設定</span>
+            <span>頁內提醒設定</span>
           </h3>
-          <p class="text-[11px] text-ink-muted mt-0.5">純前端本機排程，無需註冊帳號或推播伺服器</p>
+          <p class="text-[11px] text-ink-muted mt-0.5">開啟網頁時於頁面頂部顯示倒數、行李與值機橫幅提示</p>
         </div>
         <button
           id="btn-close-reminder-modal"
@@ -2548,41 +2548,12 @@
         </button>
       </div>
 
-      <!-- Notification Permission Status Card -->
-      <div class="rounded-2xl bg-cream-100 border border-cream-300/85 p-4 space-y-2.5">
-        <div class="flex items-center justify-between gap-2">
-          <span class="text-xs font-semibold text-ink">瀏覽器系統通知權限</span>
-          <span id="reminder-perm-badge" class="text-[11px] px-2.5 py-0.5 rounded-full bg-cream-200 text-ink-muted font-medium">
-            檢查中
-          </span>
-        </div>
-        <p id="reminder-perm-desc" class="text-[11px] text-ink-muted leading-relaxed">
-          授權後可於出發前一天與值機時間收到系統通知；若未授權或瀏覽器不支援，將自動優雅降級為頁面內提醒橫幅。
-        </p>
-        <div class="flex flex-wrap items-center gap-2 pt-0.5">
-          <button
-            id="btn-request-notification-perm"
-            type="button"
-            class="px-3.5 py-1.5 rounded-xl text-xs font-medium bg-forest-sage hover:bg-forest-sage-dark text-white transition-colors"
-          >
-            🔔 授權開啟系統通知
-          </button>
-          <button
-            id="btn-test-reminder-notify"
-            type="button"
-            class="px-3 py-1.5 rounded-xl text-xs font-medium bg-cream-50 hover:bg-cream-200 text-ink border border-cream-300 transition-colors"
-          >
-            發送測試提醒
-          </button>
-        </div>
-      </div>
-
       <!-- Reminder Switches (Per Trip) -->
       <div class="space-y-3">
         <label class="flex items-start justify-between gap-3 p-3 rounded-2xl bg-cream-100/80 border border-cream-200 cursor-pointer">
           <div class="space-y-0.5">
             <div class="text-xs sm:text-sm font-medium text-ink">出發前一天提醒與行李檢查</div>
-            <div class="text-[11px] text-ink-muted">臨行前一天自動彙總未勾選行李件數並發出提醒</div>
+            <div class="text-[11px] text-ink-muted">臨行前一天於頁內彙總未勾選行李件數並顯示提示橫幅</div>
           </div>
           <input id="toggle-reminder-depart-eve" type="checkbox" class="forest-checkbox mt-0.5" checked />
         </label>
@@ -2590,15 +2561,11 @@
         <label class="flex items-start justify-between gap-3 p-3 rounded-2xl bg-cream-100/80 border border-cream-200 cursor-pointer">
           <div class="space-y-0.5">
             <div class="text-xs sm:text-sm font-medium text-ink">機票／高鐵值機提前提醒</div>
-            <div class="text-[11px] text-ink-muted">依憑證夾中各交通票券設定的「提前 N 小時」到點提醒</div>
+            <div class="text-[11px] text-ink-muted">依憑證夾中各交通票券設定的「提前 N 小時」於頁內提示</div>
           </div>
           <input id="toggle-reminder-checkin" type="checkbox" class="forest-checkbox mt-0.5" checked />
         </label>
       </div>
-
-      <p class="text-[11px] text-ink-light leading-relaxed bg-cream-100/60 rounded-xl px-3 py-2 border border-cream-200">
-        說明：因本應用為純前端離線架構、無後端常駐推播伺服器，系統將於頁面開啟時自動校準到點；若關閉分頁錯過提醒時刻，下次打開網頁時會自動為您補提醒。
-      </p>
 
       <div class="flex items-center justify-end pt-1">
         <button
