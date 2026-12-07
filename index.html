@@ -62,7 +62,7 @@
     };
   </script>
 
-  <link rel="stylesheet" href="styles.css" />
+  <link rel="stylesheet" href="styles.css?v=20261207b" />
   <!-- html2canvas for high-resolution PNG export -->
   <script src="https://cdn.jsdelivr.net/npm/html2canvas@1.4.1/dist/html2canvas.min.js" defer></script>
 </head>
@@ -416,26 +416,94 @@
 
         <div class="manager-folder-body bg-cream-50/90 border border-cream-300/90 rounded-b-3xl rounded-tr-3xl sm:rounded-tr-3xl p-3.5 sm:p-5 shadow-card">
 
-      <!-- ==================== SUB-SECTION A: 每日行程時間軸 ==================== -->
+      <!-- ==================== SUB-SECTION A: 每日行程時間軸 (暖霧書籤漸層列 Style 2) ==================== -->
       <div id="panel-itinerary" class="sub-panel space-y-4">
-        <!-- Tier 2: Itinerary Control Bar (Left: Compact Day Filter Tags / Right: Secondary Tools + Primary CTA) -->
-        <div id="itinerary-control-bar" class="itinerary-control-bar">
-          <!-- Left: Compact Day Filter Tags (Day 1 ~ Day N) -->
-          <div id="day-tabs-container" class="day-tabs-bar">
-            <!-- Day filter tags injected by JS -->
+        <!-- Warm Mist Bookmark Strip: Single-Row Day Switcher (Left) + Action Buttons (Right) -->
+        <div id="itinerary-control-bar" class="warm-bookmark-strip">
+          <!-- Left: Prev Day + Day Dropdown + Next Day + Inline Weather & Progress -->
+          <div class="warm-bookmark-left">
+            <div class="warm-day-stepper">
+              <button
+                id="btn-prev-day"
+                type="button"
+                aria-label="上一天"
+                title="切換至上一天"
+                class="warm-stepper-arrow"
+              >
+                <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                  <polyline points="15 18 9 12 15 6" />
+                </svg>
+              </button>
+
+              <div class="relative flex items-center min-w-0 flex-1 sm:flex-initial">
+                <span class="w-2 h-2 rounded-full bg-forest-sage shrink-0 ml-2.5 mr-1.5 pointer-events-none"></span>
+                <select
+                  id="day-select-dropdown"
+                  aria-label="選擇行程天數"
+                  class="warm-day-select appearance-none bg-transparent font-serif text-sm sm:text-[15px] font-semibold text-ink pr-7 py-1.5 focus:outline-none cursor-pointer truncate w-full"
+                >
+                  <!-- Populated dynamically by app.js -->
+                </select>
+                <svg class="w-3.5 h-3.5 text-forest-sage-dark pointer-events-none absolute right-2 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                  <polyline points="6 9 12 15 18 9" />
+                </svg>
+              </div>
+
+              <button
+                id="btn-next-day"
+                type="button"
+                aria-label="下一天"
+                title="切換至下一天"
+                class="warm-stepper-arrow"
+              >
+                <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                  <polyline points="9 18 15 12 9 6" />
+                </svg>
+              </button>
+            </div>
+
+            <!-- Inline Weather Pill & Clickable Progress Filter Badge -->
+            <div class="flex flex-wrap items-center gap-1.5 min-w-0">
+              <div id="itinerary-day-weather-wrap" class="hidden inline-flex items-center gap-1">
+                <span
+                  id="itinerary-day-weather-pill"
+                  class="inline-flex items-center px-2.5 py-1 rounded-full text-[11px] font-medium bg-white/85 text-forest-sage-dark border border-forest-sage/25 shadow-2xs"
+                >
+                  🌤️ 讀取天氣中...
+                </span>
+                <button
+                  id="btn-refresh-day-weather"
+                  type="button"
+                  title="更新天氣"
+                  aria-label="更新天氣"
+                  class="w-6 h-6 rounded-full inline-flex items-center justify-center text-xs text-ink-muted hover:text-forest-sage-dark hover:bg-white/80 transition-colors disabled:opacity-50"
+                >
+                  🔄
+                </button>
+              </div>
+
+              <button
+                id="current-day-count"
+                type="button"
+                aria-pressed="false"
+                title="點擊切換：全部 / 僅看未完成行程"
+                class="text-[11px] px-2.5 py-1 rounded-full bg-white/85 hover:bg-forest-sage-soft text-ink-muted hover:text-forest-sage-dark border border-cream-300/90 transition-colors font-medium shrink-0 cursor-pointer"
+              >
+                0 個行程
+              </button>
+            </div>
           </div>
 
-          <!-- Right: Action Buttons with Clear Primary / Secondary Weight Hierarchy -->
+          <!-- Right: Secondary Tools Dropdown + Primary CTA -->
           <div id="manager-itinerary-actions" class="itinerary-action-group">
-            <!-- Secondary Tool 1: Smart Schedule Dropdown (Hotel Schedule + Calibrate All Days + Auto Optimize Day Route) -->
-            <div id="smart-schedule-dropdown" class="relative shrink-0">
+            <div id="smart-schedule-dropdown" class="relative shrink-0 flex-1 sm:flex-initial">
               <button
                 id="btn-smart-schedule-menu"
                 type="button"
                 aria-haspopup="true"
                 aria-expanded="false"
-                title="智慧排程工具（酒店排程、校準全旅程時間、自動排順路）"
-                class="itinerary-btn-secondary inline-flex items-center justify-center gap-1 px-3 py-1.5 text-xs sm:text-[13px] font-medium transition-colors shrink-0 whitespace-nowrap disabled:opacity-60 disabled:cursor-wait"
+                title="智慧排程與匯入工具"
+                class="itinerary-btn-secondary w-full sm:w-auto inline-flex items-center justify-center gap-1 px-3 py-1.5 text-xs sm:text-[13px] font-medium transition-colors shrink-0 whitespace-nowrap disabled:opacity-60 disabled:cursor-wait"
               >
                 <span>⚙️ 智慧排程</span>
                 <span class="text-[10px] opacity-70">▾</span>
@@ -495,11 +563,10 @@
               </div>
             </div>
 
-            <!-- Primary CTA: Add Spot (Sole High-Contrast Solid Sage Button) -->
             <button
               id="btn-open-spot-modal"
               type="button"
-              class="itinerary-btn-primary inline-flex items-center justify-center gap-1.5 px-3.5 sm:px-4 py-1.5 text-xs sm:text-[13px] font-semibold bg-forest-sage hover:bg-forest-sage-dark text-white shadow-soft transition-all shrink-0 whitespace-nowrap"
+              class="itinerary-btn-primary flex-1 sm:flex-initial inline-flex items-center justify-center gap-1.5 px-3.5 sm:px-4 py-1.5 text-xs sm:text-[13px] font-semibold bg-forest-sage hover:bg-forest-sage-dark text-white shadow-soft transition-all shrink-0 whitespace-nowrap"
             >
               <svg class="w-4 h-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
                 <line x1="12" y1="5" x2="12" y2="19" />
@@ -510,51 +577,12 @@
           </div>
         </div>
 
-        <!-- Timeline Card (Pure & Focused Itinerary View) -->
-        <div class="bg-cream-50 rounded-3xl border border-cream-300/90 shadow-card p-5 sm:p-7">
-          <div class="flex flex-wrap items-start justify-between gap-2.5 border-b border-cream-200 pb-4 mb-6">
-            <div class="min-w-0">
-              <div class="flex flex-wrap items-center gap-2">
-                <h2 id="current-day-heading" class="font-serif text-lg sm:text-xl font-semibold text-ink">Day 1</h2>
-                <div id="itinerary-day-weather-wrap" class="hidden inline-flex items-center gap-1">
-                  <span
-                    id="itinerary-day-weather-pill"
-                    class="inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-medium bg-forest-sage-soft/85 text-forest-sage-dark border border-forest-sage/25"
-                  >
-                    🌤️ 讀取天氣中...
-                  </span>
-                  <button
-                    id="btn-refresh-day-weather"
-                    type="button"
-                    title="更新天氣"
-                    aria-label="更新天氣"
-                    class="w-6 h-6 rounded-full inline-flex items-center justify-center text-xs text-ink-muted hover:text-forest-sage-dark hover:bg-forest-sage-soft transition-colors disabled:opacity-50"
-                  >
-                    🔄
-                  </button>
-                </div>
-              </div>
-              <p id="current-day-subheading" class="text-xs text-ink-muted mt-0.5">依照時間排序您的每一刻風景</p>
-            </div>
-            <div class="flex flex-wrap items-center gap-2 shrink-0">
-              <button
-                id="current-day-count"
-                type="button"
-                aria-pressed="false"
-                title="點擊切換：全部 / 僅看未完成行程"
-                class="text-xs px-3 py-1 rounded-full bg-cream-200 hover:bg-forest-sage-soft text-ink-muted hover:text-forest-sage-dark border border-transparent transition-colors font-medium shrink-0 cursor-pointer"
-              >
-                0 個行程
-              </button>
-            </div>
-          </div>
-
-          <!-- Active Day Vouchers & Stay Reminder Strip (auto-populated by app.js) -->
-          <div id="itinerary-day-vouchers-bar" class="hidden mb-5 rounded-2xl bg-forest-sage-soft/75 border border-forest-sage/25 px-4 py-3 space-y-2">
+        <!-- Unified Timeline Body (Seamless inside Folder Sheet — No redundant outer box) -->
+        <div class="pt-1 space-y-4">
+          <div id="itinerary-day-vouchers-bar" class="hidden rounded-2xl bg-forest-sage-soft/75 border border-forest-sage/25 px-4 py-3 space-y-2">
             <!-- Rendered by app.js -->
           </div>
 
-          <!-- Timeline List -->
           <div id="itinerary-timeline" class="relative space-y-5">
             <!-- Rendered by JS -->
           </div>
@@ -3047,19 +3075,19 @@
   <!-- Dedicated Multi-Page Print Container (populated automatically for printing all days as 1 page/day) -->
   <div id="journal-print-all-pages" class="journal-print-only" aria-hidden="true"></div>
 
-  <script src="storage.js"></script>
-  <script src="cities.js"></script>
-  <script src="geo-transform.js"></script>
-  <script src="map-core.js"></script>
-  <script src="map-osm.js"></script>
-  <script src="map-amap.js"></script>
-  <script src="app.js"></script>
-  <script src="map-ui.js"></script>
-  <script src="journal.js"></script>
-  <script src="advisor.js"></script>
-  <script src="vouchers.js"></script>
-  <script src="reminders.js"></script>
-  <script src="weather.js"></script>
-  <script type="module" src="cloud-sync.js"></script>
+  <script src="storage.js?v=20261207b"></script>
+  <script src="cities.js?v=20261207b"></script>
+  <script src="geo-transform.js?v=20261207b"></script>
+  <script src="map-core.js?v=20261207b"></script>
+  <script src="map-osm.js?v=20261207b"></script>
+  <script src="map-amap.js?v=20261207b"></script>
+  <script src="app.js?v=20261207b"></script>
+  <script src="map-ui.js?v=20261207b"></script>
+  <script src="journal.js?v=20261207b"></script>
+  <script src="advisor.js?v=20261207b"></script>
+  <script src="vouchers.js?v=20261207b"></script>
+  <script src="reminders.js?v=20261207b"></script>
+  <script src="weather.js?v=20261207b"></script>
+  <script type="module" src="cloud-sync.js?v=20261207b"></script>
 </body>
 </html>
