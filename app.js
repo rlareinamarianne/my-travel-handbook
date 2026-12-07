@@ -2492,41 +2492,36 @@
     window.TravelWeather?.refresh?.();
     const trip = getActiveTrip();
     const totalDays = getTripDays();
-    const dayTabsEl = document.getElementById('day-tabs-container');
+    const daySelectEl = document.getElementById('day-select-dropdown');
+    const prevDayBtn = document.getElementById('btn-prev-day');
+    const nextDayBtn = document.getElementById('btn-next-day');
     const timelineEl = document.getElementById('itinerary-timeline');
 
     const dayVouchers = getDayVoucherItems(trip, uiState.activeDay);
 
-    // Render Day Pills
-    let tabsHtml = '';
-    for (let d = 1; d <= totalDays; d++) {
-      const isActive = d === uiState.activeDay;
-      const count = trip.itinerary.filter((s) => Number(s.day) === d).length;
-      const dateLabel = getDateForDay(d);
-      tabsHtml += `
-        <button
-          type="button"
-          data-day-tab="${d}"
-          aria-pressed="${isActive ? 'true' : 'false'}"
-          class="px-2.5 py-1 rounded-[10px] text-xs font-medium border transition-all whitespace-nowrap shrink-0 inline-flex items-center gap-1.5 ${
-            isActive
-              ? 'bg-forest-sage-soft text-forest-sage-dark border-forest-sage/55 font-semibold'
-              : 'bg-cream-50/90 text-ink-muted border-cream-300/90 hover:bg-cream-200/70 hover:text-ink'
-          }"
-        >
-          <span>Day ${d}</span>
-          ${dateLabel ? `<span class="text-[11px] ${isActive ? 'text-forest-sage-dark/80' : 'text-ink-light'}">${escapeHtml(dateLabel)}</span>` : ''}
-          ${count > 0 ? `<span class="text-[10px] px-1.5 py-0.5 rounded-md ${isActive ? 'bg-forest-sage/20 text-forest-sage-dark font-semibold' : 'bg-cream-200/90 text-ink-muted'}">${count}</span>` : ''}
-        </button>
-      `;
+    // Populate Single-Row Day Dropdown & Prev/Next Stepper Buttons
+    if (daySelectEl) {
+      let optsHtml = '';
+      for (let d = 1; d <= totalDays; d++) {
+        const count = trip.itinerary.filter((s) => Number(s.day) === d).length;
+        const dateLabel = getDateForDay(d);
+        const label = `Day ${d}${dateLabel ? ` · ${dateLabel}` : ''}${count > 0 ? ` (${count})` : ''}`;
+        optsHtml += `<option value="${d}" ${d === uiState.activeDay ? 'selected' : ''}>${escapeHtml(label)}</option>`;
+      }
+      daySelectEl.innerHTML = optsHtml;
+      daySelectEl.value = String(uiState.activeDay);
     }
-    dayTabsEl.innerHTML = tabsHtml;
+    if (prevDayBtn) prevDayBtn.disabled = uiState.activeDay <= 1;
+    if (nextDayBtn) nextDayBtn.disabled = uiState.activeDay >= totalDays;
 
-    // Heading
-    const activeDateStr = getDateForDay(uiState.activeDay);
-    document.getElementById('current-day-heading').textContent = activeDateStr
-      ? `Day ${uiState.activeDay}・${activeDateStr}`
-      : `Day ${uiState.activeDay}`;
+    // Heading (if present)
+    const headingEl = document.getElementById('current-day-heading');
+    if (headingEl) {
+      const activeDateStr = getDateForDay(uiState.activeDay);
+      headingEl.textContent = activeDateStr
+        ? `Day ${uiState.activeDay}・${activeDateStr}`
+        : `Day ${uiState.activeDay}`;
+    }
 
     // Spots for current day sorted by manual order / time
     const spots = getSortedDaySpots(uiState.activeDay, trip);
@@ -4641,11 +4636,25 @@
       renderAll();
     });
 
-    // Itinerary: Day tabs & Spot Actions (Event Delegation)
-    document.getElementById('day-tabs-container').addEventListener('click', (e) => {
-      const btn = e.target.closest('[data-day-tab]');
-      if (!btn) return;
-      uiState.activeDay = Number(btn.dataset.dayTab);
+    // Itinerary: Single-Row Day Stepper & Dropdown
+    document.getElementById('day-select-dropdown')?.addEventListener('change', (e) => {
+      const d = Number(e.target.value);
+      if (!Number.isInteger(d) || d < 1 || d > getTripDays()) return;
+      uiState.activeDay = d;
+      renderItinerary();
+      window.TravelMapUI?.refresh?.();
+    });
+
+    document.getElementById('btn-prev-day')?.addEventListener('click', () => {
+      if (uiState.activeDay <= 1) return;
+      uiState.activeDay -= 1;
+      renderItinerary();
+      window.TravelMapUI?.refresh?.();
+    });
+
+    document.getElementById('btn-next-day')?.addEventListener('click', () => {
+      if (uiState.activeDay >= getTripDays()) return;
+      uiState.activeDay += 1;
       renderItinerary();
       window.TravelMapUI?.refresh?.();
     });
