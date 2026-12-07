@@ -1563,8 +1563,6 @@
       }
     }
   }
-    showToast(`⏱️ 已完成全旅程共 ${calibratedDays} 天的時間校準（依停留時長、路程與時間錨點更新）`, 'success');
-  }
 
   // ==================== HOTEL DEPART / RETURN & CHECK-IN / CHECK-OUT SCHEDULER ====================
   function resolveDayHotelPlan(trip, dayNum, totalDays, fallbackName) {
