@@ -146,38 +146,47 @@ function sanitizeStoreForCloud(storeObj) {
   const cloned = JSON.parse(JSON.stringify(storeObj || {}));
   if (!Array.isArray(cloned.trips)) return cloned;
 
+  const sanitizeVoucherImages = (imgs) => {
+    if (!Array.isArray(imgs)) return imgs;
+    return imgs
+      .map((img, idx) => {
+        if (typeof img === 'string') {
+          return { id: `img_${idx}`, imageRef: '', localOnly: true };
+        }
+        if (img && typeof img === 'object') {
+          const copy = { ...img };
+          if (typeof copy.dataUrl === 'string' && copy.dataUrl.startsWith('data:')) {
+            delete copy.dataUrl;
+          }
+          if (typeof copy.previewUrl === 'string') {
+            delete copy.previewUrl;
+          }
+          return copy;
+        }
+        return null;
+      })
+      .filter(Boolean);
+  };
+
   for (const trip of cloned.trips) {
-    // 憑證截圖：僅保留輕量中繼資料，剝離任何大型 Base64 dataUrl
+    // 憑證截圖：僅保留輕量中繼資料，剝離任何大型 Base64 dataUrl（含去程與回程）
     if (Array.isArray(trip.vouchers)) {
       for (const v of trip.vouchers) {
-        if (!Array.isArray(v.images)) continue;
-        v.images = v.images
-          .map((img, idx) => {
-            if (typeof img === 'string') {
-              return { id: `img_${idx}`, imageRef: '', localOnly: true };
-            }
-            if (img && typeof img === 'object') {
-              const copy = { ...img };
-              if (typeof copy.dataUrl === 'string' && copy.dataUrl.startsWith('data:')) {
-                delete copy.dataUrl;
-              }
-              if (typeof copy.previewUrl === 'string') {
-                delete copy.previewUrl;
-              }
-              return copy;
-            }
-            return null;
-          })
-          .filter(Boolean);
+        if (Array.isArray(v.images)) {
+          v.images = sanitizeVoucherImages(v.images);
+        }
+        if (v.returnLeg && Array.isArray(v.returnLeg.images)) {
+          v.returnLeg.images = sanitizeVoucherImages(v.returnLeg.images);
+        }
       }
     }
 
-    // 手帳拍立得：保留文字說明與角度等中繼資料，剝離大型 Base64 dataUrl
-    if (trip.journal && trip.journal.photosByDay && typeof trip.journal.photosByDay === 'object') {
-      for (const dayKey of Object.keys(trip.journal.photosByDay)) {
-        const list = trip.journal.photosByDay[dayKey];
-        if (!Array.isArray(list)) continue;
-        trip.journal.photosByDay[dayKey] = list
+    // 手帳拍立得：保留文字說明與中繼資料，剝離大型 Base64 dataUrl（對應 trip.journal.days[dayKey].photos）
+    if (trip.journal && trip.journal.days && typeof trip.journal.days === 'object') {
+      for (const dayKey of Object.keys(trip.journal.days)) {
+        const dayObj = trip.journal.days[dayKey];
+        if (!dayObj || !Array.isArray(dayObj.photos)) continue;
+        dayObj.photos = dayObj.photos
           .map((photo) => {
             if (!photo || typeof photo !== 'object') return null;
             const copy = { ...photo };

@@ -1132,9 +1132,9 @@ body.is-spot-dragging {
     background-image: none !important;
   }
 
-  /* Hide all interactive UI, navbar, toolbars, modals & screen workspace */
-  header,
-  main,
+  /* Hide all interactive UI, top navbar, toolbars, modals & screen workspace (preserve <header> inside journal print sheets) */
+  body > header,
+  body > main,
   .journal-no-print,
   #toast-container,
   #spot-modal,
@@ -1146,7 +1146,8 @@ body.is-spot-dragging {
   #reminder-settings-modal,
   #optimize-confirm-modal,
   #hotel-schedule-modal,
-  #map-settings-modal {
+  #map-settings-modal,
+  #cloud-sync-modal {
     display: none !important;
   }
 

@@ -336,10 +336,9 @@
         showToast('目前無法連線取得即時匯率，已保留您現有的匯率設定', 'info');
       }
     } finally {
-      if (btn) btn.disabled = false;
-      if (menuTrigger) {
-        menuTrigger.disabled = false;
-        menuTrigger.innerHTML = originalTriggerHtml;
+      if (btn) {
+        btn.disabled = false;
+        btn.innerHTML = originalHtml;
       }
     }
   }
@@ -2702,14 +2701,73 @@
     return fallback;
   }
 
+  // ==================== BOOKING / PAYMENT STATUS META (SHARED WITH VOUCHERS & JOURNAL) ====================
+  const BOOKING_STATUS_META = Object.freeze({
+    booked_paid: {
+      label: '✅ 已預訂・已付款',
+      short: '✅ 已付',
+      badgeClass: 'bg-forest-sage-soft text-forest-sage-dark border border-forest-sage/30',
+    },
+    booked_onsite: {
+      label: '📅 已預訂・現場付',
+      short: '📅 現場付',
+      badgeClass: 'bg-forest-ochre-soft text-forest-ochre-dark border border-forest-ochre/30',
+    },
+    to_book: {
+      label: '🔔 待預訂／待購票',
+      short: '🔔 待訂',
+      badgeClass: 'bg-forest-rose-soft text-forest-rose-dark border border-forest-rose/35',
+    },
+    onsite_pay: {
+      label: '💵 現場購票／付款',
+      short: '💵 現場買',
+      badgeClass: 'bg-forest-slate-soft text-forest-slate-dark border border-forest-slate/30',
+    },
+  });
+
+  function buildBookingStatusBadgeHtml(status, costSplitNote = '') {
+    const meta = status ? BOOKING_STATUS_META[status] : null;
+    const splitStr = String(costSplitNote || '').trim();
+    if (!meta && !splitStr) return '';
+    const parts = [];
+    if (meta) {
+      parts.push(
+        `<span class="inline-flex items-center text-[10px] font-medium px-2 py-0.5 rounded-full ${meta.badgeClass}">${meta.label}</span>`
+      );
+    }
+    if (splitStr) {
+      parts.push(
+        `<span class="inline-flex items-center text-[10px] font-medium px-2 py-0.5 rounded-full bg-cream-200/90 text-ink-muted border border-cream-300/80">👥 ${escapeHtml(splitStr)}</span>`
+      );
+    }
+    return parts.join('');
+  }
+
+  function mapSpotCategoryToExpenseCategory(spotCategory) {
+    const c = String(spotCategory || '').trim();
+    if (/美食|餐飲|咖啡|餐廳|小吃/.test(c)) return '餐飲美食';
+    if (/交通|租車|自駕|停車|油費/.test(c)) return '交通移動';
+    if (/住宿|酒店|飯店|旅宿/.test(c)) return '住宿飯店';
+    if (/購物|伴手禮|藥妝|免稅/.test(c)) return '伴手禮購物';
+    if (/景點|體驗|門票|樂園|展覽/.test(c)) return '門票體驗';
+    return '其他';
+  }
+
   function normalizeSpot(rawSpot) {
     if (!rawSpot || typeof rawSpot !== 'object') return rawSpot;
+    const status = BOOKING_STATUS_META[rawSpot.bookingStatus] ? rawSpot.bookingStatus : '';
     return {
       ...rawSpot,
       isFixedTime: typeof rawSpot.isFixedTime === 'boolean' ? rawSpot.isFixedTime : false,
       openTime: normalizeHhMm(rawSpot.openTime),
       closeTime: normalizeHhMm(rawSpot.closeTime),
       durationMins: normalizeDurationMins(rawSpot.durationMins, 60),
+      bookingStatus: status,
+      costSplitNote: String(rawSpot.costSplitNote || '').trim(),
+      cutoffAlert: String(rawSpot.cutoffAlert || '').trim(),
+      planB: String(rawSpot.planB || '').trim(),
+      parkingInfo: String(rawSpot.parkingInfo || '').trim(),
+      tollInfo: String(rawSpot.tollInfo || '').trim(),
     };
   }
 
@@ -3184,18 +3242,24 @@
         }
       }
 
-      // 2. Embed Voucher screenshots / QR codes from IndexedDB
+      // 2. Embed Voucher screenshots / QR codes from IndexedDB (outbound & returnLeg)
       if (Array.isArray(trip.vouchers)) {
-        for (const voucher of trip.vouchers) {
-          if (!Array.isArray(voucher.images)) continue;
-          for (let i = 0; i < voucher.images.length; i++) {
-            const entry = voucher.images[i];
+        const embedImageArray = async (imgArr) => {
+          if (!Array.isArray(imgArr)) return;
+          for (let i = 0; i < imgArr.length; i++) {
+            const entry = imgArr[i];
             if (entry && typeof entry === 'object' && entry.imageRef && !entry.dataUrl) {
               const blob = await window.TravelStorage.getImageBlob(entry.imageRef);
               if (blob) {
                 entry.dataUrl = await window.TravelStorage.blobToDataUrl(blob);
               }
             }
+          }
+        };
+        for (const voucher of trip.vouchers) {
+          await embedImageArray(voucher.images);
+          if (voucher.returnLeg && Array.isArray(voucher.returnLeg.images)) {
+            await embedImageArray(voucher.returnLeg.images);
           }
         }
       }
@@ -3288,6 +3352,9 @@
     uiState.packingFilter = '全部';
     uiState.expenseFilter = '全部';
     resetExpenseForm();
+    if (target.journal?.font) {
+      applyHandwritingFont(target.journal.font, { persist: false, rerender: false });
+    }
     if (window.TravelJournal && typeof window.TravelJournal.resetForTrip === 'function') {
       window.TravelJournal.resetForTrip();
     }
@@ -3884,6 +3951,7 @@
                   <span class="text-[11px] font-medium px-2.5 py-0.5 rounded-full ${meta.bg} ${meta.text}">
                     ${escapeHtml(spot.category || '景點')}${!needsLoc ? ' · 免定位' : ''}
                   </span>
+                  ${buildBookingStatusBadgeHtml(spot.bookingStatus, spot.costSplitNote)}
                   <h3 class="font-serif text-base sm:text-lg font-semibold ${isCompleted ? 'line-through text-ink-muted' : 'text-ink'} transition-colors">
                     ${escapeHtml(spot.name)}
                   </h3>
@@ -3899,8 +3967,16 @@
                   }
                 </div>
 
-                <!-- Actions: Reorder Up/Down + Edit + Delete -->
+                <!-- Actions: Quick Expense + Reorder Up/Down + Edit + Delete -->
                 <div class="flex items-center gap-0.5 sm:opacity-80 sm:group-hover:opacity-100 transition-opacity">
+                  <button
+                    type="button"
+                    data-quick-expense-spot="${spot.id}"
+                    title="一鍵帶入記帳本"
+                    class="px-2 py-1 rounded-lg text-[11px] font-medium text-forest-sage-dark bg-forest-sage-soft/75 hover:bg-forest-sage hover:text-white transition-colors mr-0.5"
+                  >
+                    💰 記帳
+                  </button>
                   <button
                     type="button"
                     data-move-spot-up="${spot.id}"
@@ -4004,9 +4080,38 @@
 
               ${buildInlineVoucherCapsulesHtml(vouchersBySpotId.get(spot.id))}
               ${
+                spot.cutoffAlert || spot.parkingInfo || spot.tollInfo
+                  ? `<div class="mt-2.5 flex flex-wrap items-center gap-1.5 text-[11px]">
+                      ${
+                        spot.cutoffAlert
+                          ? `<span class="inline-flex items-center gap-1 px-2.5 py-1 rounded-xl bg-forest-rose-soft/85 text-forest-rose-dark border border-forest-rose/30 font-medium">⏰ ${escapeHtml(spot.cutoffAlert)}</span>`
+                          : ''
+                      }
+                      ${
+                        spot.parkingInfo
+                          ? `<span class="inline-flex items-center gap-1 px-2.5 py-1 rounded-xl bg-forest-slate-soft/80 text-forest-slate-dark border border-forest-slate/25">🅿️ ${escapeHtml(spot.parkingInfo)}</span>`
+                          : ''
+                      }
+                      ${
+                        spot.tollInfo
+                          ? `<span class="inline-flex items-center gap-1 px-2.5 py-1 rounded-xl bg-forest-ochre-soft/80 text-forest-ochre-dark border border-forest-ochre/25">🛣️ ${escapeHtml(spot.tollInfo)}</span>`
+                          : ''
+                      }
+                    </div>`
+                  : ''
+              }
+              ${
                 spot.notes
                   ? `<div class="mt-3 pl-3 border-l-2 border-forest-rose/60 text-xs sm:text-sm text-ink/85 leading-relaxed whitespace-pre-line">
                       ${escapeHtml(spot.notes)}
+                    </div>`
+                  : ''
+              }
+              ${
+                spot.planB
+                  ? `<div class="mt-2.5 px-3 py-2 rounded-xl bg-cream-100/90 border border-dashed border-forest-slate/40 text-xs text-ink/90 flex items-start gap-1.5 leading-relaxed">
+                      <span class="shrink-0 font-semibold text-forest-slate-dark">🔄 Plan B：</span>
+                      <span class="min-w-0">${escapeHtml(spot.planB)}</span>
                     </div>`
                   : ''
               }
@@ -4377,6 +4482,47 @@
     } else {
       previewEl.classList.add('hidden');
     }
+    renderExpenseQuickCurrencyPills(cur);
+  }
+
+  function renderExpenseQuickCurrencyPills(activeCur = null) {
+    const container = document.getElementById('expense-quick-currency-pills');
+    if (!container) return;
+    const local = getLocalCurrency();
+    const home = getHomeCurrency();
+    const curVal = activeCur || document.getElementById('expense-currency')?.value || local;
+
+    const candidates = [];
+    const seen = new Set();
+    const pushPill = (code, tag) => {
+      if (!CURRENCIES[code] || seen.has(code)) return;
+      seen.add(code);
+      candidates.push({ code, tag });
+    };
+    pushPill(local, local !== home ? '當地' : '');
+    pushPill(home, home !== local ? '基準' : '');
+    if (home === 'MOP' || local === 'MOP' || local === 'CNY') {
+      pushPill('HKD', '');
+    }
+
+    if (candidates.length <= 1) {
+      container.innerHTML = '';
+      return;
+    }
+
+    container.innerHTML =
+      '<span class="text-[11px] text-ink-light mr-0.5">快選幣別</span>' +
+      candidates
+        .map((c) => {
+          const isAct = c.code === curVal;
+          const label = c.tag ? `${c.code} ${c.tag}` : c.code;
+          return `<button type="button" data-quick-exp-cur="${c.code}" class="px-2 py-0.5 rounded-lg text-[11px] font-medium transition-colors ${
+            isAct
+              ? 'bg-forest-sage text-white shadow-xs'
+              : 'bg-cream-100 text-ink-muted border border-cream-300/80 hover:bg-cream-200 hover:text-ink'
+          }">${label}</button>`;
+        })
+        .join('');
   }
 
   function renderCurrencyControls() {
@@ -5119,6 +5265,20 @@
       populateSpotCategorySelect(spot.category || '景點');
       document.getElementById('spot-location').value = spot.location || '';
       document.getElementById('spot-notes').value = spot.notes || '';
+      const statusEl = document.getElementById('spot-booking-status');
+      const splitEl = document.getElementById('spot-cost-split');
+      const cutoffEl = document.getElementById('spot-cutoff-alert');
+      const planBEl = document.getElementById('spot-plan-b');
+      const parkingEl = document.getElementById('spot-parking-info');
+      const tollEl = document.getElementById('spot-toll-info');
+      const selfDriveEl = document.getElementById('spot-selfdrive-details');
+      if (statusEl) statusEl.value = spot.bookingStatus || '';
+      if (splitEl) splitEl.value = spot.costSplitNote || '';
+      if (cutoffEl) cutoffEl.value = spot.cutoffAlert || '';
+      if (planBEl) planBEl.value = spot.planB || '';
+      if (parkingEl) parkingEl.value = spot.parkingInfo || '';
+      if (tollEl) tollEl.value = spot.tollInfo || '';
+      if (selfDriveEl) selfDriveEl.open = Boolean(spot.parkingInfo || spot.tollInfo);
       const fixedEl = document.getElementById('spot-is-fixed');
       const openEl = document.getElementById('spot-open-time');
       const closeEl = document.getElementById('spot-close-time');
@@ -5138,6 +5298,20 @@
       populateSpotCategorySelect('景點');
       document.getElementById('spot-location').value = '';
       document.getElementById('spot-notes').value = '';
+      const statusEl = document.getElementById('spot-booking-status');
+      const splitEl = document.getElementById('spot-cost-split');
+      const cutoffEl = document.getElementById('spot-cutoff-alert');
+      const planBEl = document.getElementById('spot-plan-b');
+      const parkingEl = document.getElementById('spot-parking-info');
+      const tollEl = document.getElementById('spot-toll-info');
+      const selfDriveEl = document.getElementById('spot-selfdrive-details');
+      if (statusEl) statusEl.value = '';
+      if (splitEl) splitEl.value = '';
+      if (cutoffEl) cutoffEl.value = '';
+      if (planBEl) planBEl.value = '';
+      if (parkingEl) parkingEl.value = '';
+      if (tollEl) tollEl.value = '';
+      if (selfDriveEl) selfDriveEl.open = false;
       const fixedEl = document.getElementById('spot-is-fixed');
       const openEl = document.getElementById('spot-open-time');
       const closeEl = document.getElementById('spot-close-time');
@@ -6214,6 +6388,12 @@
         category: safeCat,
         location: document.getElementById('spot-location').value.trim(),
         notes: document.getElementById('spot-notes').value.trim(),
+        bookingStatus: document.getElementById('spot-booking-status')?.value || '',
+        costSplitNote: document.getElementById('spot-cost-split')?.value.trim() || '',
+        cutoffAlert: document.getElementById('spot-cutoff-alert')?.value.trim() || '',
+        planB: document.getElementById('spot-plan-b')?.value.trim() || '',
+        parkingInfo: document.getElementById('spot-parking-info')?.value.trim() || '',
+        tollInfo: document.getElementById('spot-toll-info')?.value.trim() || '',
         isFixedTime: Boolean(document.getElementById('spot-is-fixed')?.checked),
         openTime: document.getElementById('spot-open-time')?.value || null,
         closeTime: document.getElementById('spot-close-time')?.value || null,
@@ -6370,6 +6550,22 @@
       }
 
       const trip = getActiveTrip();
+      const quickExpBtn = e.target.closest('[data-quick-expense-spot]');
+      if (quickExpBtn) {
+        const spot = trip.itinerary.find((s) => s.id === quickExpBtn.dataset.quickExpenseSpot);
+        if (spot) {
+          const isoDate = getIsoDateForDay(Number(spot.day) || uiState.activeDay);
+          const expCategory = mapSpotCategoryToExpenseCategory(spot.category);
+          prefillExpenseForm({
+            title: spot.name,
+            date: isoDate,
+            category: expCategory,
+          });
+          showToast(`已帶入「${spot.name}」至記帳本，請輸入金額`, 'info');
+        }
+        return;
+      }
+
       const editBtn = e.target.closest('[data-edit-spot]');
       if (editBtn) {
         const spot = trip.itinerary.find((s) => s.id === editBtn.dataset.editSpot);
@@ -6593,6 +6789,17 @@
 
     document.getElementById('btn-cancel-expense-edit').addEventListener('click', resetExpenseForm);
 
+    document.getElementById('expense-quick-currency-pills')?.addEventListener('click', (e) => {
+      const btn = e.target.closest('[data-quick-exp-cur]');
+      if (!btn) return;
+      const code = btn.dataset.quickExpCur;
+      const curSel = document.getElementById('expense-currency');
+      if (curSel && Array.from(curSel.options).some((o) => o.value === code)) {
+        curSel.value = code;
+        updateExpenseFormPreview();
+      }
+    });
+
     document.getElementById('expense-breakdown-mode-toggle')?.addEventListener('click', (e) => {
       const btn = e.target.closest('[data-breakdown-mode]');
       if (!btn) return;
@@ -6676,7 +6883,7 @@
     const validCategories = getAllSpotCategoryNames();
     const category = validCategories.includes(spotData.category) ? spotData.category : '景點';
 
-    const newSpot = {
+    const newSpot = normalizeSpot({
       id: uid('spot'),
       day,
       time: spotData.time || '10:00',
@@ -6684,11 +6891,23 @@
       category,
       location: String(spotData.location || '').trim(),
       notes: String(spotData.notes || '').trim(),
-    };
+      bookingStatus: spotData.bookingStatus || '',
+      costSplitNote: spotData.costSplitNote || '',
+      cutoffAlert: spotData.cutoffAlert || '',
+      planB: spotData.planB || '',
+      parkingInfo: spotData.parkingInfo || '',
+      tollInfo: spotData.tollInfo || '',
+    });
 
     if (typeof spotData.lat === 'number' && Number.isFinite(spotData.lat) && typeof spotData.lon === 'number' && Number.isFinite(spotData.lon)) {
       newSpot.lat = spotData.lat;
       newSpot.lon = spotData.lon;
+    }
+    if (spotData.voucherId) {
+      newSpot.voucherId = String(spotData.voucherId);
+      if (spotData.voucherLeg) {
+        newSpot.voucherLeg = String(spotData.voucherLeg);
+      }
     }
 
     if (!newSpot.name) return null;
@@ -6800,42 +7019,59 @@
       const prevTrip = prevById.get(nextTrip.id);
       if (!prevTrip) continue;
 
-      // 保留本機既有憑證截圖（IndexedDB imageRef / dataUrl）
+      // 保留本機既有憑證截圖（IndexedDB imageRef / dataUrl，含去程與回程）
+      const mergeLocalImageArray = (prevImgs, nextImgs) => {
+        if (!Array.isArray(prevImgs) || prevImgs.length === 0) return nextImgs;
+        if (!Array.isArray(nextImgs) || nextImgs.length === 0) return prevImgs;
+        const prevImgMap = new Map(
+          prevImgs.filter((i) => i && typeof i === 'object' && i.id).map((i) => [i.id, i])
+        );
+        return nextImgs.map((img) => {
+          if (img && typeof img === 'object' && img.id && prevImgMap.has(img.id)) {
+            const localImg = prevImgMap.get(img.id);
+            return {
+              ...img,
+              imageRef: img.imageRef || localImg.imageRef || '',
+              dataUrl: img.dataUrl || localImg.dataUrl || '',
+            };
+          }
+          return img;
+        });
+      };
+
       if (Array.isArray(nextTrip.vouchers) && Array.isArray(prevTrip.vouchers)) {
         const prevVchMap = new Map(prevTrip.vouchers.map((v) => [v.id, v]));
         for (const v of nextTrip.vouchers) {
           const prevV = prevVchMap.get(v.id);
-          if (prevV && Array.isArray(prevV.images) && prevV.images.length > 0) {
-            if (!Array.isArray(v.images) || v.images.length === 0) {
-              v.images = prevV.images;
-            } else {
-              const prevImgMap = new Map(
-                prevV.images.filter((i) => i && typeof i === 'object' && i.id).map((i) => [i.id, i])
-              );
-              v.images = v.images.map((img) => {
-                if (img && typeof img === 'object' && img.id && prevImgMap.has(img.id)) {
-                  const localImg = prevImgMap.get(img.id);
-                  return { ...img, imageRef: img.imageRef || localImg.imageRef || '', dataUrl: img.dataUrl || localImg.dataUrl || '' };
-                }
-                return img;
-              });
-            }
+          if (!prevV) continue;
+          if (Array.isArray(prevV.images) && prevV.images.length > 0) {
+            v.images = mergeLocalImageArray(prevV.images, v.images);
+          }
+          if (v.returnLeg && Array.isArray(prevV.returnLeg?.images) && prevV.returnLeg.images.length > 0) {
+            v.returnLeg.images = mergeLocalImageArray(prevV.returnLeg.images, v.returnLeg.images);
           }
         }
       }
 
-      // 保留本機既有手帳拍立得照片（IndexedDB imageRef / dataUrl）
-      if (prevTrip.journal?.photosByDay && nextTrip.journal) {
-        const nextPhotos = nextTrip.journal.photosByDay || {};
-        const prevPhotos = prevTrip.journal.photosByDay;
-        for (const [dayKey, prevArr] of Object.entries(prevPhotos)) {
+      // 保留本機既有手帳拍立得照片（IndexedDB imageRef / dataUrl，對應 trip.journal.days[dayKey].photos）
+      if (prevTrip.journal?.days && typeof prevTrip.journal.days === 'object' && nextTrip.journal) {
+        if (!nextTrip.journal.days || typeof nextTrip.journal.days !== 'object') {
+          nextTrip.journal.days = {};
+        }
+        for (const [dayKey, prevDay] of Object.entries(prevTrip.journal.days)) {
+          const prevArr = prevDay?.photos;
           if (!Array.isArray(prevArr) || prevArr.length === 0) continue;
-          const nextArr = Array.isArray(nextPhotos[dayKey]) ? nextPhotos[dayKey] : [];
+          if (!nextTrip.journal.days[dayKey] || typeof nextTrip.journal.days[dayKey] !== 'object') {
+            nextTrip.journal.days[dayKey] = { photos: [], stickers: [], weather: '', mood: '', summary: '' };
+          }
+          const nextArr = Array.isArray(nextTrip.journal.days[dayKey].photos)
+            ? nextTrip.journal.days[dayKey].photos
+            : [];
           if (nextArr.length === 0) {
-            nextPhotos[dayKey] = prevArr;
+            nextTrip.journal.days[dayKey].photos = prevArr;
           } else {
             const prevPhotoMap = new Map(prevArr.filter((p) => p && p.id).map((p) => [p.id, p]));
-            nextPhotos[dayKey] = nextArr.map((p) => {
+            nextTrip.journal.days[dayKey].photos = nextArr.map((p) => {
               const localP = p && p.id ? prevPhotoMap.get(p.id) : null;
               return localP
                 ? { ...p, imageRef: p.imageRef || localP.imageRef || '', dataUrl: p.dataUrl || localP.dataUrl || '' }
@@ -6843,7 +7079,6 @@
             });
           }
         }
-        nextTrip.journal.photosByDay = nextPhotos;
       }
     }
   }
@@ -6858,6 +7093,10 @@
     uiState.packingFilter = '全部';
     saveState({ fromCloud: true, skipTimestamp: true });
     setLocalUpdatedAt(cloudUpdatedAt);
+    const activeTripAfterCloud = getActiveTrip();
+    if (activeTripAfterCloud?.journal?.font) {
+      applyHandwritingFont(activeTripAfterCloud.journal.font, { persist: false, rerender: false });
+    }
     window.TravelMapUI?.resetForTrip?.();
     renderAll();
     window.TravelVouchers?.render?.();
@@ -7026,6 +7265,8 @@
   window.TravelApp = {
     getState: () => getActiveTrip(),
     getStore: () => store,
+    BOOKING_STATUS_META,
+    buildBookingStatusBadgeHtml,
     getLocalUpdatedAt,
     applyCloudStore,
     prefillExpenseForm,

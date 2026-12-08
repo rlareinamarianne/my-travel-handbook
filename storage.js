@@ -390,22 +390,22 @@
         }
       }
 
-      // 2. 遷移憑證夾截圖／QR Code（支援舊版純字串陣列 data:image/... 與物件陣列）
+      // 2. 遷移憑證夾截圖／QR Code（支援舊版純字串陣列 data:image/... 與物件陣列，含去程與回程）
       if (Array.isArray(trip.vouchers)) {
-        for (const voucher of trip.vouchers) {
-          if (!Array.isArray(voucher.images)) continue;
-          for (let i = 0; i < voucher.images.length; i++) {
-            const entry = voucher.images[i];
+        const migrateVoucherImgArr = async (imgArr, idPrefix) => {
+          if (!Array.isArray(imgArr)) return;
+          for (let i = 0; i < imgArr.length; i++) {
+            const entry = imgArr[i];
             const rawDataUrl = typeof entry === 'string' ? entry : entry?.dataUrl;
             if (isDataUrl(rawDataUrl)) {
               const resId =
                 (typeof entry === 'object' && entry?.id) ||
-                `${voucher.id || 'vch'}_img_${i}_${Date.now().toString(36)}`;
+                `${idPrefix}_img_${i}_${Date.now().toString(36)}`;
               try {
                 const blob = dataUrlToBlob(rawDataUrl);
                 const saved = await saveImage(tripId, resId, blob, 'voucher_image');
                 if (saved.storedInIdb) {
-                  voucher.images[i] = { id: resId, imageRef: saved.key };
+                  imgArr[i] = { id: resId, imageRef: saved.key };
                   migrated++;
                   dirty = true;
                 }
@@ -414,6 +414,12 @@
                 failed++;
               }
             }
+          }
+        };
+        for (const voucher of trip.vouchers) {
+          await migrateVoucherImgArr(voucher.images, voucher.id || 'vch');
+          if (voucher.returnLeg && Array.isArray(voucher.returnLeg.images)) {
+            await migrateVoucherImgArr(voucher.returnLeg.images, `${voucher.id || 'vch'}_ret`);
           }
         }
       }

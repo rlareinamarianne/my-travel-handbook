@@ -6,6 +6,7 @@
   const FILTER_TABS = [
     { key: 'all', label: '全部憑證' },
     { key: 'transport', label: '✈️ 機票 / 🚂 高鐵火車' },
+    { key: 'car', label: '🚗 租車自駕' },
     { key: 'hotel', label: '🏨 酒店住宿' },
     { key: 'ticket', label: '🎟️ 門票 / 其他憑證' },
   ];
@@ -689,9 +690,16 @@
   function matchesFilter(voucher, filterKey) {
     if (filterKey === 'all') return true;
     if (filterKey === 'transport') return voucher.type === 'flight' || voucher.type === 'train';
+    if (filterKey === 'car') return voucher.type === 'car';
     if (filterKey === 'hotel') return voucher.type === 'hotel';
     if (filterKey === 'ticket') return voucher.type === 'ticket';
     return true;
+  }
+
+  function buildVoucherStatusRowHtml(v) {
+    const html = app()?.buildBookingStatusBadgeHtml?.(v.bookingStatus, v.costSplitNote) || '';
+    if (!html) return '';
+    return `<div class="flex flex-wrap items-center gap-1.5">${html}</div>`;
   }
 
   function buildImagesStripHtml(voucher, customImages = null, leg = 'outbound') {
@@ -803,6 +811,7 @@
 
         <div class="p-4 flex-1 flex flex-col justify-between">
           <div class="space-y-2.5">
+            ${buildVoucherStatusRowHtml(v)}
             <div class="flex items-center justify-between gap-2">
               <div class="min-w-0">
                 <div class="text-[10px] uppercase tracking-wider text-ink-light">FROM</div>
@@ -923,6 +932,7 @@
 
         <div class="p-4 flex-1 flex flex-col justify-between">
           <div class="space-y-2.5">
+            ${buildVoucherStatusRowHtml(v)}
             <div>
               <h3 class="font-serif text-base sm:text-lg font-bold text-ink leading-snug">
                 ${app().escapeHtml(v.hotelName || '未命名酒店')}
@@ -985,6 +995,91 @@
     `;
   }
 
+  function buildCarCardHtml(v) {
+    const days = calculateNights(v.date, v.endDate);
+    const daysBadge = days > 0 ? `租期 ${days} 天` : '自駕租車';
+    const pickupLoc = v.carPickup || '未填寫取車門市';
+    const returnLoc = v.carReturn || pickupLoc;
+    const dualMapHtml = v.carPickup
+      ? app().buildDualMapButtonsHtml([v.carCompany, v.carPickup].filter(Boolean).join(' '), {
+          name: v.carCompany || '取車門市',
+          location: v.carPickup,
+        })
+      : '';
+
+    return `
+      <article class="bg-cream-50 rounded-3xl border border-cream-300/90 shadow-card overflow-hidden flex flex-col justify-between">
+        <div class="bg-forest-slate px-4 py-2 flex items-center justify-between text-white">
+          <span class="text-xs font-medium tracking-wide">🚗 租車自駕確認單</span>
+          <span class="text-xs font-semibold px-2 py-0.5 rounded-lg bg-white/20">${daysBadge}</span>
+        </div>
+
+        <div class="p-4 flex-1 flex flex-col justify-between">
+          <div class="space-y-2.5">
+            ${buildVoucherStatusRowHtml(v)}
+            <div>
+              <h3 class="font-serif text-base sm:text-lg font-bold text-ink leading-snug">
+                ${app().escapeHtml(v.carCompany || '未命名租車')}
+              </h3>
+              <div class="mt-1.5 flex flex-wrap items-center gap-1.5 text-[11px]">
+                ${
+                  v.carFuelFull !== false
+                    ? '<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-forest-rose-soft text-forest-rose-dark border border-forest-rose/30 font-medium">⛽ 需滿油還車</span>'
+                    : ''
+                }
+                ${
+                  v.carEtc
+                    ? '<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-forest-sage-soft text-forest-sage-dark border border-forest-sage/30 font-medium">🛣️ 已租借 ETC</span>'
+                    : ''
+                }
+                ${
+                  v.carNavCode
+                    ? `<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-cream-100 text-ink border border-cream-300 font-mono">🧭 ${app().escapeHtml(v.carNavCode)}</span>`
+                    : ''
+                }
+              </div>
+            </div>
+
+            <!-- Pickup / Return Grid -->
+            <div class="grid grid-cols-2 gap-2 rounded-2xl bg-cream-100/90 border border-cream-200 p-2.5 text-xs">
+              <div class="min-w-0">
+                <div class="text-[10px] text-ink-light">取車 Pick-up</div>
+                <div class="font-mono font-semibold text-ink mt-0.5">${app().escapeHtml(v.date || '--')}${v.startTime ? ` ${app().escapeHtml(v.startTime)}` : ''}</div>
+                <div class="text-[11px] text-forest-sage-dark truncate mt-0.5" title="${app().escapeHtml(pickupLoc)}">📍 ${app().escapeHtml(pickupLoc)}</div>
+              </div>
+              <div class="border-l border-cream-300 pl-3 min-w-0">
+                <div class="text-[10px] text-ink-light">還車 Drop-off</div>
+                <div class="font-mono font-semibold text-ink mt-0.5">${app().escapeHtml(v.endDate || v.date || '--')}${v.endTime ? ` ${app().escapeHtml(v.endTime)}` : ''}</div>
+                <div class="text-[11px] text-ink-muted truncate mt-0.5" title="${app().escapeHtml(returnLoc)}">📍 ${app().escapeHtml(returnLoc)}</div>
+              </div>
+            </div>
+
+            ${dualMapHtml ? `<div class="flex justify-end">${dualMapHtml}</div>` : ''}
+
+            ${
+              v.bookingRef
+                ? `<div class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-xl bg-cream-100 border border-cream-300 text-xs">
+                    <span class="text-ink-light text-[10px]">訂車編號</span>
+                    <span class="font-mono font-semibold text-ink select-all">${app().escapeHtml(v.bookingRef)}</span>
+                    <button type="button" data-copy-ref="${app().escapeHtml(v.bookingRef)}" class="ml-1 text-[11px] px-1.5 py-0.5 rounded-md bg-forest-sage-soft hover:bg-forest-sage text-forest-sage-dark hover:text-white transition-colors">複製</button>
+                  </div>`
+                : ''
+            }
+
+            ${
+              v.notes
+                ? `<p class="text-xs text-ink-muted bg-cream-100/80 rounded-xl px-3 py-2 border border-cream-200 leading-relaxed">${app().escapeHtml(v.notes)}</p>`
+                : ''
+            }
+            ${buildImagesStripHtml(v)}
+          </div>
+
+          ${buildCardFooterHtml(v)}
+        </div>
+      </article>
+    `;
+  }
+
   function buildTicketCardHtml(v) {
     const mapQuery = [v.ticketTitle, v.venue].filter(Boolean).join(' ');
     const dualMapHtml = v.venue
@@ -1000,6 +1095,7 @@
 
         <div class="p-4 flex-1 flex flex-col justify-between">
           <div class="space-y-2.5">
+            ${buildVoucherStatusRowHtml(v)}
             <div>
               <h3 class="font-serif text-base sm:text-lg font-bold text-ink">${app().escapeHtml(v.ticketTitle || '未命名憑證')}</h3>
               <div class="text-xs text-ink-muted mt-1 flex flex-wrap items-center justify-between gap-2">
@@ -1069,6 +1165,7 @@
     container.className = 'grid grid-cols-1 lg:grid-cols-2 gap-4';
     container.innerHTML = filtered
       .map((v) => {
+        if (v.type === 'car') return buildCarCardHtml(v);
         if (v.type === 'hotel') return buildHotelCardHtml(v);
         if (v.type === 'ticket') return buildTicketCardHtml(v);
         return buildTransportCardHtml(v);
@@ -1185,7 +1282,7 @@
   }
 
   function setModalVoucherType(type) {
-    const valid = ['flight', 'train', 'hotel', 'ticket'].includes(type) ? type : 'flight';
+    const valid = ['flight', 'train', 'car', 'hotel', 'ticket'].includes(type) ? type : 'flight';
     document.getElementById('voucher-type-input').value = valid;
 
     document.querySelectorAll('#voucher-type-selector [data-voucher-type]').forEach((btn) => {
@@ -1194,6 +1291,7 @@
 
     const isFlight = valid === 'flight';
     const isTrain = valid === 'train';
+    const isCar = valid === 'car';
     updateAirportDatalistBinding(isFlight);
     const isTransport = isFlight || isTrain;
     const isHotel = valid === 'hotel';
@@ -1206,15 +1304,18 @@
     } else {
       setModalTripMode(document.getElementById('voucher-trip-mode-input')?.value || 'oneway');
     }
+    document.getElementById('voucher-fields-car')?.classList.toggle('hidden', !isCar);
+    document.getElementById('voucher-details-car')?.classList.toggle('hidden', !isCar);
     document.getElementById('voucher-fields-hotel')?.classList.toggle('hidden', !isHotel);
     document.getElementById('voucher-fields-ticket')?.classList.toggle('hidden', !isTicket);
     document.getElementById('voucher-details-transport')?.classList.toggle('hidden', !isTransport);
     document.getElementById('voucher-details-hotel')?.classList.toggle('hidden', !isHotel);
     document.getElementById('voucher-details-ticket')?.classList.toggle('hidden', !isTicket);
-    document.getElementById('voucher-end-date-wrap')?.classList.toggle('hidden', !isHotel);
+    document.getElementById('voucher-end-date-wrap')?.classList.toggle('hidden', !(isHotel || isCar));
     document.getElementById('voucher-end-time-wrap')?.classList.toggle('hidden', isTicket);
 
     const dateLabel = document.getElementById('voucher-date-label');
+    const endDateLabel = document.getElementById('voucher-end-date-label');
     const startTimeLabel = document.getElementById('voucher-start-time-label');
     const endTimeLabel = document.getElementById('voucher-end-time-label');
     const codeLabel = document.getElementById('voucher-code-number-label');
@@ -1229,8 +1330,18 @@
     const notesLabel = document.getElementById('voucher-notes-label');
     const notesInput = document.getElementById('voucher-notes');
 
-    if (isHotel) {
+    if (isCar) {
+      if (dateLabel) dateLabel.textContent = '取車日期 *';
+      if (endDateLabel) endDateLabel.textContent = '還車日期';
+      if (startTimeLabel) startTimeLabel.textContent = '取車時間';
+      if (endTimeLabel) endTimeLabel.textContent = '還車時間';
+      if (refLabel) refLabel.textContent = '訂車確認編號';
+      if (refInput) refInput.placeholder = '例如：RC-20260401';
+      if (notesLabel) notesLabel.textContent = '備註（保險 / 兒童座椅 / 門市接駁）';
+      if (notesInput) notesInput.placeholder = '例如：已加購 NOC 全險、含 1 張兒童座椅';
+    } else if (isHotel) {
       if (dateLabel) dateLabel.textContent = '入住日期 *';
+      if (endDateLabel) endDateLabel.textContent = '退房日期';
       if (startTimeLabel) startTimeLabel.textContent = 'Check-in 時間';
       if (endTimeLabel) endTimeLabel.textContent = 'Check-out 時間';
       if (refLabel) refLabel.textContent = '訂房確認編號';
@@ -1345,6 +1456,19 @@
       document.getElementById('voucher-room-type').value = voucher.roomType || '';
       document.getElementById('voucher-address').value = voucher.address || '';
 
+      const carCompEl = document.getElementById('voucher-car-company');
+      const carPickEl = document.getElementById('voucher-car-pickup');
+      const carRetEl = document.getElementById('voucher-car-return');
+      const carNavEl = document.getElementById('voucher-car-nav-code');
+      const carFuelEl = document.getElementById('voucher-car-fuel-full');
+      const carEtcEl = document.getElementById('voucher-car-etc');
+      if (carCompEl) carCompEl.value = voucher.carCompany || '';
+      if (carPickEl) carPickEl.value = voucher.carPickup || '';
+      if (carRetEl) carRetEl.value = voucher.carReturn || '';
+      if (carNavEl) carNavEl.value = voucher.carNavCode || '';
+      if (carFuelEl) carFuelEl.checked = voucher.carFuelFull !== false;
+      if (carEtcEl) carEtcEl.checked = Boolean(voucher.carEtc);
+
       document.getElementById('voucher-ticket-title').value = voucher.ticketTitle || '';
       document.getElementById('voucher-venue').value = voucher.venue || '';
 
@@ -1353,6 +1477,10 @@
       document.getElementById('voucher-start-time').value = voucher.startTime || '';
       document.getElementById('voucher-end-time').value = voucher.endTime || '';
       document.getElementById('voucher-booking-ref').value = voucher.bookingRef || '';
+      const statusEl = document.getElementById('voucher-booking-status');
+      const splitEl = document.getElementById('voucher-cost-split');
+      if (statusEl) statusEl.value = voucher.bookingStatus || '';
+      if (splitEl) splitEl.value = voucher.costSplitNote || '';
       document.getElementById('voucher-notes').value = voucher.notes || '';
       const isRT = (voucher.type === 'flight' || voucher.type === 'train') && voucher.tripMode === 'roundtrip' && voucher.returnLeg;
       const rl = isRT ? voucher.returnLeg : {};
@@ -1406,16 +1534,26 @@
         'voucher-hotel-name',
         'voucher-room-type',
         'voucher-address',
+        'voucher-car-company',
+        'voucher-car-pickup',
+        'voucher-car-return',
+        'voucher-car-nav-code',
         'voucher-ticket-title',
         'voucher-venue',
         'voucher-start-time',
         'voucher-end-time',
         'voucher-booking-ref',
+        'voucher-booking-status',
+        'voucher-cost-split',
         'voucher-notes',
       ].forEach((id) => {
         const el = document.getElementById(id);
         if (el) el.value = '';
       });
+      const carFuelEl = document.getElementById('voucher-car-fuel-full');
+      const carEtcEl = document.getElementById('voucher-car-etc');
+      if (carFuelEl) carFuelEl.checked = true;
+      if (carEtcEl) carEtcEl.checked = false;
 
       document.getElementById('voucher-date').value = trip.startDate || '';
       document.getElementById('voucher-end-date').value = trip.endDate || '';
@@ -1529,6 +1667,49 @@
         location: voucher.terminal || route,
         notes: noteParts.join(' · '),
       };
+    } else if (voucher.type === 'car') {
+      const noteParts = [];
+      if (voucher.carNavCode) noteParts.push(`導航/MapCode：${voucher.carNavCode}`);
+      if (voucher.bookingRef) noteParts.push(`訂車編號：${voucher.bookingRef}`);
+      if (voucher.notes) noteParts.push(voucher.notes);
+
+      spotData = {
+        day: targetDay,
+        time: voucher.startTime || '10:00',
+        name: `🚗 取車：${voucher.carCompany || '租車門市'}`,
+        category: '交通',
+        location: voucher.carPickup || '',
+        notes: noteParts.join(' · '),
+        bookingStatus: voucher.bookingStatus || '',
+        costSplitNote: voucher.costSplitNote || '',
+        cutoffAlert: voucher.carNavCode ? `導航 ${voucher.carNavCode}` : '',
+        tollInfo: voucher.carEtc ? '已租借 ETC 卡 / 高速 Pass' : '',
+        voucherId: voucher.id,
+        voucherLeg: 'pickup',
+      };
+      app().addSpotToItinerary(spotData);
+
+      if (voucher.endDate) {
+        const retDay = getDayNumberForDate(voucher.endDate);
+        app().addSpotToItinerary({
+          day: retDay,
+          time: voucher.endTime || '17:00',
+          name: `🚗 還車：${voucher.carCompany || '租車門市'}`,
+          category: '交通',
+          location: voucher.carReturn || voucher.carPickup || '',
+          notes: noteParts.join(' · '),
+          bookingStatus: voucher.bookingStatus || '',
+          costSplitNote: voucher.costSplitNote || '',
+          cutoffAlert: voucher.carFuelFull !== false ? '⛽ 還車前需加滿油並保留收據' : '',
+          voucherId: voucher.id,
+          voucherLeg: 'return',
+        });
+        app().showToast(`已同步取車（Day ${targetDay}）與還車（Day ${retDay}）至行程時間軸！`, 'success');
+        return;
+      }
+
+      app().showToast(`已同步「${spotData.name}」至 Day ${targetDay} 行程時間軸！`, 'success');
+      return;
     } else if (voucher.type === 'hotel') {
       const nights = calculateNights(voucher.date, voucher.endDate);
       const noteParts = [];
@@ -1560,6 +1741,10 @@
       };
     }
 
+    spotData.bookingStatus = voucher.bookingStatus || '';
+    spotData.costSplitNote = voucher.costSplitNote || '';
+    spotData.voucherId = voucher.id;
+    spotData.voucherLeg = 'outbound';
     app().addSpotToItinerary(spotData);
 
     if ((voucher.type === 'flight' || voucher.type === 'train') && voucher.tripMode === 'roundtrip' && voucher.returnLeg?.date) {
@@ -1845,6 +2030,12 @@
         hotelName: document.getElementById('voucher-hotel-name').value.trim(),
         roomType: document.getElementById('voucher-room-type').value.trim(),
         address: document.getElementById('voucher-address').value.trim(),
+        carCompany: document.getElementById('voucher-car-company')?.value.trim() || '',
+        carPickup: document.getElementById('voucher-car-pickup')?.value.trim() || '',
+        carReturn: document.getElementById('voucher-car-return')?.value.trim() || '',
+        carNavCode: document.getElementById('voucher-car-nav-code')?.value.trim() || '',
+        carFuelFull: Boolean(document.getElementById('voucher-car-fuel-full')?.checked ?? true),
+        carEtc: Boolean(document.getElementById('voucher-car-etc')?.checked),
         ticketTitle: document.getElementById('voucher-ticket-title').value.trim(),
         venue: document.getElementById('voucher-venue').value.trim(),
         date: document.getElementById('voucher-date').value,
@@ -1852,6 +2043,8 @@
         startTime: document.getElementById('voucher-start-time').value,
         endTime: document.getElementById('voucher-end-time').value,
         bookingRef: document.getElementById('voucher-booking-ref').value.trim(),
+        bookingStatus: document.getElementById('voucher-booking-status')?.value || '',
+        costSplitNote: document.getElementById('voucher-cost-split')?.value.trim() || '',
         notes: document.getElementById('voucher-notes').value.trim(),
         reminderEnabled:
           (type === 'flight' || type === 'train') &&
@@ -1869,6 +2062,10 @@
       // Basic validation per type
       if ((type === 'flight' || type === 'train') && (!payload.origin || !payload.destination)) {
         app().showToast('請填寫出發地與目的地', 'error');
+        return;
+      }
+      if (type === 'car' && !payload.carCompany && !payload.carPickup) {
+        app().showToast('請填寫租車公司／車型或取車門市', 'error');
         return;
       }
       if (type === 'hotel' && !payload.hotelName) {
@@ -1981,7 +2178,10 @@
         if (v && typeof app().prefillExpenseForm === 'function') {
           let title = '';
           let category = '交通移動';
-          if (v.type === 'hotel') {
+          if (v.type === 'car') {
+            title = v.carCompany ? `租車：${v.carCompany}` : '租車費用';
+            category = '交通移動';
+          } else if (v.type === 'hotel') {
             title = v.hotelName || '酒店住宿';
             category = '住宿飯店';
           } else if (v.type === 'ticket') {

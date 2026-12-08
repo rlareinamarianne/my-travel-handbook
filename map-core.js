@@ -684,7 +684,9 @@
 
   async function fetchOsrmTableMatrix(coordList, mode = 'driving') {
     if (!Array.isArray(coordList) || coordList.length < 2) return null;
-    const profile = mode === 'walking' ? 'foot' : 'driving';
+    // 公共 router.project-osrm.org 僅支援 driving，步行不應發送 foot 請求避免誤觸斷路器
+    if (mode === 'walking') return null;
+    const profile = 'driving';
     const coordsParam = coordList
       .map((c) => `${Number(c.lon).toFixed(5)},${Number(c.lat).toFixed(5)}`)
       .join(';');
@@ -771,8 +773,15 @@
     }
 
     // 2. 若有未命中且允許線上實測、在線且斷路器未開啟 -> 單次 OSRM Table 批量查詢
+    //    公共 OSRM 僅支援 driving（transit 以 driving * 1.25 估算）；walking 直接降級 L3 Haversine 避免無效請求
     const isNavigatorOnline = typeof navigator === 'undefined' ? true : navigator.onLine !== false;
-    if (missingPairs.length > 0 && stats.onlineEnabled && isNavigatorOnline && !stats.circuitOpen) {
+    if (
+      missingPairs.length > 0 &&
+      safeMode !== 'walking' &&
+      stats.onlineEnabled &&
+      isNavigatorOnline &&
+      !stats.circuitOpen
+    ) {
       const batchSpots = validSpots.slice(0, 25);
       const spotIndexMap = new Map(batchSpots.map((s, idx) => [s.id, idx]));
       const table = await fetchOsrmTableMatrix(batchSpots, safeMode);

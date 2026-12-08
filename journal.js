@@ -1205,8 +1205,10 @@
       paletteLabel.textContent =
         palette === 'custom' ? `自訂主色 (${customColor.toUpperCase()})` : PALETTE_LABELS[palette] || '鼠尾草綠';
     }
-    document.querySelectorAll('#journal-font-switcher [data-journal-font]').forEach((btn) => {
-      btn.classList.toggle('active', btn.dataset.journalFont === font);
+    document.querySelectorAll('#journal-handwriting-switcher [data-font-id]').forEach((btn) => {
+      const isAct = btn.dataset.fontId === font;
+      btn.classList.toggle('active', isAct);
+      btn.setAttribute('aria-pressed', isAct ? 'true' : 'false');
     });
   }
 
@@ -1553,6 +1555,44 @@
     `;
   }
 
+  // Compact field-ready badges for Journal pages (Status / Cutoff / Parking / Toll / Plan B)
+  function buildJournalSpotExtraHtml(spot) {
+    const statusMeta = spot.bookingStatus && app()?.BOOKING_STATUS_META?.[spot.bookingStatus];
+    const pills = [];
+    if (statusMeta) {
+      pills.push(
+        `<span class="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-medium" style="background-color: var(--j-soft); color: var(--j-soft-text);">${statusMeta.label}</span>`
+      );
+    }
+    if (spot.costSplitNote) {
+      pills.push(
+        `<span class="inline-flex items-center px-2 py-0.5 rounded-full text-[10px]" style="background-color: var(--j-soft); color: var(--j-muted);">👥 ${app().escapeHtml(spot.costSplitNote)}</span>`
+      );
+    }
+    if (spot.cutoffAlert) {
+      pills.push(
+        `<span class="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-medium border" style="border-color: var(--j-secondary); color: var(--j-secondary);">⏰ ${app().escapeHtml(spot.cutoffAlert)}</span>`
+      );
+    }
+    if (spot.parkingInfo) {
+      pills.push(
+        `<span class="inline-flex items-center px-2 py-0.5 rounded-full text-[10px]" style="background-color: var(--j-soft); color: var(--j-soft-text);">🅿️ ${app().escapeHtml(spot.parkingInfo)}</span>`
+      );
+    }
+    if (spot.tollInfo) {
+      pills.push(
+        `<span class="inline-flex items-center px-2 py-0.5 rounded-full text-[10px]" style="background-color: var(--j-soft); color: var(--j-soft-text);">🛣️ ${app().escapeHtml(spot.tollInfo)}</span>`
+      );
+    }
+
+    const pillsHtml =
+      pills.length > 0 ? `<div class="mt-1.5 flex flex-wrap items-center gap-1">${pills.join('')}</div>` : '';
+    const planBHtml = spot.planB
+      ? `<div class="mt-1.5 text-[11px] leading-snug px-2.5 py-1 rounded-lg border border-dashed" style="border-color: var(--j-divider); color: var(--j-muted);"><strong style="color: var(--j-ink);">🔄 Plan B：</strong>${app().escapeHtml(spot.planB)}</div>`
+      : '';
+    return pillsHtml + planBHtml;
+  }
+
   // -------------------- LAYOUT A (Default): 森林棉紙手繪風 --------------------
   function renderJapaneseLayout(payload) {
     const { tripTitle, dayNumPadded, dateLabel, spots, polaroidHtml } = payload;
@@ -1587,6 +1627,7 @@
                         </p>`
                       : ''
                   }
+                  ${buildJournalSpotExtraHtml(spot)}
                 </div>
               `
               )
@@ -1673,6 +1714,7 @@
                       ? `<p class="text-xs sm:text-sm leading-relaxed whitespace-pre-line" style="color: var(--j-ink);">${app().escapeHtml(spot.notes)}</p>`
                       : ''
                   }
+                  ${buildJournalSpotExtraHtml(spot)}
                 </div>
               `
               )
@@ -1754,6 +1796,7 @@
                         ? `<p class="text-xs sm:text-sm leading-relaxed pt-1 whitespace-pre-line" style="color: var(--j-ink); opacity: 0.9;">${app().escapeHtml(spot.notes)}</p>`
                         : ''
                     }
+                    ${buildJournalSpotExtraHtml(spot)}
                   </div>
                 </div>
               `

@@ -1014,8 +1014,12 @@
               </div>
             </div>
 
-            <!-- Secondary Row: Prefilled Date, Category & Payment Method -->
+            <!-- Secondary Row: Quick Currency Switch + Prefilled Date, Category & Payment Method -->
             <div class="flex flex-wrap items-center gap-2 sm:gap-3 pt-2 border-t border-cream-200/80 text-xs text-ink-muted">
+              <div id="expense-quick-currency-pills" class="inline-flex items-center gap-1 flex-wrap">
+                <!-- Populated dynamically with Local / Home / HKD one-tap currency pills -->
+              </div>
+
               <label class="inline-flex items-center gap-1.5">
                 <span class="text-[11px] text-ink-light">日期</span>
                 <input
@@ -1848,6 +1852,54 @@
           />
         </div>
 
+        <!-- Booking / Payment Status & Party / Cost Split Note -->
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+          <div class="min-w-0">
+            <label for="spot-booking-status" class="block text-xs font-medium text-ink-muted mb-1">預訂 / 付款狀態</label>
+            <select
+              id="spot-booking-status"
+              class="safari-field w-full min-h-[42px] px-3 py-2 rounded-xl bg-cream-100 border border-cream-300 text-xs sm:text-sm text-ink focus:outline-none focus:border-forest-sage focus:bg-white"
+            >
+              <option value="">無標記（一般行程）</option>
+              <option value="booked_paid">✅ 已預訂・已付款</option>
+              <option value="booked_onsite">📅 已預訂・現場付</option>
+              <option value="to_book">🔔 待預訂／待購票</option>
+              <option value="onsite_pay">💵 現場購票／付款</option>
+            </select>
+          </div>
+          <div class="min-w-0">
+            <label for="spot-cost-split" class="block text-xs font-medium text-ink-muted mb-1">人數 / 費用拆分備註（選填）</label>
+            <input
+              id="spot-cost-split"
+              type="text"
+              placeholder="例如：2大1小 · AA 分攤 / 已付訂金"
+              class="safari-field w-full min-h-[42px] px-3 py-2 rounded-xl bg-cream-100 border border-cream-300 text-xs sm:text-sm text-ink placeholder:text-ink-light focus:outline-none focus:border-forest-sage focus:bg-white"
+            />
+          </div>
+        </div>
+
+        <!-- Cutoff / Reservation Alert & Plan B -->
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+          <div class="min-w-0">
+            <label for="spot-cutoff-alert" class="block text-xs font-medium text-ink-muted mb-1">⏰ 截止 / 預約 / 營業提醒（選填）</label>
+            <input
+              id="spot-cutoff-alert"
+              type="text"
+              placeholder="例如：最後入場 16:30 · 週三公休"
+              class="safari-field w-full min-h-[42px] px-3 py-2 rounded-xl bg-cream-100 border border-cream-300 text-xs sm:text-sm text-ink placeholder:text-ink-light focus:outline-none focus:border-forest-sage focus:bg-white"
+            />
+          </div>
+          <div class="min-w-0">
+            <label for="spot-plan-b" class="block text-xs font-medium text-ink-muted mb-1">🔄 備選方案 Plan B（選填）</label>
+            <input
+              id="spot-plan-b"
+              type="text"
+              placeholder="例如：下雨改去錦市場／沒位改吃拉麵"
+              class="safari-field w-full min-h-[42px] px-3 py-2 rounded-xl bg-cream-100 border border-cream-300 text-xs sm:text-sm text-ink placeholder:text-ink-light focus:outline-none focus:border-forest-sage focus:bg-white"
+            />
+          </div>
+        </div>
+
         <div>
           <label for="spot-notes" class="block text-xs font-medium text-ink-muted mb-1">心得筆記 / 備忘小語</label>
           <textarea
@@ -1857,6 +1909,34 @@
             class="safari-field w-full px-3.5 py-2.5 rounded-xl bg-cream-100 border border-cream-300 text-sm text-ink placeholder:text-ink-light focus:outline-none focus:border-forest-sage focus:bg-white resize-none leading-relaxed"
           ></textarea>
         </div>
+
+        <!-- Optional Self-Drive Info (Parking & Highway / ETC Toll) -->
+        <details id="spot-selfdrive-details" class="rounded-2xl border border-cream-300/80 bg-cream-100/60 px-3.5 py-2.5">
+          <summary class="cursor-pointer select-none text-xs font-medium text-ink-muted hover:text-ink flex items-center justify-between gap-2">
+            <span>🚗 自駕停車與高速過路費（停車場／備用車位／ETC）</span>
+            <span class="text-[11px] text-forest-sage-dark">選填 ▾</span>
+          </summary>
+          <div class="pt-3 mt-2.5 border-t border-cream-200/80 grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+            <div class="min-w-0">
+              <label for="spot-parking-info" class="block text-[11px] font-medium text-ink-muted mb-1">🅿️ 停車場 / 收費與備用車位</label>
+              <input
+                id="spot-parking-info"
+                type="text"
+                placeholder="例如：免費／¥500次 · 備用東門P2"
+                class="safari-field w-full min-h-[40px] px-2.5 py-1.5 rounded-xl bg-cream-50 border border-cream-300 text-xs sm:text-sm text-ink placeholder:text-ink-light focus:outline-none focus:border-forest-sage"
+              />
+            </div>
+            <div class="min-w-0">
+              <label for="spot-toll-info" class="block text-[11px] font-medium text-ink-muted mb-1">🛣️ 高速公路 / ETC 過路費</label>
+              <input
+                id="spot-toll-info"
+                type="text"
+                placeholder="例如：ETC 約 ¥1,200 / 經名神高速"
+                class="safari-field w-full min-h-[40px] px-2.5 py-1.5 rounded-xl bg-cream-50 border border-cream-300 text-xs sm:text-sm text-ink placeholder:text-ink-light focus:outline-none focus:border-forest-sage"
+              />
+            </div>
+          </div>
+        </details>
 
         <!-- Optional P0-2 Scheduling Constraints (Fixed Anchor / Open Hours / Duration) -->
         <details id="spot-constraints-details" class="rounded-2xl border border-cream-300/80 bg-cream-100/60 px-3.5 py-2.5">
@@ -2315,9 +2395,10 @@
         <!-- Voucher Type Selector -->
         <div>
           <label class="block text-xs font-medium text-ink-muted mb-1.5">憑證類型</label>
-          <div id="voucher-type-selector" class="grid grid-cols-2 sm:grid-cols-4 gap-2">
+          <div id="voucher-type-selector" class="grid grid-cols-2 sm:grid-cols-5 gap-2">
             <button type="button" data-voucher-type="flight" class="voucher-type-btn px-2.5 py-2 rounded-xl text-xs font-medium border transition-all">✈️ 機票</button>
             <button type="button" data-voucher-type="train" class="voucher-type-btn px-2.5 py-2 rounded-xl text-xs font-medium border transition-all">🚂 高鐵/火車</button>
+            <button type="button" data-voucher-type="car" class="voucher-type-btn px-2.5 py-2 rounded-xl text-xs font-medium border transition-all">🚗 租車</button>
             <button type="button" data-voucher-type="hotel" class="voucher-type-btn px-2.5 py-2 rounded-xl text-xs font-medium border transition-all">🏨 酒店住宿</button>
             <button type="button" data-voucher-type="ticket" class="voucher-type-btn px-2.5 py-2 rounded-xl text-xs font-medium border transition-all">🎟️ 門票/其他</button>
           </div>
@@ -2350,6 +2431,30 @@
           </div>
         </div>
 
+        <!-- Core Car Rental Fields -->
+        <div id="voucher-fields-car" class="hidden space-y-2.5">
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+            <div>
+              <label for="voucher-car-company" class="block text-xs font-medium text-ink-muted mb-1">租車公司 / 車型 *</label>
+              <input id="voucher-car-company" type="text" placeholder="例如：Toyota Rent a Car · Yaris / SUV" class="w-full px-3 py-2 rounded-xl bg-cream-100 border border-cream-300 text-sm text-ink placeholder:text-ink-light focus:outline-none focus:border-forest-sage focus:bg-white" />
+            </div>
+            <div>
+              <label for="voucher-car-nav-code" class="block text-xs font-medium text-ink-muted mb-1">導航電話 / MapCode（選填）</label>
+              <input id="voucher-car-nav-code" type="text" placeholder="例如：MapCode 33 157 264 / 098-xxx" class="w-full px-3 py-2 rounded-xl bg-cream-100 border border-cream-300 text-sm font-mono text-ink placeholder:text-ink-light focus:outline-none focus:border-forest-sage focus:bg-white" />
+            </div>
+          </div>
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+            <div>
+              <label for="voucher-car-pickup" class="block text-xs font-medium text-ink-muted mb-1">取車門市 *</label>
+              <input id="voucher-car-pickup" type="text" placeholder="例如：那霸機場店 / 關西機場門市" class="w-full px-3 py-2 rounded-xl bg-cream-100 border border-cream-300 text-sm text-ink placeholder:text-ink-light focus:outline-none focus:border-forest-sage focus:bg-white" />
+            </div>
+            <div>
+              <label for="voucher-car-return" class="block text-xs font-medium text-ink-muted mb-1">還車門市（留空同取車門市）</label>
+              <input id="voucher-car-return" type="text" placeholder="例如：同取車門市／博多站前店" class="w-full px-3 py-2 rounded-xl bg-cream-100 border border-cream-300 text-sm text-ink placeholder:text-ink-light focus:outline-none focus:border-forest-sage focus:bg-white" />
+            </div>
+          </div>
+        </div>
+
         <!-- Core Hotel Fields -->
         <div id="voucher-fields-hotel" class="hidden">
           <label for="voucher-hotel-name" class="block text-xs font-medium text-ink-muted mb-1">酒店 / 旅宿名稱 *</label>
@@ -2369,7 +2474,7 @@
             <input id="voucher-date" type="date" required class="w-full px-3 py-2 rounded-xl bg-cream-100 border border-cream-300 text-sm text-ink focus:outline-none focus:border-forest-sage focus:bg-white" />
           </div>
           <div id="voucher-end-date-wrap" class="hidden col-span-2 sm:col-span-2">
-            <label for="voucher-end-date" class="block text-xs font-medium text-ink-muted mb-1">退房日期</label>
+            <label id="voucher-end-date-label" for="voucher-end-date" class="block text-xs font-medium text-ink-muted mb-1">退房日期</label>
             <input id="voucher-end-date" type="date" class="w-full px-3 py-2 rounded-xl bg-cream-100 border border-cream-300 text-sm text-ink focus:outline-none focus:border-forest-sage focus:bg-white" />
           </div>
           <div>
@@ -2412,6 +2517,18 @@
               <option value="1440">出發前 24 小時</option>
             </select>
           </div>
+        </div>
+
+        <!-- Car Rental Options (Full Tank Return & ETC) -->
+        <div id="voucher-details-car" class="hidden rounded-xl bg-cream-100/80 border border-cream-300/80 px-3 py-2.5 flex flex-wrap items-center gap-x-5 gap-y-2">
+          <label class="inline-flex items-center gap-2 text-xs font-medium text-ink cursor-pointer">
+            <input id="voucher-car-fuel-full" type="checkbox" checked class="forest-checkbox" />
+            <span>⛽ 需滿油還車（還車前預留加油時間）</span>
+          </label>
+          <label class="inline-flex items-center gap-2 text-xs font-medium text-ink cursor-pointer">
+            <input id="voucher-car-etc" type="checkbox" class="forest-checkbox" />
+            <span>🛣️ 已租借 ETC 卡 / 高速 Pass</span>
+          </label>
         </div>
 
         <!-- Outbound / Main Electronic Ticket Screenshots / QR Codes -->
@@ -2518,10 +2635,27 @@
           </div>
         </div>
 
-        <!-- Core Booking Reference -->
+        <!-- Core Booking Reference + Booking / Payment Status -->
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+          <div>
+            <label id="voucher-booking-ref-label" for="voucher-booking-ref" class="block text-xs font-medium text-ink-muted mb-1">訂位代號 / PNR</label>
+            <input id="voucher-booking-ref" type="text" placeholder="例如：AB12CD" class="w-full px-3 py-2 rounded-xl bg-cream-100 border border-cream-300 text-sm font-mono text-ink placeholder:text-ink-light focus:outline-none focus:border-forest-sage focus:bg-white" />
+          </div>
+          <div>
+            <label for="voucher-booking-status" class="block text-xs font-medium text-ink-muted mb-1">預訂 / 付款狀態</label>
+            <select id="voucher-booking-status" class="w-full px-3 py-2 rounded-xl bg-cream-100 border border-cream-300 text-sm text-ink focus:outline-none focus:border-forest-sage focus:bg-white">
+              <option value="">無標記</option>
+              <option value="booked_paid">✅ 已預訂・已付款</option>
+              <option value="booked_onsite">📅 已預訂・現場付</option>
+              <option value="to_book">🔔 待預訂／待購票</option>
+              <option value="onsite_pay">💵 現場購票／付款</option>
+            </select>
+          </div>
+        </div>
+
         <div>
-          <label id="voucher-booking-ref-label" for="voucher-booking-ref" class="block text-xs font-medium text-ink-muted mb-1">訂位代號 / PNR</label>
-          <input id="voucher-booking-ref" type="text" placeholder="例如：AB12CD" class="w-full px-3 py-2 rounded-xl bg-cream-100 border border-cream-300 text-sm font-mono text-ink placeholder:text-ink-light focus:outline-none focus:border-forest-sage focus:bg-white" />
+          <label for="voucher-cost-split" class="block text-xs font-medium text-ink-muted mb-1">人數 / 費用拆分備註（選填）</label>
+          <input id="voucher-cost-split" type="text" placeholder="例如：2大1小 · 已付訂金 / 現場尾款平分" class="w-full px-3 py-2 rounded-xl bg-cream-100 border border-cream-300 text-sm text-ink placeholder:text-ink-light focus:outline-none focus:border-forest-sage focus:bg-white" />
         </div>
 
         <!-- Collapsible Secondary Details & Reminders (Optional) -->
