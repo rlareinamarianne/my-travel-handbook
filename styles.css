@@ -16,6 +16,18 @@ body {
   background-position: 0 0, 16px 16px;
 }
 
+/* Unified clean sans-serif numeric typography (tabular-nums alignment, replaces mixed font-mono & serif) */
+.num-display {
+  font-family: 'Plus Jakarta Sans', 'Noto Sans TC', system-ui, -apple-system, sans-serif;
+  font-variant-numeric: tabular-nums;
+  font-feature-settings: 'tnum' 1;
+}
+
+.stat-metric-num {
+  font-size: clamp(1rem, 2.1vw, 1.35rem);
+  line-height: 1.25;
+}
+
 /* Hide scrollbars cleanly for horizontal pill lists */
 .no-scrollbar::-webkit-scrollbar {
   display: none;

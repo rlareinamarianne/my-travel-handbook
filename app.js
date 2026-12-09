@@ -644,6 +644,17 @@
     return `MOP $${formatted}`;
   }
 
+  // 已明確標示「澳門元／MOP／折合約」時使用，省略重複的 MOP 字樣以釋放橫向空間
+  function formatMopShort(num) {
+    const raw = Number(num);
+    const value = Number.isFinite(raw) ? raw : 0;
+    const formatted = (Math.round(value * 100) / 100).toLocaleString('zh-TW', {
+      minimumFractionDigits: 2,
+      maximumFractionDigits: 2,
+    });
+    return `$${formatted}`;
+  }
+
   // 精簡金額顯示（用於已有單位標註的統計卡與分類小卡，避免每格重複出現 MOP 代碼）
   function formatShortAmount(num, currencyCode, compactInt = false) {
     const code = CURRENCIES[currencyCode] ? currencyCode : 'MOP';
@@ -4874,7 +4885,7 @@
     }
     if (primaryTotalEl) {
       primaryTotalEl.textContent =
-        local === 'MOP' ? formatMop(localEntry.raw) : formatMoney(localEntry.raw, local);
+        local === 'MOP' ? formatMopShort(localEntry.raw) : formatMoney(localEntry.raw, local);
     }
     if (localMopSubEl) {
       if (isSameCurrencySingle) {
@@ -4882,7 +4893,7 @@
       } else {
         localMopSubEl.classList.remove('hidden');
         localMopSubEl.textContent =
-          local === 'MOP' ? '澳門元原幣小計' : `折合 約 ${formatMop(localEntry.mop)}`;
+          local === 'MOP' ? '澳門元原幣小計' : `折合約 ${formatMopShort(localEntry.mop)}`;
       }
     }
     if (finalTotalBoxEl) {
@@ -4899,16 +4910,16 @@
               return `
                 <div class="flex items-center justify-between gap-2">
                   <span class="text-ink-muted">${escapeHtml(code)} ${escapeHtml(curName)}（原幣）</span>
-                  <span class="font-mono font-semibold text-ink">${escapeHtml(formatMop(entry.raw))}</span>
+                  <span class="num-display font-semibold text-ink whitespace-nowrap">${escapeHtml(formatMopShort(entry.raw))}</span>
                 </div>
               `;
             }
             return `
               <div class="flex items-center justify-between gap-2">
                 <span class="text-ink-muted">${escapeHtml(code)} ${escapeHtml(curName)}</span>
-                <span class="font-mono text-ink text-right">
+                <span class="num-display text-ink text-right whitespace-nowrap">
                   <span class="font-semibold">${escapeHtml(formatMoney(entry.raw, code))}</span>
-                  <span class="text-[11px] text-ink-muted ml-1">（約 ${escapeHtml(formatMop(entry.mop))}）</span>
+                  <span class="text-[11px] text-ink-muted ml-1">（折合約 ${escapeHtml(formatMopShort(entry.mop))}）</span>
                 </span>
               </div>
             `;
@@ -4921,8 +4932,8 @@
       }
     }
 
-    // Section 3: Final Trip Total in MOP (All currencies unified)
-    document.getElementById('expense-total-display').textContent = formatMop(totalMop);
+    // Section 3: Final Trip Total in MOP (標題已明確標示「折合澳門元」，省略重複 MOP 字樣)
+    document.getElementById('expense-total-display').textContent = formatMopShort(totalMop);
     document.getElementById('expense-count-badge').textContent = `共 ${trip.expenses.length} 筆紀錄`;
 
     const localEqEl = document.getElementById('expense-local-equivalent');
@@ -4950,13 +4961,13 @@
       if (diff >= 0) {
         bar.className = 'h-full rounded-full bg-forest-sage transition-all duration-500';
         statusLabel.textContent = `已使用預算 ${Math.round((totalMop / budget) * 100)}%`;
-        remainingText.textContent = `尚餘 ${formatMop(diff)}`;
-        remainingText.className = 'font-medium text-forest-sage-dark';
+        remainingText.textContent = `尚餘 ${formatMopShort(diff)}`;
+        remainingText.className = 'num-display font-medium text-forest-sage-dark whitespace-nowrap';
       } else {
         bar.className = 'h-full rounded-full bg-forest-rose transition-all duration-500';
         statusLabel.textContent = '已超出預算';
-        remainingText.textContent = `超支 ${formatMop(Math.abs(diff))}`;
-        remainingText.className = 'font-medium text-forest-rose-dark';
+        remainingText.textContent = `超支 ${formatMopShort(Math.abs(diff))}`;
+        remainingText.className = 'num-display font-medium text-forest-rose-dark whitespace-nowrap';
       }
     } else {
       bar.style.width = '0%';
@@ -5034,9 +5045,9 @@
                 <span class="w-2 h-2 rounded-full ${meta.color}"></span>
                 ${cat}
               </span>
-              <span class="text-[11px] text-ink-light">${pct}%</span>
+              <span class="num-display text-[11px] text-ink-light">${pct}%</span>
             </div>
-            <div class="font-serif text-sm sm:text-base font-semibold text-ink mt-1.5">
+            <div class="num-display text-sm sm:text-base font-bold text-ink mt-1.5 whitespace-nowrap">
               ${escapeHtml(amountDisplay)}
             </div>
           </div>
@@ -5112,13 +5123,17 @@
 
             <div class="flex items-center gap-2 shrink-0">
               <div class="text-right">
-                <div class="font-serif text-base sm:text-lg font-bold text-ink leading-tight">
-                  ${escapeHtml(formatMoney(item.amount, itemCur))}
-                  <span class="text-[10px] font-mono font-normal text-ink-light ml-0.5">${escapeHtml(itemCur)}</span>
+                <div class="num-display text-base sm:text-lg font-bold text-ink leading-tight whitespace-nowrap">
+                  ${escapeHtml(itemCur === 'MOP' ? formatMopShort(item.amount) : formatMoney(item.amount, itemCur))}
+                  ${
+                    isNotMop
+                      ? `<span class="text-[10px] font-medium text-ink-light ml-0.5">${escapeHtml(itemCur)}</span>`
+                      : ''
+                  }
                 </div>
                 ${
                   isNotMop
-                    ? `<div class="text-[11px] text-ink-muted font-mono mt-0.5">約 ${escapeHtml(formatMop(convertedMop))}</div>`
+                    ? `<div class="num-display text-[11px] text-ink-muted mt-0.5 whitespace-nowrap">折合約 ${escapeHtml(formatMopShort(convertedMop))}</div>`
                     : `<div class="text-[10px] text-ink-light mt-0.5">澳門元結算</div>`
                 }
               </div>

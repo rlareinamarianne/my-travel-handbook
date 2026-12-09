@@ -62,7 +62,7 @@
     };
   </script>
 
-  <link rel="stylesheet" href="styles.css?v=20261209d" />
+  <link rel="stylesheet" href="styles.css?v=20261209e" />
   <!-- html2canvas for high-resolution PNG export -->
   <script src="https://cdn.jsdelivr.net/npm/html2canvas@1.4.1/dist/html2canvas.min.js" defer></script>
 </head>
@@ -318,20 +318,20 @@
           </div>
 
           <!-- Quick Summary Metrics -->
-          <div class="grid grid-cols-3 gap-2.5 sm:gap-3 lg:w-[370px] shrink-0">
-            <div class="rounded-2xl bg-forest-slate-soft/75 border border-forest-slate/20 p-3 text-center">
+          <div class="grid grid-cols-3 gap-2.5 sm:gap-3 lg:w-[400px] shrink-0">
+            <div class="rounded-2xl bg-forest-slate-soft/75 border border-forest-slate/20 px-3 sm:px-3.5 py-3 text-center min-w-0">
               <div class="text-[11px] text-forest-slate-dark font-medium">已排景點</div>
-              <div id="stat-itinerary-count" class="font-serif text-lg sm:text-xl font-semibold text-ink mt-0.5">0</div>
+              <div id="stat-itinerary-count" class="num-display stat-metric-num font-bold text-ink mt-0.5 whitespace-nowrap">0</div>
               <div class="text-[10px] text-ink-muted">個行程點</div>
             </div>
-            <div class="rounded-2xl bg-forest-sage-soft/85 border border-forest-sage/20 p-3 text-center">
+            <div class="rounded-2xl bg-forest-sage-soft/85 border border-forest-sage/20 px-3 sm:px-3.5 py-3 text-center min-w-0">
               <div class="text-[11px] text-forest-sage-dark font-medium">行李進度</div>
-              <div id="stat-packing-percent" class="font-serif text-lg sm:text-xl font-semibold text-ink mt-0.5">0%</div>
-              <div id="stat-packing-detail" class="text-[10px] text-ink-muted">0 / 0 項</div>
+              <div id="stat-packing-percent" class="num-display stat-metric-num font-bold text-ink mt-0.5 whitespace-nowrap">0%</div>
+              <div id="stat-packing-detail" class="num-display text-[10px] text-ink-muted">0 / 0 項</div>
             </div>
-            <div class="rounded-2xl bg-forest-ochre-soft/85 border border-forest-ochre/20 p-3 text-center">
+            <div class="rounded-2xl bg-forest-ochre-soft/85 border border-forest-ochre/20 px-3 sm:px-3.5 py-3 text-center min-w-0">
               <div class="text-[11px] text-forest-ochre-dark font-medium">累計旅費</div>
-              <div id="stat-expense-total" class="font-serif text-lg sm:text-xl font-semibold text-ink mt-0.5 whitespace-nowrap">$0</div>
+              <div id="stat-expense-total" class="num-display stat-metric-num font-bold text-ink mt-0.5 whitespace-nowrap">$0</div>
               <div id="stat-expense-unit" class="text-[10px] text-ink-muted">MOP 總計</div>
             </div>
           </div>
@@ -742,7 +742,7 @@
                 <span>💱</span>
                 <span>匯率換算</span>
               </span>
-              <span id="rate-summary-text" class="text-xs font-mono font-medium text-forest-sage-dark">
+              <span id="rate-summary-text" class="num-display text-xs font-medium text-forest-sage-dark">
                 1 JPY ≈ 0.0532 MOP
               </span>
               <span id="rate-sync-status" class="text-[11px] font-medium text-ink-muted"></span>
@@ -820,7 +820,7 @@
                   type="number"
                   min="0.000001"
                   step="0.000001"
-                  class="w-full px-3 py-2 rounded-xl bg-cream-100 border border-cream-300 text-sm text-ink font-mono focus:outline-none focus:border-forest-sage focus:bg-white"
+                  class="num-display w-full px-3 py-2 rounded-xl bg-cream-100 border border-cream-300 text-sm text-ink focus:outline-none focus:border-forest-sage focus:bg-white"
                 />
               </div>
 
@@ -834,11 +834,11 @@
                     min="0"
                     step="any"
                     placeholder="輸入外幣"
-                    class="w-20 bg-transparent text-sm text-ink placeholder:text-ink-light focus:outline-none font-mono"
+                    class="num-display w-20 bg-transparent text-sm text-ink placeholder:text-ink-light focus:outline-none"
                   />
                   <span class="text-xs text-ink-light">≈</span>
-                  <span id="quick-convert-output" class="text-xs sm:text-sm font-semibold text-forest-sage-dark truncate">
-                    MOP$ 0
+                  <span id="quick-convert-output" class="num-display text-xs sm:text-sm font-semibold text-forest-sage-dark truncate">
+                    $0.00
                   </span>
                 </div>
               </div>
@@ -855,8 +855,8 @@
               <div class="flex items-start justify-between gap-2">
                 <div class="min-w-0">
                   <p id="expense-local-primary-label" class="text-xs text-ink-muted font-medium">當地貨幣支出小計</p>
-                  <div id="expense-local-primary-total" class="font-serif text-2xl sm:text-3xl font-bold text-ink mt-1 break-words">¥ 0 JPY</div>
-                  <div id="expense-local-mop-sub" class="text-xs font-mono text-forest-sage-dark mt-0.5">折合 約 MOP $0.00</div>
+                  <div id="expense-local-primary-total" class="num-display text-2xl sm:text-3xl font-bold text-ink mt-1 whitespace-nowrap">¥ 0</div>
+                  <div id="expense-local-mop-sub" class="num-display text-xs text-forest-sage-dark mt-0.5 whitespace-nowrap">折合約 $0.00</div>
                 </div>
                 <div class="text-right shrink-0">
                   <label id="trip-budget-label" for="trip-budget-input" class="block text-[11px] text-ink-muted">旅費預算</label>
@@ -866,7 +866,7 @@
                     min="0"
                     step="500"
                     placeholder="設定預算"
-                    class="mt-1 w-28 text-right px-2.5 py-1 rounded-lg bg-cream-100 border border-cream-300 text-sm text-ink focus:outline-none focus:border-forest-sage"
+                    class="num-display mt-1 w-28 text-right px-2.5 py-1 rounded-lg bg-cream-100 border border-cream-300 text-sm text-ink focus:outline-none focus:border-forest-sage"
                   />
                 </div>
               </div>
@@ -880,22 +880,22 @@
               </div>
             </div>
 
-            <!-- Section 3: Final Trip Total in MOP (Hidden automatically when local === home with no foreign items) -->
-            <div id="expense-final-total-box" class="rounded-2xl bg-forest-sage-soft/85 border border-forest-sage/30 px-4 py-3 flex items-center justify-between gap-2">
-              <div>
+            <!-- Section 3: Final Trip Total in MOP (Spacious 2-row layout: Title + Rate on top, Full-width Amount below) -->
+            <div id="expense-final-total-box" class="rounded-2xl bg-forest-sage-soft/85 border border-forest-sage/30 px-4 py-3.5 space-y-1.5">
+              <div class="flex flex-wrap items-baseline justify-between gap-x-2 gap-y-0.5">
                 <div class="text-xs font-semibold text-forest-sage-dark">旅程總支出（折合澳門元）</div>
-                <div id="expense-local-equivalent" class="text-[10px] text-ink-muted mt-0.5">包含當地貨幣與所有其他幣別</div>
+                <div id="expense-local-equivalent" class="num-display text-[11px] text-ink-muted">包含當地貨幣與所有其他幣別</div>
               </div>
-              <div id="expense-total-display" class="font-serif text-xl sm:text-2xl font-bold text-ink text-right shrink-0">
-                MOP $0.00
+              <div id="expense-total-display" class="num-display text-2xl sm:text-[28px] font-bold text-ink tracking-tight leading-tight whitespace-nowrap">
+                $0.00
               </div>
             </div>
 
             <!-- Budget Progress -->
             <div class="space-y-1.5">
-              <div class="flex items-center justify-between text-xs">
+              <div class="flex items-center justify-between text-xs gap-2">
                 <span id="budget-status-label" class="text-ink-muted">預算使用進度</span>
-                <span id="budget-remaining-text" class="font-medium text-forest-sage-dark">尚餘 MOP $0.00</span>
+                <span id="budget-remaining-text" class="num-display font-medium text-forest-sage-dark whitespace-nowrap">尚餘 $0.00</span>
               </div>
               <div class="w-full h-2.5 rounded-full bg-cream-200 overflow-hidden">
                 <div
@@ -913,8 +913,8 @@
               <div class="flex flex-wrap items-center justify-between gap-2">
                 <div class="flex flex-wrap items-center gap-2">
                   <h3 class="font-serif text-base font-semibold text-ink">分類支出分佈</h3>
-                  <span id="expense-breakdown-unit-badge" class="text-[11px] px-2 py-0.5 rounded-full bg-cream-200 text-ink-muted font-mono font-medium">單位：MOP</span>
-                  <span id="expense-count-badge" class="text-xs text-ink-muted">共 0 筆紀錄</span>
+                  <span id="expense-breakdown-unit-badge" class="num-display text-[11px] px-2 py-0.5 rounded-full bg-cream-200 text-ink-muted font-medium">單位：MOP</span>
+                  <span id="expense-count-badge" class="num-display text-xs text-ink-muted">共 0 筆紀錄</span>
                 </div>
 
                 <!-- Mode Toggle: Local Currency vs All-in-MOP -->
@@ -954,7 +954,7 @@
           <div class="flex flex-wrap items-center justify-between gap-2 mb-3.5">
             <div class="flex items-center gap-2.5">
               <h3 id="expense-form-title" class="font-serif text-base font-semibold text-ink">新增一筆旅費</h3>
-              <span id="expense-conversion-preview" class="hidden text-xs px-2.5 py-0.5 rounded-full bg-forest-sage-soft text-forest-sage-dark font-medium"></span>
+              <span id="expense-conversion-preview" class="num-display hidden text-xs px-2.5 py-0.5 rounded-full bg-forest-sage-soft text-forest-sage-dark font-medium"></span>
             </div>
             <button id="btn-cancel-expense-edit" type="button" class="hidden text-xs text-ink-muted hover:text-ink">
               取消編輯
@@ -980,7 +980,7 @@
               <div class="grid grid-cols-12 gap-2 sm:col-span-5">
                 <div class="col-span-7">
                   <label for="expense-amount" class="block text-[11px] text-ink-muted mb-1">
-                    金額 <span id="expense-amount-currency-badge" class="font-mono font-semibold text-forest-sage-dark ml-0.5">MOP</span>
+                    金額 <span id="expense-amount-currency-badge" class="num-display font-semibold text-forest-sage-dark ml-0.5">MOP</span>
                   </label>
                   <input
                     id="expense-amount"
@@ -989,7 +989,7 @@
                     step="any"
                     required
                     placeholder="0"
-                    class="w-full px-3 py-2.5 rounded-xl bg-cream-100 border border-cream-300 text-sm font-mono text-ink focus:outline-none focus:border-forest-sage focus:bg-white"
+                    class="num-display w-full px-3 py-2.5 rounded-xl bg-cream-100 border border-cream-300 text-sm text-ink focus:outline-none focus:border-forest-sage focus:bg-white"
                   />
                 </div>
                 <div class="col-span-5">
@@ -3371,19 +3371,19 @@
   <!-- Dedicated Multi-Page Print Container (populated automatically for printing all days as 1 page/day) -->
   <div id="journal-print-all-pages" class="journal-print-only" aria-hidden="true"></div>
 
-  <script src="storage.js?v=20261209d"></script>
-  <script src="cities.js?v=20261209d"></script>
-  <script src="geo-transform.js?v=20261209d"></script>
-  <script src="map-core.js?v=20261209d"></script>
-  <script src="map-osm.js?v=20261209d"></script>
-  <script src="map-amap.js?v=20261209d"></script>
-  <script src="app.js?v=20261209d"></script>
-  <script src="map-ui.js?v=20261209d"></script>
-  <script src="journal.js?v=20261209d"></script>
-  <script src="advisor.js?v=20261209d"></script>
-  <script src="vouchers.js?v=20261209d"></script>
-  <script src="reminders.js?v=20261209d"></script>
-  <script src="weather.js?v=20261209d"></script>
-  <script type="module" src="cloud-sync.js?v=20261209d"></script>
+  <script src="storage.js?v=20261209e"></script>
+  <script src="cities.js?v=20261209e"></script>
+  <script src="geo-transform.js?v=20261209e"></script>
+  <script src="map-core.js?v=20261209e"></script>
+  <script src="map-osm.js?v=20261209e"></script>
+  <script src="map-amap.js?v=20261209e"></script>
+  <script src="app.js?v=20261209e"></script>
+  <script src="map-ui.js?v=20261209e"></script>
+  <script src="journal.js?v=20261209e"></script>
+  <script src="advisor.js?v=20261209e"></script>
+  <script src="vouchers.js?v=20261209e"></script>
+  <script src="reminders.js?v=20261209e"></script>
+  <script src="weather.js?v=20261209e"></script>
+  <script type="module" src="cloud-sync.js?v=20261209e"></script>
 </body>
 </html>
