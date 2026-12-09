@@ -17,7 +17,7 @@
   const ENGINE_PREF_KEY = 'voyage_map_engine_pref_v1';
   const AMAP_CONFIG_KEY = 'voyage_amap_byo_config_v1';
   const AMAP_USAGE_KEY = 'voyage_amap_usage_stats_v1';
-  const ROUTE_CACHE_KEY = 'voyage_route_cache_v1';
+  const ROUTE_CACHE_KEY = 'voyage_route_cache_v2';
   const ROUTE_CACHE_MAX_ITEMS = 160;
   const ROUTE_CACHE_TTL_MS = 7 * 24 * 3600 * 1000;
 
@@ -518,6 +518,15 @@
     };
   }
 
+  function getCachedRoute(fromWgs84, toWgs84, mode = 'walking', trip = null) {
+    if (!fromWgs84 || !toWgs84) return null;
+    const resolved = resolveEffectiveEngine(trip);
+    const engineName = activeEngineName || resolved.engineName;
+    const cacheKey = makeRouteCacheKey(engineName, fromWgs84, toWgs84, mode);
+    const hit = readRouteCache(cacheKey);
+    return hit ? { ...hit, fromCache: true } : null;
+  }
+
   async function planRoute(fromWgs84, toWgs84, mode = 'walking', trip = null) {
     const resolved = resolveEffectiveEngine(trip);
     const engineName = activeEngineName || resolved.engineName;
@@ -836,6 +845,7 @@
     getActiveInstance,
     getActiveEngineName,
     planRoute,
+    getCachedRoute,
     geocode,
     estimateHaversineRoute,
     isOnlineRoutingEnabled,

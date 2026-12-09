@@ -353,6 +353,7 @@
                 durationSeconds: Math.max(60, Math.round(route.time || 0)),
                 polylineWgs84: extractStepsPolylineToWgs84(route.steps, fromWgs84, toWgs84),
                 mode: note ? 'transit' : 'walking',
+                transitSubType: note ? 'walk' : undefined,
                 estimated: false,
                 source: 'amap',
                 note,
@@ -366,6 +367,78 @@
           reject(err);
         }
       });
+    }
+
+    const SUBWAY_MODE_RE = /^(SUBWAY|METRO|RAILWAY|LIGHTRAIL|MAGLEV|SUBWAY_LOOP)$/i;
+    const SUBWAY_TEXT_RE = /地铁|地鐵|轨道|軌道|轻轨|輕軌|磁浮|机场线|機場線|S\d+号线|S\d+號線|\d+号线|\d+號線/i;
+    const BUS_TEXT_RE = /公交|巴士|大巴|专线|專線|BRT|路\b/i;
+
+    function selectOptimalTransferPlan(rawPlans) {
+      const plans = Array.isArray(rawPlans) ? rawPlans.filter(Boolean) : [];
+      if (plans.length === 0) return null;
+
+      const evaluated = plans
+        .map((plan) => {
+          const segs = Array.isArray(plan.segments) ? plan.segments : [];
+          const totalDist =
+            Number(plan.distance) ||
+            segs.reduce((acc, s) => acc + (Number(s?.distance) || 0), 0);
+          const totalTime =
+            Number(plan.time) ||
+            segs.reduce((acc, s) => acc + (Number(s?.time) || 0), 0);
+
+          let hasSubway = false;
+          let hasBus = false;
+          for (const seg of segs) {
+            const modeStr = String(seg?.transit_mode || '').trim().toUpperCase();
+            if (SUBWAY_MODE_RE.test(modeStr)) hasSubway = true;
+            if (modeStr === 'BUS') hasBus = true;
+
+            const instr = String(seg?.instruction || '');
+            if (SUBWAY_TEXT_RE.test(instr)) hasSubway = true;
+            else if (BUS_TEXT_RE.test(instr)) hasBus = true;
+
+            const lines = Array.isArray(seg?.transit?.lines) ? seg.transit.lines : [];
+            for (const line of lines) {
+              const lineType = String(line?.type || '');
+              const lineName = String(line?.name || '');
+              if (SUBWAY_TEXT_RE.test(lineType) || SUBWAY_TEXT_RE.test(lineName)) {
+                hasSubway = true;
+              } else if (BUS_TEXT_RE.test(lineType) || BUS_TEXT_RE.test(lineName)) {
+                hasBus = true;
+              }
+            }
+          }
+
+          const transitSubType = hasSubway ? 'subway' : hasBus ? 'bus' : 'transit';
+          return {
+            plan,
+            totalDist: Math.max(0, Math.round(totalDist)),
+            totalTime: Math.max(0, Math.round(totalTime)),
+            hasSubway,
+            hasBus,
+            transitSubType,
+          };
+        })
+        .filter((c) => c.totalTime > 0);
+
+      if (evaluated.length === 0) {
+        return {
+          plan: plans[0],
+          totalDist: Math.round(Number(plans[0].distance) || 0),
+          totalTime: Math.max(60, Math.round(Number(plans[0].time) || 60)),
+          hasSubway: false,
+          hasBus: false,
+          transitSubType: 'transit',
+        };
+      }
+
+      const sortByFastest = (a, b) => a.totalTime - b.totalTime || a.totalDist - b.totalDist;
+      const subwayPlans = evaluated.filter((c) => c.hasSubway).sort(sortByFastest);
+      if (subwayPlans.length > 0) {
+        return subwayPlans[0];
+      }
+      return evaluated.sort(sortByFastest)[0];
     }
 
     async function planRoute(fromWgs84, toWgs84, mode = 'walking', trip = null) {
@@ -383,34 +456,41 @@
             const transfer = new AMap.Transfer({
               city: city || '全国',
               cityd: city || '全国',
-              policy: AMap.TransferPolicy?.LEAST_TIME || 0,
+              policy: AMap.TransferPolicy?.LEAST_TIME ?? 0,
+              nightflag: false,
+              extensions: 'all',
             });
             transfer.search(originGcj, destGcj, (status, result) => {
               clearTimeout(timer);
-              const plan = result?.plans?.[0];
-              if (status === 'complete' && plan) {
-                const segs = Array.isArray(plan.segments) ? plan.segments : [];
-                const totalDist =
-                  Number(plan.distance) ||
-                  segs.reduce((acc, s) => acc + (Number(s?.distance) || 0), 0);
-                const totalTime =
-                  Number(plan.time) ||
-                  segs.reduce((acc, s) => acc + (Number(s?.time) || 0), 0);
+              const candidatePlans = Array.isArray(result?.plans)
+                ? result.plans
+                : Array.isArray(result?.transits)
+                ? result.transits
+                : [];
+              const best = status === 'complete' ? selectOptimalTransferPlan(candidatePlans) : null;
+              if (best) {
                 const { polylineWgs84, segmentsWgs84 } = extractTransferSegmentsToWgs84(
-                  plan,
+                  best.plan,
                   fromWgs84,
                   toWgs84
                 );
+                const noteText =
+                  best.transitSubType === 'subway'
+                    ? '高德地鐵優先'
+                    : best.transitSubType === 'bus'
+                    ? '高德公車規劃'
+                    : '高德大眾運輸';
                 window.TravelMapCore.recordAmapUsage('route');
                 resolve({
-                  distanceMeters: Math.round(totalDist),
-                  durationSeconds: Math.max(60, Math.round(totalTime)),
+                  distanceMeters: best.totalDist,
+                  durationSeconds: Math.max(60, best.totalTime),
                   polylineWgs84,
                   segmentsWgs84,
                   mode: 'transit',
+                  transitSubType: best.transitSubType,
                   estimated: false,
                   source: 'amap',
-                  note: '高德公交／地鐵規劃',
+                  note: noteText,
                 });
               } else {
                 resolve(null);

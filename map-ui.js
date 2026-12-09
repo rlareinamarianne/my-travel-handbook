@@ -408,7 +408,7 @@
   }
 
   // ==================== MOUNT, RENDER MARKERS & DRAW ROUTES (WGS-84) ====================
-  async function syncMapView() {
+  async function syncMapView(options = {}) {
     if (!mapExpanded || !isExplorePanelVisible() || !app() || !core()) return;
     const canvas = document.getElementById('route-map-canvas');
     if (!canvas) return;
@@ -487,7 +487,7 @@
       }
       // 地圖已掛載並將各段路線寫入快取後，順手刷新時間軸銜接條（直接命中快取，零額外 API 請求）
       if (myToken === syncToken) {
-        refreshTimelineLegs();
+        refreshTimelineLegs({ cascadeTimeline: Boolean(options?.cascadeTimeline) });
       }
     } catch (err) {
       if (myToken !== syncToken) return;
@@ -499,15 +499,25 @@
   }
 
   // ==================== TIMELINE LEG CONNECTORS AUTO-RECALCULATION ====================
+  function resolveLegDisplayMeta(route) {
+    if (route?.mode === 'transit') {
+      if (route.transitSubType === 'subway') return { icon: '🚇', label: '地鐵／軌道' };
+      if (route.transitSubType === 'bus') return { icon: '🚌', label: '公車' };
+      if (route.transitSubType === 'walk') return { icon: '🚶', label: '步行' };
+      return { icon: '🚇', label: '大眾運輸' };
+    }
+    return TRAVEL_MODE_META[route?.mode] || TRAVEL_MODE_META.walking;
+  }
+
   function formatLegResultText(route) {
-    const modeInfo = TRAVEL_MODE_META[route.mode] || TRAVEL_MODE_META.walking;
+    const modeInfo = resolveLegDisplayMeta(route);
     const km = Math.max(0.1, Math.round((route.distanceMeters / 1000) * 10) / 10).toFixed(1);
     const mins = Math.max(1, Math.round((route.durationSeconds || 60) / 60));
     const noteSuffix = route.note ? ` · ${route.note}` : '';
     return `${modeInfo.icon} ${modeInfo.label}約 ${mins} 分鐘（${km} 公里${noteSuffix}）`;
   }
 
-  async function refreshTimelineLegs() {
+  async function refreshTimelineLegs(options = {}) {
     if (!app() || !core()) return;
     const legEls = Array.from(document.querySelectorAll('[data-leg-from-id][data-leg-to-id]'));
     if (legEls.length === 0) return;
@@ -515,6 +525,7 @@
     const myToken = ++legToken;
     const trip = app().getState();
     const spotsById = new Map((trip.itinerary || []).map((s) => [s.id, s]));
+    const resolvedLegs = new Map();
 
     await Promise.all(
       legEls.map(async (el) => {
@@ -533,9 +544,25 @@
         const textSpan = el.querySelector('[data-leg-text]');
         if (textSpan && route) {
           textSpan.textContent = formatLegResultText(route);
+          const mins = Math.max(1, Math.round((route.durationSeconds || 60) / 60));
+          resolvedLegs.set(`${fromSpot.id}->${toSpot.id}`, {
+            durationMins: mins,
+            distanceKm: Math.round(((route.distanceMeters || 0) / 1000) * 100) / 100,
+            source: route.source || 'route',
+            estimated: Boolean(route.estimated),
+          });
         }
       })
     );
+
+    if (
+      options.cascadeTimeline &&
+      myToken === legToken &&
+      resolvedLegs.size > 0 &&
+      typeof app().recalculateActiveDayWithLegs === 'function'
+    ) {
+      app().recalculateActiveDayWithLegs(resolvedLegs);
+    }
   }
 
   // ==================== MAP SETTINGS MODAL (BYO AMAP KEY + DEBUG) ====================
@@ -828,8 +855,8 @@
       if (!btn) return;
       saveTravelMode(btn.dataset.travelMode);
       updateHeaderAndSummary();
-      refreshTimelineLegs();
-      if (mapExpanded) syncMapView();
+      refreshTimelineLegs({ cascadeTimeline: true });
+      if (mapExpanded) syncMapView({ cascadeTimeline: true });
     });
 
     // Quick Engine Override (Auto / OSM / AMap)
@@ -926,6 +953,7 @@
     focusSpotOnMap,
     refreshTimelineLegs,
     geocodeMissingSpots,
+    getTravelMode: () => travelMode,
   };
 
   document.addEventListener('DOMContentLoaded', () => {
