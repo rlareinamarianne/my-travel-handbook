@@ -407,7 +407,8 @@
   }
 
   // ==================== APP STATE ====================
-  let store = loadStore();
+  // 延後至檔案底部所有 const 常數宣告完成後再呼叫 loadStore()，避免 TDZ 導致讀取 localStorage 失敗回退空白資料
+  let store = null;
   let uiState = {
     mainTab: 'manager',
     subTab: 'itinerary',
@@ -421,6 +422,9 @@
   };
 
   function getActiveTrip() {
+    if (!store) {
+      store = loadStore();
+    }
     if (!store || !Array.isArray(store.trips) || store.trips.length === 0) {
       store = createDefaultStore();
     }
@@ -3348,7 +3352,7 @@
       }
       return normalized;
     } catch (err) {
-      console.warn('無法讀取 localStorage，將使用預設資料：', err);
+      console.error('[TravelApp] 無法讀取或解析 localStorage（已保留原始內容不覆寫）：', err);
       return createDefaultStore();
     }
   }
@@ -7455,6 +7459,9 @@
       applyHandwritingFont(btn.dataset.fontId, { persist: true, rerender: true });
     });
   }
+
+  // 所有 const 常數與工具函式宣告完成後，優先從 localStorage 載入本機最新資料
+  store = loadStore();
 
   // Expose shared bridge for journal.js, advisor.js, vouchers.js, reminders.js, map-ui.js & cloud-sync.js
   window.TravelApp = {
