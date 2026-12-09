@@ -832,7 +832,7 @@
 
   // Built-in WGS-84 airport directory (offline-ready, zero API latency for major hubs)
   const KNOWN_AIRPORTS_WGS84 = [
-    { name: '南京祿口國際機場', aliases: ['南京祿口', '南京禄口', '祿口', '禄口', '南京', 'NKG'], lat: 31.742, lon: 118.862 },
+    { name: '南京祿口國際機場', aliases: ['南京祿口', '南京禄口', '祿口', '禄口', '南京', 'NKG'], lat: 31.7348, lon: 118.8675 },
     { name: '澳門國際機場', aliases: ['澳門國際機場', '澳门国际机场', '澳門機場', '澳门机场', '澳門', '澳门', 'MFM'], lat: 22.1496, lon: 113.5915 },
     { name: '香港國際機場', aliases: ['香港國際機場', '香港国际机场', '香港機場', '赤鱲角', '香港', 'HKG'], lat: 22.308, lon: 113.9185 },
     { name: '桃園國際機場', aliases: ['桃園國際機場', '桃园国际机场', '桃園機場', '桃園', '台北桃園', 'TPE'], lat: 25.0797, lon: 121.2342 },
@@ -1100,10 +1100,13 @@
     }
     if (spot.voucherId && hasExplicitTime) return true;
     if (isFlightOrIntercitySpot(spot) && hasExplicitTime) return true;
-    const text = `${spot.name || ''} ${spot.notes || ''}`;
+    const text = `${spot.name || ''} ${spot.notes || ''}`.replace(
+      /(?:免|無需|无需|不用|不需|建議|建议|可)\s*(?:提前\s*)?(?:預約|预约|訂位|订位)/gi,
+      ''
+    );
     if (
       hasExplicitTime &&
-      /(?:預約|预约|訂位|订位|起飛|起飞|發車|发车|開演|开演|場次|场次|Check-in|Check-out)/i.test(text)
+      /(?:已預約|已预约|已訂位|已订位|起飛|起飞|發車|发车|開演|开演|場次|场次)/i.test(text)
     ) {
       return true;
     }
@@ -1438,22 +1441,21 @@
   }
 
   /**
-   * 建構單日車程矩陣：優先融合地圖引擎（高德地鐵優先／快取精準路線）的實測耗時，
-   * 確保地圖路線、卡片銜接條與時間軸開始時間三處數值完全一致。
+   * 建構單日車程矩陣（單一事實來源）：
+   * 統一透過 TravelMapCore.planRoute(..., { allowHeadless: true }) 取得與地圖／中間交通膠囊完全一致的路線耗時與快取，
+   * 確保「膠囊顯示分鐘數」與「下一張卡片開始時間所加分鐘數」永遠讀取同一份資料，絕不脫鉤。
    */
   async function buildDayTravelMatrixWithMapRoutes(daySpots, trip = null) {
     const groundSpots = (Array.isArray(daySpots) ? daySpots : []).filter((s) => !isFlightOrIntercitySpot(s));
     const effectiveMode = getEffectiveRoutingMode(trip);
-    let travelMatrix = { pairs: new Map(), stats: { cacheHits: 0, onlineHits: 0, haversineFallbacks: 0 } };
-
-    if (window.TravelMapCore?.getTravelMatrix && groundSpots.length >= 2) {
-      travelMatrix = await window.TravelMapCore.getTravelMatrix(groundSpots, effectiveMode);
-    }
+    const travelMatrix = {
+      pairs: new Map(),
+      stats: { cacheHits: 0, onlineHits: 0, haversineFallbacks: 0 },
+    };
 
     const core = window.TravelMapCore;
     if (!core || groundSpots.length < 2) return travelMatrix;
 
-    const hasActiveEngine = Boolean(core.getActiveInstance?.());
     for (let i = 0; i < groundSpots.length - 1; i++) {
       const fromSpot = groundSpots[i];
       const toSpot = groundSpots[i + 1];
@@ -1461,30 +1463,30 @@
       if (shouldSkipIntracityLeg(fromSpot, toSpot)) continue;
 
       const pairId = `${fromSpot.id}->${toSpot.id}`;
-      let route = core.getCachedRoute?.(
-        { lat: fromSpot.lat, lon: fromSpot.lon },
-        { lat: toSpot.lat, lon: toSpot.lon },
-        effectiveMode,
-        trip
-      );
-      if (!route && hasActiveEngine && typeof core.planRoute === 'function') {
+      let route = null;
+      if (typeof core.planRoute === 'function') {
         try {
           route = await core.planRoute(
             { lat: fromSpot.lat, lon: fromSpot.lon },
             { lat: toSpot.lat, lon: toSpot.lon },
             effectiveMode,
-            trip
+            trip,
+            { allowHeadless: true }
           );
         } catch {
           route = null;
         }
       }
-      if (route && !route.estimated && Number.isFinite(route.durationSeconds) && route.durationSeconds > 0) {
+      if (route && Number.isFinite(route.durationSeconds) && route.durationSeconds > 0) {
+        const mins = Math.max(1, Math.round(route.durationSeconds / 60));
         travelMatrix.pairs.set(pairId, {
-          durationMins: Math.max(1, Math.round(route.durationSeconds / 60)),
+          durationMins: mins,
           distanceKm: Math.round(((route.distanceMeters || 0) / 1000) * 100) / 100,
-          source: route.source || 'map',
+          source: route.source || 'route',
         });
+        if (route.fromCache) travelMatrix.stats.cacheHits++;
+        else if (route.estimated) travelMatrix.stats.haversineFallbacks++;
+        else travelMatrix.stats.onlineHits++;
       }
     }
 
@@ -1508,13 +1510,15 @@
    * 4. 一般市內景點依「上一站時間＋parseStayMinutes(上一站)＋兩站交通時間」依序順推（整 5 分鐘），
    *    確保上一站逛完才銜接下一站，且不超過後方最近固定錨點。
    */
-  function recalculateDayTimeline(daySpots, trip = null, travelMatrix = null) {
-    if (!Array.isArray(daySpots) || daySpots.length === 0) return;
+  function recalculateDayTimeline(daySpots, trip = null, travelMatrix = null, options = {}) {
+    if (!Array.isArray(daySpots) || daySpots.length === 0) return { fatigueReport: null, shiftedCount: 0 };
 
+    const cascadeAllAfterConflict = Boolean(options?.cascadeAllAfterConflict);
     const plannedMins = new Array(daySpots.length).fill(null);
     const lockedFlags = new Array(daySpots.length).fill(false);
+    const forceWriteIndices = new Set();
 
-    // 步驟 1：標記固定時間錨點（原時間不可改動）
+    // 步驟 1：標記固定時間錨點（航班、高鐵、抵達樞紐與明確鎖定項）
     for (let i = 0; i < daySpots.length; i++) {
       const s = daySpots[i];
       const mins = parseTimeToMinutes(s.time);
@@ -1547,43 +1551,27 @@
       }
     }
 
-    // 步驟 3：由前至後順推非錨點彈性景點時間（結合節奏喘息緩衝與疲勞係數膨脹，保護固定錨點）
+    // 步驟 3：由前至後順推整日時間軸（統一公式：前段可出發時間 + 交通耗時 = 下段開始時間）
     const prefs = getTripSchedulePrefs(trip);
     const paceCfg = TRIP_PACE_PRESETS[prefs.pace] || TRIP_PACE_PRESETS.balanced;
     let accumulatedFatigueHours = 0;
+    let shiftedCount = 0;
 
     for (let i = 0; i < daySpots.length; i++) {
-      if (lockedFlags[i]) {
-        accumulatedFatigueHours += (parseStayMinutes(daySpots[i], trip) / 60) * getCategoryFatigueWeight(daySpots[i]);
-        continue;
-      }
-
       const s = daySpots[i];
       const existingMins = parseTimeToMinutes(s.time);
 
-      // 往後找最近一個已鎖定錨點，作為本彈性景點的時間上限
-      let nextBoundMins = null;
-      for (let j = i + 1; j < daySpots.length; j++) {
-        if (lockedFlags[j] && plannedMins[j] !== null) {
-          nextBoundMins = plannedMins[j];
-          break;
-        }
-      }
-
-      let targetMins;
-      if (i === 0) {
-        targetMins = existingMins !== null ? existingMins : 9 * 60;
-      } else {
+      // 計算依前一站推算出的最早合理開始時間
+      let earliestFromPrev = null;
+      if (i > 0) {
         const prevSpot = daySpots[i - 1];
         const prevFlightArrival = extractFlightArrivalMinutes(prevSpot);
         if (prevFlightArrival !== null) {
-          // 跨城抵達航班：若下一站是「抵達機場」地面節點則緊接落地時間；若是市區景點則加出關緩衝＋車程
           const travelMins = estimateIntracityTravelMinutes(prevSpot, s, trip, travelMatrix);
-          targetMins = isArrivalAirportSpot(s)
+          earliestFromPrev = isArrivalAirportSpot(s)
             ? roundToNearest5(prevFlightArrival)
             : ceilToNearest5(prevFlightArrival + 60 + travelMins);
         } else {
-          // 統一連動公式：前段開始時間 + 緩衝／辦理／停留時間 = 實際可出發時間；下段開始時間 = 可出發時間 + 交通耗時
           const prevMins =
             plannedMins[i - 1] !== null ? plannedMins[i - 1] : parseTimeToMinutes(prevSpot.time) ?? 9 * 60;
           const stayOrBufferMins = parseStayMinutes(prevSpot, trip);
@@ -1603,29 +1591,83 @@
           const fatigueBuffer = isChainTransition
             ? 0
             : Math.min(30, roundToNearest5(paceCfg.baseBufferMins * (1 + paceCfg.fatigueAlpha * fatigueExcess)));
-          targetMins = ceilToNearest5(departMins + travelMins + fatigueBuffer);
+          earliestFromPrev = ceilToNearest5(departMins + travelMins + fatigueBuffer);
         }
       }
 
-      if (nextBoundMins !== null && targetMins >= nextBoundMins) {
-        const minFloor = i > 0 && plannedMins[i - 1] !== null ? plannedMins[i - 1] + 15 : 0;
-        const safeCeiling = Math.max(0, nextBoundMins - 15);
-        targetMins = roundToNearest5(Math.min(safeCeiling, Math.max(minFloor, nextBoundMins - 30)));
+      if (lockedFlags[i]) {
+        // 若啟用衝突順延模式（如更新落地至入住鏈／重算路線），且後方非航班／非憑證節點原時間早於前段可抵達時間，自動順延避免時間倒流
+        const isHardTransportAnchor = Boolean(
+          isFlightOrIntercitySpot(s) || s.voucherId || s.chainRole === 'arrival_hub' || isArrivalAirportSpot(s)
+        );
+        if (
+          cascadeAllAfterConflict &&
+          !isHardTransportAnchor &&
+          earliestFromPrev !== null &&
+          plannedMins[i] !== null &&
+          earliestFromPrev > plannedMins[i]
+        ) {
+          plannedMins[i] = earliestFromPrev;
+          forceWriteIndices.add(i);
+          shiftedCount++;
+        }
+        accumulatedFatigueHours += (parseStayMinutes(s, trip) / 60) * getCategoryFatigueWeight(s);
+        continue;
       }
 
+      // 往後找最近一個不可移動的硬錨點（僅限航班／高鐵／憑證；酒店 Check-in 絕不因後方一般景點而被往回壓縮）
+      let nextHardBoundMins = null;
+      if (!cascadeAllAfterConflict) {
+        for (let j = i + 1; j < daySpots.length; j++) {
+          if (lockedFlags[j] && plannedMins[j] !== null) {
+            nextHardBoundMins = plannedMins[j];
+            break;
+          }
+        }
+      } else {
+        for (let j = i + 1; j < daySpots.length; j++) {
+          const cand = daySpots[j];
+          if (
+            lockedFlags[j] &&
+            plannedMins[j] !== null &&
+            (isFlightOrIntercitySpot(cand) || cand.voucherId || isAirportTransferSpot(cand))
+          ) {
+            nextHardBoundMins = plannedMins[j];
+            break;
+          }
+        }
+      }
+
+      let targetMins = i === 0 ? (existingMins !== null ? existingMins : 9 * 60) : earliestFromPrev;
+
+      // 酒店 Check-in 不可早於酒店規定最早入住時間（若有）
+      if (s.chainRole === 'hotel_checkin' && Number.isFinite(Number(s._minCheckInMins))) {
+        targetMins = Math.max(targetMins, Number(s._minCheckInMins));
+      }
+
+      if (nextHardBoundMins !== null && targetMins >= nextHardBoundMins) {
+        const minFloor = i > 0 && plannedMins[i - 1] !== null ? plannedMins[i - 1] + 15 : 0;
+        const safeCeiling = Math.max(0, nextHardBoundMins - 15);
+        targetMins = roundToNearest5(Math.min(safeCeiling, Math.max(minFloor, nextHardBoundMins - 30)));
+      }
+
+      if (existingMins !== null && targetMins !== existingMins) {
+        shiftedCount++;
+      }
       plannedMins[i] = targetMins;
       accumulatedFatigueHours += (parseStayMinutes(s, trip) / 60) * getCategoryFatigueWeight(s);
     }
 
-    // 步驟 4：寫回時間（僅更新非固定錨點項目，固定錨點保留原字串）
+    // 步驟 4：寫回時間（非固定錨點與因衝突被順延的節點一律寫回）
     for (let i = 0; i < daySpots.length; i++) {
-      if (plannedMins[i] !== null && !isFixedTimeAnchor(daySpots[i])) {
+      if (plannedMins[i] !== null && (!isFixedTimeAnchor(daySpots[i]) || forceWriteIndices.has(i))) {
         daySpots[i].time = formatMinutesToTime(plannedMins[i]);
       }
     }
 
     return {
       fatigueReport: analyzeDayFatigueAndPace(daySpots, trip),
+      shiftedCount,
     };
   }
 
@@ -1657,7 +1699,7 @@
           totalCacheHits += travelMatrix?.stats?.cacheHits || 0;
           totalOfflineHits += travelMatrix?.stats?.haversineFallbacks || 0;
         }
-        recalculateDayTimeline(daySpots, trip, travelMatrix);
+        recalculateDayTimeline(daySpots, trip, travelMatrix, { cascadeAllAfterConflict: true });
         daySpots.forEach((spot, idx) => {
           spot.order = idx;
         });
@@ -2116,23 +2158,31 @@
           durationMins: prefs.hotelBufferMins,
           hotelRole: 'checkin',
           isFixedTime: false,
+          _minCheckInMins: checkInTargetMins,
           ...(existingHotelSpot ? { lat: existingHotelSpot.lat, lon: existingHotelSpot.lon } : {}),
         });
       }
     }
 
-    // 3. 重新排序並以共用引擎重算當日時間軸（融合地圖實測地鐵／公車耗時，確保後續所有節點級聯更新不衝突）
+    // 3. 重新排序並以共用引擎重算整日時間軸（融合地圖實測地鐵／公車耗時，並強制向後級聯順延所有衝突節點）
     const sortedDay = getSortedDaySpots(dayNum, trip);
     let travelMatrix = null;
     if (window.TravelMapCore) {
       travelMatrix = await buildDayTravelMatrixWithMapRoutes(sortedDay, trip);
     }
-    recalculateDayTimeline(sortedDay, trip, travelMatrix);
+    const recalcResult = recalculateDayTimeline(sortedDay, trip, travelMatrix, { cascadeAllAfterConflict: true });
     sortedDay.forEach((s, idx) => {
       s.order = idx;
     });
 
-    return { added, updated, mode: hotelChainMode, profile, dayIso };
+    return {
+      added,
+      updated,
+      shiftedCount: recalcResult?.shiftedCount || 0,
+      mode: hotelChainMode,
+      profile,
+      dayIso,
+    };
   }
 
   function recalculateActiveDayWithLegs(resolvedLegsMap) {
@@ -2142,7 +2192,7 @@
     if (daySpots.length < 2) return false;
 
     const beforeTimes = daySpots.map((s) => s.time || '');
-    recalculateDayTimeline(daySpots, trip, { pairs: resolvedLegsMap });
+    recalculateDayTimeline(daySpots, trip, { pairs: resolvedLegsMap }, { cascadeAllAfterConflict: true });
     const changed = daySpots.some((s, idx) => (s.time || '') !== beforeTimes[idx]);
     if (changed) {
       saveState();
@@ -6585,8 +6635,9 @@
               : res.mode === 'hotel_checkin'
               ? '（已銜接酒店 Check-in）'
               : '';
+          const shiftedNote = res.shiftedCount > 0 ? `，並已順延後續 ${res.shiftedCount} 個行程時間` : '';
           showToast(
-            `🔗 已串接 Day ${uiState.activeDay} 落地至酒店行程鏈（新增 ${res.added}、更新 ${res.updated}）${modeLabel}`,
+            `🔗 已串接 Day ${uiState.activeDay} 落地至酒店行程鏈（新增 ${res.added}、更新 ${res.updated}${shiftedNote}）${modeLabel}`,
             'success'
           );
         } finally {

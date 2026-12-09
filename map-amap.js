@@ -252,10 +252,44 @@
 
     const reverseCityCache = new Map();
 
+    const TRAD_TO_SIMP_CITY_MAP = {
+      廣州: '广州',
+      蘇州: '苏州',
+      重慶: '重庆',
+      廈門: '厦门',
+      武漢: '武汉',
+      長沙: '长沙',
+      青島: '青岛',
+      麗江: '丽江',
+      三亞: '三亚',
+      哈爾濱: '哈尔滨',
+      鄭州: '郑州',
+      濟南: '济南',
+      貴陽: '贵阳',
+      蘭州: '兰州',
+      無錫: '无锡',
+      寧波: '宁波',
+      溫州: '温州',
+      東莞: '东莞',
+      瀋陽: '沈阳',
+      大連: '大连',
+      福州: '福州',
+      南京: '南京',
+    };
+
+    function normalizeAmapCityName(raw) {
+      let s = String(raw || '').trim();
+      if (!s) return '';
+      for (const [trad, simp] of Object.entries(TRAD_TO_SIMP_CITY_MAP)) {
+        if (s.includes(trad)) s = s.replaceAll(trad, simp);
+      }
+      return s;
+    }
+
     async function resolveTransferCity(AMap, trip, originGcj) {
-      const configuredCity = String(
+      const configuredCity = normalizeAmapCityName(
         trip?.destinationCity || window.TravelApp?.getState?.()?.destinationCity || ''
-      ).trim();
+      );
       if (configuredCity) return configuredCity;
 
       const cacheKey = `${Number(originGcj[0]).toFixed(2)},${Number(originGcj[1]).toFixed(2)}`;
@@ -370,7 +404,8 @@
     }
 
     const SUBWAY_MODE_RE = /^(SUBWAY|METRO|RAILWAY|LIGHTRAIL|MAGLEV|SUBWAY_LOOP)$/i;
-    const SUBWAY_TEXT_RE = /地铁|地鐵|轨道|軌道|轻轨|輕軌|磁浮|机场线|機場線|S\d+号线|S\d+號線|\d+号线|\d+號線/i;
+    const SUBWAY_TEXT_RE = /地铁|地鐵|轨道|軌道|轻轨|輕軌|磁浮|机场线|機場線|S\d+号线|S\d+號線/i;
+    const NUMBERED_RAIL_RE = /(?:地铁|地鐵|轨道|軌道|轻轨|輕軌)\s*\d+号?线/i;
     const BUS_TEXT_RE = /公交|巴士|大巴|专线|專線|BRT|路\b/i;
 
     function selectOptimalTransferPlan(rawPlans) {
@@ -389,22 +424,37 @@
 
           let hasSubway = false;
           let hasBus = false;
+          let walkDist = Number(plan.walking_distance) || 0;
+          let walkTime = 0;
+
           for (const seg of segs) {
             const modeStr = String(seg?.transit_mode || '').trim().toUpperCase();
+            if (modeStr === 'WALK') {
+              walkTime += Number(seg?.time) || 0;
+              if (!plan.walking_distance) walkDist += Number(seg?.distance) || 0;
+              continue;
+            }
             if (SUBWAY_MODE_RE.test(modeStr)) hasSubway = true;
             if (modeStr === 'BUS') hasBus = true;
-
-            const instr = String(seg?.instruction || '');
-            if (SUBWAY_TEXT_RE.test(instr)) hasSubway = true;
-            else if (BUS_TEXT_RE.test(instr)) hasBus = true;
 
             const lines = Array.isArray(seg?.transit?.lines) ? seg.transit.lines : [];
             for (const line of lines) {
               const lineType = String(line?.type || '');
               const lineName = String(line?.name || '');
-              if (SUBWAY_TEXT_RE.test(lineType) || SUBWAY_TEXT_RE.test(lineName)) {
+              const isExplicitBus = BUS_TEXT_RE.test(lineType) || /巴士|公交|大巴|专线|專線/i.test(lineName);
+              if (!isExplicitBus && (SUBWAY_TEXT_RE.test(lineType) || SUBWAY_TEXT_RE.test(lineName) || NUMBERED_RAIL_RE.test(lineName))) {
                 hasSubway = true;
-              } else if (BUS_TEXT_RE.test(lineType) || BUS_TEXT_RE.test(lineName)) {
+              } else if (isExplicitBus) {
+                hasBus = true;
+              }
+            }
+
+            if (!hasSubway && !hasBus) {
+              const instr = String(seg?.instruction || '');
+              const isBusInstr = /巴士|公交|大巴/i.test(instr);
+              if (!isBusInstr && (SUBWAY_TEXT_RE.test(instr) || NUMBERED_RAIL_RE.test(instr))) {
+                hasSubway = true;
+              } else if (isBusInstr) {
                 hasBus = true;
               }
             }
@@ -415,6 +465,8 @@
             plan,
             totalDist: Math.max(0, Math.round(totalDist)),
             totalTime: Math.max(0, Math.round(totalTime)),
+            walkDist: Math.max(0, Math.round(walkDist)),
+            walkTime: Math.max(0, Math.round(walkTime)),
             hasSubway,
             hasBus,
             transitSubType,
@@ -427,18 +479,51 @@
           plan: plans[0],
           totalDist: Math.round(Number(plans[0].distance) || 0),
           totalTime: Math.max(60, Math.round(Number(plans[0].time) || 60)),
+          walkDist: 0,
+          walkTime: 0,
           hasSubway: false,
           hasBus: false,
           transitSubType: 'transit',
         };
       }
 
-      const sortByFastest = (a, b) => a.totalTime - b.totalTime || a.totalDist - b.totalDist;
+      const sortByFastest = (a, b) => a.totalTime - b.totalTime || a.walkDist - b.walkDist || a.totalDist - b.totalDist;
       const subwayPlans = evaluated.filter((c) => c.hasSubway).sort(sortByFastest);
       if (subwayPlans.length > 0) {
         return subwayPlans[0];
       }
       return evaluated.sort(sortByFastest)[0];
+    }
+
+    function queryAmapTransferOnce(AMap, city, originGcj, destGcj, policy) {
+      return new Promise((resolve) => {
+        const timer = setTimeout(() => resolve([]), 8000);
+        try {
+          const transfer = new AMap.Transfer({
+            city: city || '全国',
+            cityd: city || '全国',
+            policy,
+            nightflag: false,
+            extensions: 'all',
+          });
+          transfer.search(originGcj, destGcj, (status, result) => {
+            clearTimeout(timer);
+            if (status === 'complete') {
+              const list = Array.isArray(result?.plans)
+                ? result.plans
+                : Array.isArray(result?.transits)
+                ? result.transits
+                : [];
+              resolve(list);
+            } else {
+              resolve([]);
+            }
+          });
+        } catch {
+          clearTimeout(timer);
+          resolve([]);
+        }
+      });
     }
 
     async function planRoute(fromWgs84, toWgs84, mode = 'walking', trip = null) {
@@ -450,59 +535,68 @@
       if (mode === 'transit') {
         // 必帶 city / cityd 參數（優先取旅程目的地城市，未填則反查起點座標城市）
         const city = await resolveTransferCity(AMap, trip, originGcj);
-        const transferResult = await new Promise((resolve) => {
-          const timer = setTimeout(() => resolve(null), 8000);
-          try {
-            const transfer = new AMap.Transfer({
-              city: city || '全国',
-              cityd: city || '全国',
-              policy: AMap.TransferPolicy?.LEAST_TIME ?? 0,
-              nightflag: false,
-              extensions: 'all',
-            });
-            transfer.search(originGcj, destGcj, (status, result) => {
-              clearTimeout(timer);
-              const candidatePlans = Array.isArray(result?.plans)
-                ? result.plans
-                : Array.isArray(result?.transits)
-                ? result.transits
-                : [];
-              const best = status === 'complete' ? selectOptimalTransferPlan(candidatePlans) : null;
-              if (best) {
-                const { polylineWgs84, segmentsWgs84 } = extractTransferSegmentsToWgs84(
-                  best.plan,
-                  fromWgs84,
-                  toWgs84
-                );
-                const noteText =
-                  best.transitSubType === 'subway'
-                    ? '高德地鐵優先'
-                    : best.transitSubType === 'bus'
-                    ? '高德公車規劃'
-                    : '高德大眾運輸';
-                window.TravelMapCore.recordAmapUsage('route');
-                resolve({
-                  distanceMeters: best.totalDist,
-                  durationSeconds: Math.max(60, best.totalTime),
-                  polylineWgs84,
-                  segmentsWgs84,
-                  mode: 'transit',
-                  transitSubType: best.transitSubType,
-                  estimated: false,
-                  source: 'amap',
-                  note: noteText,
-                });
-              } else {
-                resolve(null);
-              }
-            });
-          } catch {
-            clearTimeout(timer);
-            resolve(null);
-          }
-        });
+        const primaryPlans = await queryAmapTransferOnce(
+          AMap,
+          city,
+          originGcj,
+          destGcj,
+          AMap.TransferPolicy?.LEAST_TIME ?? 0
+        );
+        let allCandidatePlans = [...primaryPlans];
+        let best = selectOptimalTransferPlan(allCandidatePlans);
 
-        if (transferResult) return transferResult;
+        // 若長距離（>=12km）查詢結果出現異常低速（<22 km/h，例如起訖點落於機場跑道側導致步行繞行），補查最少步行方案擇優
+        if (
+          best &&
+          best.totalDist >= 12000 &&
+          best.totalTime > 0 &&
+          (best.totalDist / 1000) / (best.totalTime / 3600) < 22
+        ) {
+          const leastWalkPlans = await queryAmapTransferOnce(
+            AMap,
+            city,
+            originGcj,
+            destGcj,
+            AMap.TransferPolicy?.LEAST_WALK ?? 3
+          );
+          if (leastWalkPlans.length > 0) {
+            allCandidatePlans = [...allCandidatePlans, ...leastWalkPlans];
+            best = selectOptimalTransferPlan(allCandidatePlans);
+          }
+        }
+
+        if (best) {
+          const { polylineWgs84, segmentsWgs84 } = extractTransferSegmentsToWgs84(
+            best.plan,
+            fromWgs84,
+            toWgs84
+          );
+          // 保護：若因座標落於大型機場／園區內部無步行道，導致高德硬加超過 30 分鐘的步行繞行，合理扣除異常步行膨脹
+          let effectiveTimeSec = best.totalTime;
+          if (best.hasSubway && best.walkDist > 2500 && best.walkTime > 1800) {
+            const cappedWalkSec = 600; // 站內轉乘／出入口步行合理上限 10 分鐘
+            effectiveTimeSec = Math.max(900, best.totalTime - (best.walkTime - cappedWalkSec));
+          }
+          const noteText =
+            best.transitSubType === 'subway'
+              ? '高德地鐵優先'
+              : best.transitSubType === 'bus'
+              ? '高德公車規劃'
+              : '高德大眾運輸';
+          window.TravelMapCore.recordAmapUsage('route');
+          return {
+            distanceMeters: best.totalDist,
+            durationSeconds: Math.max(60, Math.round(effectiveTimeSec)),
+            polylineWgs84,
+            segmentsWgs84,
+            mode: 'transit',
+            transitSubType: best.transitSubType,
+            estimated: false,
+            source: 'amap',
+            note: noteText,
+          };
+        }
+
         // 兩點距離過近或無公交方案時，自動改以 AMap.Walking 畫出步行路線並標註「建議步行」
         return runAmapWalking(AMap, originGcj, destGcj, fromWgs84, toWgs84, '建議步行');
       }
