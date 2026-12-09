@@ -1596,9 +1596,10 @@
       }
 
       if (lockedFlags[i]) {
-        // 若啟用衝突順延模式（如更新落地至入住鏈／重算路線），且後方非航班／非憑證節點原時間早於前段可抵達時間，自動順延避免時間倒流
+        // 若啟用衝突順延模式（更新落地至入住鏈／酒店排程／重算路線），僅航班／高鐵起飛與抵達樞紐為硬錨點；
+        // 其餘任何景點／餐廳／門票若原時間早於前段可抵達時間，一律自動順延避免時間倒流！
         const isHardTransportAnchor = Boolean(
-          isFlightOrIntercitySpot(s) || s.voucherId || s.chainRole === 'arrival_hub' || isArrivalAirportSpot(s)
+          isFlightOrIntercitySpot(s) || s.chainRole === 'arrival_hub' || isArrivalAirportSpot(s)
         );
         if (
           cascadeAllAfterConflict &&
@@ -1615,7 +1616,7 @@
         continue;
       }
 
-      // 往後找最近一個不可移動的硬錨點（僅限航班／高鐵／憑證；酒店 Check-in 絕不因後方一般景點而被往回壓縮）
+      // 往後找最近一個不可移動的硬錨點（cascade 模式下僅限出發航班／高鐵，絕不因後方景點／門票把酒店入住往回壓縮）
       let nextHardBoundMins = null;
       if (!cascadeAllAfterConflict) {
         for (let j = i + 1; j < daySpots.length; j++) {
@@ -1630,7 +1631,7 @@
           if (
             lockedFlags[j] &&
             plannedMins[j] !== null &&
-            (isFlightOrIntercitySpot(cand) || cand.voucherId || isAirportTransferSpot(cand))
+            (isFlightOrIntercitySpot(cand) || (isAirportTransferSpot(cand) && !isArrivalAirportSpot(cand)))
           ) {
             nextHardBoundMins = plannedMins[j];
             break;
@@ -1918,15 +1919,14 @@
       }
     }
 
-    // 4. 按需取得真實／快取點對點車程矩陣（單日最多 1 次批量請求，離線自動降級）
+    // 4. 統一透過地圖路線引擎取得與膠囊完全一致的點對點車程矩陣
     let travelMatrix = null;
-    if (window.TravelMapCore?.getTravelMatrix) {
-      const groundSpots = nextOrder.filter((s) => !isFlightOrIntercitySpot(s));
-      travelMatrix = await window.TravelMapCore.getTravelMatrix(groundSpots, prefs.travelMode);
+    if (window.TravelMapCore) {
+      travelMatrix = await buildDayTravelMatrixWithMapRoutes(nextOrder, trip);
     }
 
-    // 5. 統一以共用引擎重算當日時間軸（包含自訂辦理緩衝、實測／降級車程與航班錨點保護）
-    recalculateDayTimeline(nextOrder, trip, travelMatrix);
+    // 5. 統一以共用引擎重算整日時間軸並向後級聯順延衝突節點
+    recalculateDayTimeline(nextOrder, trip, travelMatrix, { cascadeAllAfterConflict: true });
     nextOrder.forEach((s, idx) => {
       s.order = idx;
     });

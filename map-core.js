@@ -17,7 +17,7 @@
   const ENGINE_PREF_KEY = 'voyage_map_engine_pref_v1';
   const AMAP_CONFIG_KEY = 'voyage_amap_byo_config_v1';
   const AMAP_USAGE_KEY = 'voyage_amap_usage_stats_v1';
-  const ROUTE_CACHE_KEY = 'voyage_route_cache_v3';
+  const ROUTE_CACHE_KEY = 'voyage_route_cache_v4';
   const ROUTE_CACHE_MAX_ITEMS = 160;
   const ROUTE_CACHE_TTL_MS = 7 * 24 * 3600 * 1000;
 
@@ -499,16 +499,16 @@
       : 0;
     const roadFactor = mode === 'walking' ? 1.2 : 1.28;
     const approxMeters = meters * roadFactor;
-    // 大眾運輸依距離分層：長距離（>=10km，如機場線／地鐵快線）採約 36 km/h（含轉乘候車）；市區短途採約 22 km/h
-    const transitSpeedMps = meters >= 10000 ? 10.0 : 6.2;
+    // 大眾運輸降級估算：長距離（>=10km，如機場線／地鐵快線）採 42 km/h（約 11.67 m/s）；市區短途採 24 km/h
+    const transitSpeedMps = meters >= 10000 ? 42 / 3.6 : 24 / 3.6;
     const speedMap = {
       walking: 1.25, // ~4.5 km/h
       driving: 8.5, // ~30.6 km/h
       transit: transitSpeedMps,
     };
     const speed = speedMap[mode] || speedMap.walking;
-    const baseWaitSec = mode === 'transit' ? 300 : 0; // 候車緩衝 5 分鐘
-    const durationSeconds = Math.max(120, Math.round(approxMeters / speed) + baseWaitSec);
+    const durationSeconds = Math.max(120, Math.round(approxMeters / speed));
+    const displayNote = note && !note.includes('估算') ? `${note}（估算）` : note || '估算';
     return {
       distanceMeters: Math.round(approxMeters),
       durationSeconds,
@@ -517,9 +517,10 @@
         { lat: Number(toWgs84.lat), lon: Number(toWgs84.lon) },
       ],
       mode,
+      transitSubType: mode === 'transit' && meters >= 10000 ? 'subway' : undefined,
       estimated: true,
       source: 'haversine',
-      note,
+      note: displayNote,
     };
   }
 

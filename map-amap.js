@@ -488,10 +488,11 @@
       }
 
       const sortByFastest = (a, b) => a.totalTime - b.totalTime || a.walkDist - b.walkDist || a.totalDist - b.totalDist;
+      // 優先序：1. 純地鐵／軌道最速方案 -> 2. 含地鐵／軌道最速方案 -> 3. 全部候選最速方案
+      const pureSubwayPlans = evaluated.filter((c) => c.hasSubway && !c.hasBus).sort(sortByFastest);
+      if (pureSubwayPlans.length > 0) return pureSubwayPlans[0];
       const subwayPlans = evaluated.filter((c) => c.hasSubway).sort(sortByFastest);
-      if (subwayPlans.length > 0) {
-        return subwayPlans[0];
-      }
+      if (subwayPlans.length > 0) return subwayPlans[0];
       return evaluated.sort(sortByFastest)[0];
     }
 
@@ -533,7 +534,7 @@
       const destGcj = toGcjLngLat(toWgs84.lat, toWgs84.lon);
 
       if (mode === 'transit') {
-        // 必帶 city / cityd 參數（優先取旅程目的地城市，未填則反查起點座標城市）
+        // 必帶 city / cityd 參數（優先取旅程目的地城市並正規化簡體，未填則反查起點座標城市）
         const city = await resolveTransferCity(AMap, trip, originGcj);
         const primaryPlans = await queryAmapTransferOnce(
           AMap,
@@ -545,44 +546,58 @@
         let allCandidatePlans = [...primaryPlans];
         let best = selectOptimalTransferPlan(allCandidatePlans);
 
-        // 若長距離（>=12km）查詢結果出現異常低速（<22 km/h，例如起訖點落於機場跑道側導致步行繞行），補查最少步行方案擇優
-        if (
-          best &&
-          best.totalDist >= 12000 &&
-          best.totalTime > 0 &&
-          (best.totalDist / 1000) / (best.totalTime / 3600) < 22
-        ) {
-          const leastWalkPlans = await queryAmapTransferOnce(
-            AMap,
-            city,
-            originGcj,
-            destGcj,
-            AMap.TransferPolicy?.LEAST_WALK ?? 3
-          );
-          if (leastWalkPlans.length > 0) {
-            allCandidatePlans = [...allCandidatePlans, ...leastWalkPlans];
-            best = selectOptimalTransferPlan(allCandidatePlans);
-          }
+        // 若長距離（>=10km）且未命中高速純地鐵方案（或平均時速 < 28 km/h），補查「最少換乘」與「最少步行」方案擇優
+        const bestSpeedKmh =
+          best && best.totalTime > 0 ? (best.totalDist / 1000) / (best.totalTime / 3600) : 0;
+        if (!best || (best.totalDist >= 10000 && (!best.hasSubway || best.hasBus || bestSpeedKmh < 28))) {
+          const [leastTransferPlans, leastWalkPlans] = await Promise.all([
+            queryAmapTransferOnce(AMap, city, originGcj, destGcj, AMap.TransferPolicy?.LEAST_TRANSFER ?? 2),
+            queryAmapTransferOnce(AMap, city, originGcj, destGcj, AMap.TransferPolicy?.LEAST_WALK ?? 3),
+          ]);
+          allCandidatePlans = [...allCandidatePlans, ...leastTransferPlans, ...leastWalkPlans];
+          best = selectOptimalTransferPlan(allCandidatePlans);
         }
 
         if (best) {
+          console.info('[TravelMapAmap] Transfer 擇優結果：', {
+            city,
+            originGcj,
+            destGcj,
+            candidates: allCandidatePlans.length,
+            chosenSubType: best.transitSubType,
+            rawMins: Math.round(best.totalTime / 60),
+            walkMins: Math.round(best.walkTime / 60),
+            distKm: (best.totalDist / 1000).toFixed(1),
+          });
           const { polylineWgs84, segmentsWgs84 } = extractTransferSegmentsToWgs84(
             best.plan,
             fromWgs84,
             toWgs84
           );
-          // 保護：若因座標落於大型機場／園區內部無步行道，導致高德硬加超過 30 分鐘的步行繞行，合理扣除異常步行膨脹
           let effectiveTimeSec = best.totalTime;
-          if (best.hasSubway && best.walkDist > 2500 && best.walkTime > 1800) {
-            const cappedWalkSec = 600; // 站內轉乘／出入口步行合理上限 10 分鐘
-            effectiveTimeSec = Math.max(900, best.totalTime - (best.walkTime - cappedWalkSec));
+          let usedRailEstimate = false;
+
+          // 扣除因大型場區／機場起訖點無步行道造成的超長步行繞行
+          if (best.hasSubway && best.walkDist > 2000 && best.walkTime > 1200) {
+            effectiveTimeSec = Math.max(900, best.totalTime - (best.walkTime - 600));
           }
-          const noteText =
-            best.transitSubType === 'subway'
-              ? '高德地鐵優先'
-              : best.transitSubType === 'bus'
-              ? '高德公車規劃'
-              : '高德大眾運輸';
+          // 若長距離地鐵方案（>=15km）因夜間查詢或異常轉乘導致時速仍低於 28 km/h，改採 42 km/h 軌道基準並明確標註（估算）
+          if (
+            best.hasSubway &&
+            best.totalDist >= 15000 &&
+            (best.totalDist / 1000) / (effectiveTimeSec / 3600) < 28
+          ) {
+            effectiveTimeSec = Math.round(((best.totalDist / 1000) / 42) * 3600);
+            usedRailEstimate = true;
+          }
+
+          const noteText = usedRailEstimate
+            ? '高德地鐵路線（估算）'
+            : best.transitSubType === 'subway'
+            ? '高德地鐵優先'
+            : best.transitSubType === 'bus'
+            ? '高德公車規劃'
+            : '高德大眾運輸';
           window.TravelMapCore.recordAmapUsage('route');
           return {
             distanceMeters: best.totalDist,
@@ -591,7 +606,7 @@
             segmentsWgs84,
             mode: 'transit',
             transitSubType: best.transitSubType,
-            estimated: false,
+            estimated: usedRailEstimate,
             source: 'amap',
             note: noteText,
           };
