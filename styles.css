@@ -24,8 +24,10 @@ body {
 }
 
 .stat-metric-num {
-  font-size: clamp(1rem, 2.1vw, 1.35rem);
+  font-size: clamp(15px, 1.65vw, 19px);
   line-height: 1.25;
+  font-variant-numeric: tabular-nums;
+  font-feature-settings: 'tnum' 1;
 }
 
 /* Hide scrollbars cleanly for horizontal pill lists */
