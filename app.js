@@ -896,6 +896,7 @@
   function isDepartureAirportSpot(spot) {
     if (!spot) return false;
     if (spot.airportRole === 'departure') return true;
+    if (isArrivalAirportSpot(spot)) return false;
     const name = String(spot.name || '');
     if (FLIGHT_CODE_RE.test(name) || /(?:→|➔|->)/.test(name)) return false;
     return /(?:🛫|前往.*(?:機場|机场)|去機場|去机场|送機|送机)/.test(name);
@@ -1390,22 +1391,22 @@
     return { checkInHotel, checkOutHotel, stayingHotel };
   }
 
+  function isSpotMatchingHotelRole(s, role) {
+    if (!s) return false;
+    if (s.hotelRole === role) return true;
+    if (s.category !== '住宿') return false;
+    const n = s.name || '';
+    if (role === 'checkout') return /退房|check[\s-]*out/i.test(n);
+    if (role === 'checkin') return /入住|check[\s-]*in/i.test(n);
+    if (role === 'depart') return /出發|出发/.test(n);
+    if (role === 'return') return /返回|回酒店/.test(n);
+    return false;
+  }
+
   function findExistingHotelRoleSpot(daySpots, role) {
     const byRole = daySpots.find((s) => s.hotelRole === role);
     if (byRole) return byRole;
-    if (role === 'checkout') {
-      return daySpots.find((s) => s.category === '住宿' && /退房|check[\s-]*out/i.test(s.name || ''));
-    }
-    if (role === 'checkin') {
-      return daySpots.find((s) => s.category === '住宿' && /入住|check[\s-]*in/i.test(s.name || ''));
-    }
-    if (role === 'depart') {
-      return daySpots.find((s) => s.category === '住宿' && /出發|出发/.test(s.name || ''));
-    }
-    if (role === 'return') {
-      return daySpots.find((s) => s.category === '住宿' && /返回|回酒店/.test(s.name || ''));
-    }
-    return null;
+    return daySpots.find((s) => isSpotMatchingHotelRole(s, role)) || null;
   }
 
   function applyHotelScheduleForDay(trip, dayNum, totalDays, fallbackName) {
@@ -1535,18 +1536,37 @@
       }
     }
 
-    // 3.5 若當日有抵達航班，確保 Check-in 節點排在「抵達航班（及抵達機場）」之後，不出現人還在飛機上就入住的情況
+    // 3.4 合併清除當日多餘的重複同角色酒店卡片（保留主卡片並整合備註）
+    const primaryCheckin = findExistingHotelRoleSpot(nextOrder, 'checkin');
+    if (primaryCheckin) {
+      const dupCheckins = nextOrder.filter((s) => s.id !== primaryCheckin.id && isSpotMatchingHotelRole(s, 'checkin'));
+      for (const dup of dupCheckins) {
+        primaryCheckin.notes = mergeNotesUnique(primaryCheckin.notes, dup.notes);
+        if (!primaryCheckin.location && dup.location) primaryCheckin.location = dup.location;
+        if (!primaryCheckin.voucherId && dup.voucherId) primaryCheckin.voucherId = dup.voucherId;
+        const rmIdx = nextOrder.findIndex((s) => s.id === dup.id);
+        if (rmIdx !== -1) nextOrder.splice(rmIdx, 1);
+        trip.itinerary = trip.itinerary.filter((s) => s.id !== dup.id);
+      }
+    }
+
+    // 3.5 若當日有抵達航班，確保 Check-in 節點排在「抵達航班＋抵達機場」之後，不出現人還在飛機上或未到機場就入住的情況
     const arrivalFlightIdx = nextOrder.findIndex((s) => extractFlightArrivalMinutes(s) !== null);
     if (arrivalFlightIdx !== -1) {
       const checkinIdx = nextOrder.findIndex((s) => s.hotelRole === 'checkin');
-      if (checkinIdx !== -1 && checkinIdx < arrivalFlightIdx) {
+      // 找出抵達航班後方所有連續的抵達機場／機場接駁節點終點
+      let afterAirportIdx = arrivalFlightIdx + 1;
+      while (afterAirportIdx < nextOrder.length && isAirportTransferSpot(nextOrder[afterAirportIdx])) {
+        afterAirportIdx++;
+      }
+      if (checkinIdx !== -1 && checkinIdx < afterAirportIdx) {
         const [checkinSpot] = nextOrder.splice(checkinIdx, 1);
-        const newArrivalIdx = nextOrder.findIndex((s) => extractFlightArrivalMinutes(s) !== null);
-        const afterArrivalIdx =
-          nextOrder[newArrivalIdx + 1] && isAirportTransferSpot(nextOrder[newArrivalIdx + 1])
-            ? newArrivalIdx + 2
-            : newArrivalIdx + 1;
-        nextOrder.splice(afterArrivalIdx, 0, checkinSpot);
+        const newFlightIdx = nextOrder.findIndex((s) => extractFlightArrivalMinutes(s) !== null);
+        let insertAfterAirport = newFlightIdx + 1;
+        while (insertAfterAirport < nextOrder.length && isAirportTransferSpot(nextOrder[insertAfterAirport])) {
+          insertAfterAirport++;
+        }
+        nextOrder.splice(insertAfterAirport, 0, checkinSpot);
       }
     }
 
@@ -5425,6 +5445,15 @@
         existing.lat = spotData.lat;
         existing.lon = spotData.lon;
       }
+      // 若當日原本已存在多張重複的酒店入住卡片，一併整併移除，只保留唯一一張
+      if (isHotelCheckin) {
+        const extraDupIds = daySpots
+          .filter((s) => s.id !== existing.id && isSpotMatchingHotelRole(s, 'checkin'))
+          .map((s) => s.id);
+        if (extraDupIds.length > 0) {
+          trip.itinerary = trip.itinerary.filter((s) => !extraDupIds.includes(s.id));
+        }
+      }
       targetSpot = existing;
       wasMerged = true;
     } else {
@@ -5458,10 +5487,10 @@
         if (curIdx !== -1) {
           updatedDaySpots.splice(curIdx, 1);
           const newFlightIdx = updatedDaySpots.findIndex((s) => s.id === flightSpot.id);
-          const insertAt =
-            updatedDaySpots[newFlightIdx + 1] && isAirportTransferSpot(updatedDaySpots[newFlightIdx + 1])
-              ? newFlightIdx + 2
-              : newFlightIdx + 1;
+          let insertAt = newFlightIdx + 1;
+          while (insertAt < updatedDaySpots.length && isAirportTransferSpot(updatedDaySpots[insertAt])) {
+            insertAt++;
+          }
           updatedDaySpots.splice(insertAt, 0, targetSpot);
         }
 
