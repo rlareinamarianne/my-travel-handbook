@@ -63,7 +63,7 @@
     };
   </script>
 
-  <link rel="stylesheet" href="styles.css?v=20261212e" />
+  <link rel="stylesheet" href="styles.css?v=20261212f" />
   <!-- html2canvas for high-resolution PNG export -->
   <script src="https://cdn.jsdelivr.net/npm/html2canvas@1.4.1/dist/html2canvas.min.js" defer></script>
 </head>
@@ -1755,7 +1755,7 @@
       <form id="spot-form" class="space-y-4">
         <input type="hidden" id="spot-edit-id" value="" />
 
-        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+        <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
           <div class="min-w-0">
             <label for="spot-day" class="block text-xs font-medium text-ink-muted mb-1">行程天數</label>
             <select
@@ -1776,6 +1776,29 @@
               class="safari-field safari-time-field w-full min-h-[44px] px-3 py-2.5 rounded-xl bg-cream-100 border border-cream-300 text-sm text-ink focus:outline-none focus:border-forest-sage focus:bg-white"
             />
           </div>
+          <div class="min-w-0">
+            <label for="spot-duration-mins" class="block text-xs font-medium text-ink-muted mb-1">預計停留（分鐘）</label>
+            <input
+              id="spot-duration-mins"
+              type="number"
+              min="0"
+              max="720"
+              step="5"
+              placeholder="選填（如 90）"
+              class="safari-field w-full min-h-[44px] px-3 py-2.5 rounded-xl bg-cream-100 border border-cream-300 text-sm text-ink placeholder:text-ink-light focus:outline-none focus:border-forest-sage focus:bg-white"
+            />
+          </div>
+        </div>
+
+        <!-- Quick Duration Preset Pills (Two-way synced with #spot-duration-mins) -->
+        <div id="spot-duration-presets" class="flex flex-wrap items-center gap-1.5 -mt-1">
+          <span class="text-[11px] text-ink-muted mr-0.5">⏱️ 停留快選：</span>
+          <button type="button" data-duration-preset="30" class="px-2.5 py-1 rounded-full text-[11px] font-medium border border-cream-300 bg-cream-100 text-ink-muted hover:border-forest-sage/50 hover:text-forest-sage-dark transition-colors">30分</button>
+          <button type="button" data-duration-preset="60" class="px-2.5 py-1 rounded-full text-[11px] font-medium border border-cream-300 bg-cream-100 text-ink-muted hover:border-forest-sage/50 hover:text-forest-sage-dark transition-colors">1小時</button>
+          <button type="button" data-duration-preset="90" class="px-2.5 py-1 rounded-full text-[11px] font-medium border border-cream-300 bg-cream-100 text-ink-muted hover:border-forest-sage/50 hover:text-forest-sage-dark transition-colors">1.5小時</button>
+          <button type="button" data-duration-preset="120" class="px-2.5 py-1 rounded-full text-[11px] font-medium border border-cream-300 bg-cream-100 text-ink-muted hover:border-forest-sage/50 hover:text-forest-sage-dark transition-colors">2小時</button>
+          <button type="button" data-duration-preset="180" class="px-2.5 py-1 rounded-full text-[11px] font-medium border border-cream-300 bg-cream-100 text-ink-muted hover:border-forest-sage/50 hover:text-forest-sage-dark transition-colors">3小時</button>
+          <button type="button" data-duration-preset="clear" class="px-2.5 py-1 rounded-full text-[11px] font-medium border border-cream-300/80 bg-cream-50 text-ink-light hover:text-forest-rose-dark hover:border-forest-rose/40 transition-colors">清除</button>
         </div>
 
         <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
@@ -1951,19 +1974,19 @@
           </div>
         </details>
 
-        <!-- Optional P0-2 Scheduling Constraints (Fixed Anchor / Open Hours / Duration) -->
+        <!-- Optional P0-2 Scheduling Constraints (Fixed Anchor / Open Hours) -->
         <details id="spot-constraints-details" class="rounded-2xl border border-cream-300/80 bg-cream-100/60 px-3.5 py-2.5">
           <summary class="cursor-pointer select-none text-xs font-medium text-ink-muted hover:text-ink flex items-center justify-between gap-2">
-            <span>⏱️ 進階排程約束（固定預約／營業時間／停留時長）</span>
+            <span>⏱️ 進階排程約束（固定預約／營業時間）</span>
             <span class="text-[11px] text-forest-sage-dark">選填 ▾</span>
           </summary>
           <div class="pt-3 mt-2.5 border-t border-cream-200/80 space-y-3">
             <label class="inline-flex items-center gap-2 text-xs font-medium text-ink cursor-pointer">
               <input id="spot-is-fixed" type="checkbox" class="forest-checkbox" />
-              <span>🔒 鎖定為固定時間錨點（自動排順路時保留原時段不移動）</span>
+              <span>🔒 鎖定為固定時間錨點（自動順推與排順路時保留原時段不移動）</span>
             </label>
 
-            <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
               <div class="min-w-0">
                 <label for="spot-open-time" class="block text-[11px] font-medium text-ink-muted mb-1">開始營業</label>
                 <input
@@ -1978,18 +2001,6 @@
                   id="spot-close-time"
                   type="time"
                   class="safari-field safari-time-field w-full min-h-[40px] px-2.5 py-1.5 rounded-xl bg-cream-50 border border-cream-300 text-xs sm:text-sm text-ink focus:outline-none focus:border-forest-sage"
-                />
-              </div>
-              <div class="min-w-0">
-                <label for="spot-duration-mins" class="block text-[11px] font-medium text-ink-muted mb-1">預計停留（分鐘）</label>
-                <input
-                  id="spot-duration-mins"
-                  type="number"
-                  min="5"
-                  max="720"
-                  step="5"
-                  placeholder="60"
-                  class="safari-field w-full min-h-[40px] px-2.5 py-1.5 rounded-xl bg-cream-50 border border-cream-300 text-xs sm:text-sm text-ink focus:outline-none focus:border-forest-sage"
                 />
               </div>
             </div>
@@ -3536,19 +3547,19 @@
   <!-- Dedicated Multi-Page Print Container (populated automatically for printing all days as 1 page/day) -->
   <div id="journal-print-all-pages" class="journal-print-only" aria-hidden="true"></div>
 
-  <script src="storage.js?v=20261212e"></script>
-  <script src="cities.js?v=20261212e"></script>
-  <script src="geo-transform.js?v=20261212e"></script>
-  <script src="map-core.js?v=20261212e"></script>
-  <script src="map-osm.js?v=20261212e"></script>
-  <script src="map-amap.js?v=20261212e"></script>
-  <script src="app.js?v=20261212e"></script>
-  <script src="map-ui.js?v=20261212e"></script>
-  <script src="journal.js?v=20261212e"></script>
-  <script src="advisor.js?v=20261212e"></script>
-  <script src="vouchers.js?v=20261212e"></script>
-  <script src="reminders.js?v=20261212e"></script>
-  <script src="weather.js?v=20261212e"></script>
-  <script type="module" src="cloud-sync.js?v=20261212e"></script>
+  <script src="storage.js?v=20261212f"></script>
+  <script src="cities.js?v=20261212f"></script>
+  <script src="geo-transform.js?v=20261212f"></script>
+  <script src="map-core.js?v=20261212f"></script>
+  <script src="map-osm.js?v=20261212f"></script>
+  <script src="map-amap.js?v=20261212f"></script>
+  <script src="app.js?v=20261212f"></script>
+  <script src="map-ui.js?v=20261212f"></script>
+  <script src="journal.js?v=20261212f"></script>
+  <script src="advisor.js?v=20261212f"></script>
+  <script src="vouchers.js?v=20261212f"></script>
+  <script src="reminders.js?v=20261212f"></script>
+  <script src="weather.js?v=20261212f"></script>
+  <script type="module" src="cloud-sync.js?v=20261212f"></script>
 </body>
 </html>

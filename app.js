@@ -1370,8 +1370,26 @@
     return normTitle.includes(normLoc) || normLoc === normTitle;
   }
 
+  function normalizeDurationMins(raw) {
+    if (raw === '' || raw === null || raw === undefined) return null;
+    const n = Number(raw);
+    if (!Number.isFinite(n) || n <= 0) return null;
+    return Math.min(720, Math.round(n));
+  }
+
+  function formatDurationBadgeText(mins) {
+    const safe = normalizeDurationMins(mins);
+    if (!safe) return '';
+    if (safe >= 60 && safe % 30 === 0) {
+      const hrs = safe / 60;
+      return `停留 ${Number.isInteger(hrs) ? hrs : hrs.toFixed(1)} 小時`;
+    }
+    return `停留 ${safe} 分`;
+  }
+
   function isFixedTimeAnchor(spot) {
     if (!spot) return false;
+    if (spot.isFixed === true) return true;
     // 「前往機場／送機」、自動生成的酒店排程節點、以及住宿入住卡片需配合航班抵達與時間軸推算，不鎖死為固定錨點
     if (isAirportTransferSpot(spot) || spot.hotelRole || spot.category === '住宿') return false;
     const hasExplicitTime = parseTimeToMinutes(spot.time) !== null;
@@ -1428,6 +1446,8 @@
    * 自動排除交通耗時／提前值機等非停留描述（如「乘地鐵約1小時到市區」、「提前2小時抵達」）。
    */
   function parseStayMinutes(spot) {
+    const explicitDur = normalizeDurationMins(spot?.durationMins);
+    if (explicitDur) return explicitDur;
     if (spot?.hotelRole === 'depart' || spot?.hotelRole === 'return') return 0;
     if (spot?.hotelRole === 'checkin' || spot?.hotelRole === 'checkout') return 25;
     if (isArrivalAirportSpot(spot)) {
@@ -2201,27 +2221,138 @@
     }
   }
 
-  function showToast(message, type = 'info') {
+  /**
+   * 取得兩站之間「已設定」的移動／交通分鐘數（供景點儲存後自動順推使用）：
+   * 1. 若有自訂站點乘車／步行時間，優先採用；
+   * 2. 若地圖路線已有快取實測耗時，採用快取耗時；
+   * 3. 若無任何已設定交通分鐘數，回傳 0（直接接續上一站離開時間，不額外添加隱形緩衝空檔）。
+   */
+  function getConfiguredTravelMinutesBetween(fromSpot, toSpot, trip = null) {
+    if (!fromSpot || !toSpot || shouldSkipIntracityLeg(fromSpot, toSpot)) return 0;
+
+    const customTransit = normalizeTransitLeg(fromSpot.transitLeg);
+    const isTransitContext = !fromSpot.legTransportMode || fromSpot.legTransportMode === 'transit';
+    const customWalkTotal = isTransitContext ? getTransitLegWalkMinutes(customTransit) : 0;
+    if (isTransitContext && customTransit?.minutes) {
+      return customTransit.minutes + customWalkTotal;
+    }
+
+    if (hasValidCoords(fromSpot) && hasValidCoords(toSpot)) {
+      const km = haversineKm(fromSpot.lat, fromSpot.lon, toSpot.lat, toSpot.lon);
+      const legMode = resolveLegTransportMode(fromSpot, km);
+      const engineMode = legModeToEngineMode(legMode);
+      const cached = window.TravelMapCore?.getCachedRoute?.(
+        { lat: fromSpot.lat, lon: fromSpot.lon },
+        { lat: toSpot.lat, lon: toSpot.lon },
+        engineMode,
+        trip || getActiveTrip()
+      );
+      if (cached && Number.isFinite(cached.durationSeconds) && cached.durationSeconds > 0) {
+        const baseMins = Math.max(1, Math.round(cached.durationSeconds / 60));
+        return legMode === 'transit' ? baseMins + customWalkTotal : baseMins;
+      }
+    }
+
+    return customWalkTotal;
+  }
+
+  /**
+   * 儲存景點後自動順推當日（同一天）後續行程：
+   * - 僅順推排在 anchorSpotId 之後的同日景點，跨日完全隔離。
+   * - 遇到 isFixed === true 的固定時間錨點即刻停止，不修改其時間；若重疊則回傳衝突資訊。
+   * - 回傳當日順推前的時間快照供 Toast「復原」按鈕一鍵還原。
+   */
+  function autoCascadeAfterSpotSave(trip, dayNum, anchorSpotId) {
+    const daySpots = getSortedDaySpots(dayNum, trip);
+    const startIdx = daySpots.findIndex((s) => s.id === anchorSpotId);
+    if (startIdx < 0 || startIdx >= daySpots.length - 1) {
+      return { shiftedCount: 0, conflict: null, snapshot: null };
+    }
+
+    const snapshot = daySpots.map((s) => ({ id: s.id, time: s.time || '' }));
+    let shiftedCount = 0;
+    let conflict = null;
+
+    for (let i = startIdx + 1; i < daySpots.length; i++) {
+      const prev = daySpots[i - 1];
+      const cur = daySpots[i];
+      const prevStart = parseTimeToMinutes(prev.time);
+      if (prevStart === null) break;
+
+      const prevStay = normalizeDurationMins(prev.durationMins) || 0;
+      const prevLeave = prevStart + prevStay;
+      const travelMins = getConfiguredTravelMinutesBetween(prev, cur, trip);
+      const expectedCurStart = prevLeave + travelMins;
+
+      if (cur.isFixed === true) {
+        const fixedStart = parseTimeToMinutes(cur.time);
+        if (fixedStart !== null && expectedCurStart > fixedStart) {
+          conflict = {
+            spotId: cur.id,
+            spotName: cur.name || '固定行程',
+            fixedTime: cur.time || '',
+            arriveTime: formatExactMinutesToTime(expectedCurStart),
+            overMins: expectedCurStart - fixedStart,
+          };
+        }
+        break;
+      }
+
+      const nextTimeStr = formatExactMinutesToTime(expectedCurStart);
+      if (nextTimeStr !== (cur.time || '')) {
+        cur.time = nextTimeStr;
+        shiftedCount++;
+      }
+    }
+
+    return { shiftedCount, conflict, snapshot };
+  }
+
+  function showToast(message, type = 'info', options = {}) {
     const container = document.getElementById('toast-container');
     if (!container) return;
 
     const colors = {
       info: 'bg-ink text-cream-50 border-ink',
       success: 'bg-forest-sage-dark text-white border-forest-sage',
+      warning: 'bg-forest-ochre-dark text-white border-forest-ochre',
       error: 'bg-forest-rose-dark text-white border-forest-rose',
     };
 
     const toast = document.createElement('div');
-    toast.className = `toast-item pointer-events-auto px-4 py-2.5 rounded-2xl text-xs sm:text-sm font-medium shadow-lg border ${colors[type] || colors.info}`;
-    toast.textContent = message;
-    container.appendChild(toast);
+    toast.className = `toast-item pointer-events-auto flex items-center gap-2.5 px-4 py-2.5 rounded-2xl text-xs sm:text-sm font-medium shadow-lg border ${colors[type] || colors.info}`;
 
-    setTimeout(() => {
+    const textSpan = document.createElement('span');
+    textSpan.textContent = message;
+    toast.appendChild(textSpan);
+
+    let dismissed = false;
+    const dismiss = () => {
+      if (dismissed) return;
+      dismissed = true;
       toast.style.opacity = '0';
       toast.style.transform = 'translateY(8px)';
       toast.style.transition = 'all 0.25s ease';
       setTimeout(() => toast.remove(), 260);
-    }, 2400);
+    };
+
+    if (options?.actionLabel && typeof options?.onAction === 'function') {
+      const actionBtn = document.createElement('button');
+      actionBtn.type = 'button';
+      actionBtn.textContent = options.actionLabel;
+      actionBtn.className =
+        'px-2.5 py-0.5 rounded-full text-xs font-semibold bg-white/20 hover:bg-white/30 text-white border border-white/35 transition-colors shrink-0';
+      actionBtn.addEventListener('click', () => {
+        options.onAction();
+        dismiss();
+      });
+      toast.appendChild(actionBtn);
+    }
+
+    container.appendChild(toast);
+
+    const durationMs = Number(options?.durationMs) > 0 ? Number(options.durationMs) : options?.actionLabel ? 6500 : 2400;
+    setTimeout(dismiss, durationMs);
   }
 
   // ==================== STORAGE & LEGACY V1 MIGRATION ====================
@@ -3016,6 +3147,29 @@
       }
     }
 
+    const overtimePill = document.getElementById('itinerary-day-overtime-pill');
+    if (overtimePill) {
+      let totalStayMins = 0;
+      let latestEndMins = 0;
+      for (const s of spots) {
+        const dur = normalizeDurationMins(s.durationMins) || 0;
+        totalStayMins += dur;
+        const st = parseTimeToMinutes(s.time);
+        if (st !== null) {
+          latestEndMins = Math.max(latestEndMins, st + dur);
+        }
+      }
+      const isOvertime = spots.length >= 3 && (latestEndMins >= 22 * 60 + 30 || totalStayMins >= 10 * 60);
+      overtimePill.classList.toggle('hidden', !isOvertime);
+      overtimePill.classList.toggle('inline-flex', isOvertime);
+      if (isOvertime) {
+        overtimePill.title =
+          latestEndMins >= 22 * 60 + 30
+            ? `當日最晚行程結束於 ${formatExactMinutesToTime(latestEndMins)}，建議適度精簡`
+            : `當日已安排停留總時長達 ${Math.round((totalStayMins / 60) * 10) / 10} 小時，行程較滿`;
+      }
+    }
+
     if (spots.length === 0) {
       timelineEl.className = 'relative';
       timelineEl.innerHTML = `
@@ -3068,6 +3222,24 @@
           isIntercityCard && Boolean(spot.location) && !isLocationRedundantWithTitle(spot.name, spot.location);
         const prevSpot = idx > 0 ? displaySpots[idx - 1] : null;
         const hasTimeInversion = prevSpot && isTimeEarlier(spot.time, prevSpot.time);
+        const explicitDurationMins = normalizeDurationMins(spot.durationMins);
+        const curStartMins = parseTimeToMinutes(spot.time);
+        const timeRangeLabel =
+          explicitDurationMins && curStartMins !== null
+            ? `${escapeHtml(spot.time)} - ${formatExactMinutesToTime(curStartMins + explicitDurationMins)}`
+            : escapeHtml(spot.time || '--:--');
+        const durationBadgeText = explicitDurationMins ? formatDurationBadgeText(explicitDurationMins) : '';
+        let hasFixedConflict = false;
+        if (prevSpot && spot.isFixed === true && curStartMins !== null) {
+          const prevStart = parseTimeToMinutes(prevSpot.time);
+          if (prevStart !== null) {
+            const prevLeave = prevStart + (normalizeDurationMins(prevSpot.durationMins) || 0);
+            const prevTravel = getConfiguredTravelMinutesBetween(prevSpot, spot, trip);
+            if (prevLeave + prevTravel > curStartMins) {
+              hasFixedConflict = true;
+            }
+          }
+        }
         const nextSpot = displaySpots[idx + 1];
         const skipLeg = nextSpot ? shouldSkipIntracityLeg(spot, nextSpot) : true;
         const legBadgeHtml =
@@ -3113,8 +3285,23 @@
                     class="forest-checkbox shrink-0 cursor-pointer"
                   />
                   <span class="font-mono text-xs font-semibold px-2.5 py-1 rounded-lg bg-cream-50 border border-cream-300 ${isCompleted ? 'text-ink-muted' : 'text-ink'}">
-                    ${escapeHtml(spot.time || '--:--')}
+                    ${timeRangeLabel}
                   </span>
+                  ${
+                    durationBadgeText
+                      ? `<span class="inline-flex items-center gap-0.5 text-[10px] px-2 py-0.5 rounded-full bg-forest-sage-soft/80 text-forest-sage-dark border border-forest-sage/25 font-medium">⏱️ ${escapeHtml(durationBadgeText)}</span>`
+                      : ''
+                  }
+                  ${
+                    spot.isFixed === true
+                      ? '<span class="inline-flex items-center gap-0.5 text-[10px] px-2 py-0.5 rounded-full bg-cream-200 text-ink-muted border border-cream-300 font-medium" title="固定時間錨點：自動順推與排順路時不移動">🔒 固定</span>'
+                      : ''
+                  }
+                  ${
+                    hasFixedConflict
+                      ? '<span class="inline-flex items-center gap-0.5 text-[10px] px-2 py-0.5 rounded-full bg-forest-rose-soft text-forest-rose-dark border border-forest-rose/30 font-medium" title="前一站離開加交通時間已晚於此固定行程開始時間">⚠️ 與前段時間重疊</span>'
+                      : ''
+                  }
                   <span class="text-[11px] font-medium px-2.5 py-0.5 rounded-full ${meta.bg} ${meta.text}">
                     ${escapeHtml(spot.category || '景點')}${!needsLoc ? ' · 免定位' : ''}
                   </span>
@@ -4438,6 +4625,21 @@
     container.appendChild(wrap);
   }
 
+  function syncDurationPresetPills(rawVal) {
+    const num = normalizeDurationMins(rawVal);
+    document.querySelectorAll('#spot-duration-presets [data-duration-preset]').forEach((btn) => {
+      const preset = btn.dataset.durationPreset;
+      if (preset === 'clear') return;
+      const isActive = num !== null && Number(preset) === num;
+      btn.classList.toggle('bg-forest-sage', isActive);
+      btn.classList.toggle('text-white', isActive);
+      btn.classList.toggle('border-forest-sage', isActive);
+      btn.classList.toggle('bg-cream-100', !isActive);
+      btn.classList.toggle('text-ink-muted', !isActive);
+      btn.classList.toggle('border-cream-300', !isActive);
+    });
+  }
+
   function openSpotModal(spot = null) {
     ensureSpotMealFieldsInModal();
     const modal = document.getElementById('spot-modal');
@@ -4452,6 +4654,11 @@
     daySelect.innerHTML = optionsHtml;
     setCustomCategoryManagerOpen(false);
 
+    const durationEl = document.getElementById('spot-duration-mins');
+    const isFixedEl = document.getElementById('spot-is-fixed');
+    const openTimeEl = document.getElementById('spot-open-time');
+    const closeTimeEl = document.getElementById('spot-close-time');
+    const constraintsDetailsEl = document.getElementById('spot-constraints-details');
     const planBEl = document.getElementById('spot-plan-b');
     const closingEl = document.getElementById('spot-cutoff-alert');
     const statusEl = document.getElementById('spot-booking-status');
@@ -4466,6 +4673,15 @@
       document.getElementById('spot-edit-id').value = spot.id;
       daySelect.value = Math.min(Number(spot.day) || 1, totalDays);
       document.getElementById('spot-time').value = spot.time || '09:30';
+      const durVal = normalizeDurationMins(spot.durationMins);
+      if (durationEl) durationEl.value = durVal ? String(durVal) : '';
+      if (isFixedEl) isFixedEl.checked = Boolean(spot.isFixed);
+      if (openTimeEl) openTimeEl.value = spot.openTime || '';
+      if (closeTimeEl) closeTimeEl.value = spot.closeTime || '';
+      if (constraintsDetailsEl) {
+        constraintsDetailsEl.open = Boolean(spot.isFixed || spot.openTime || spot.closeTime);
+      }
+      syncDurationPresetPills(durVal);
       document.getElementById('spot-name').value = spot.name || '';
       populateSpotCategorySelect(spot.category || '景點');
       document.getElementById('spot-location').value = spot.location || '';
@@ -4484,6 +4700,12 @@
       document.getElementById('spot-edit-id').value = '';
       daySelect.value = uiState.activeDay;
       document.getElementById('spot-time').value = '10:00';
+      if (durationEl) durationEl.value = '';
+      if (isFixedEl) isFixedEl.checked = false;
+      if (openTimeEl) openTimeEl.value = '';
+      if (closeTimeEl) closeTimeEl.value = '';
+      if (constraintsDetailsEl) constraintsDetailsEl.open = false;
+      syncDurationPresetPills(null);
       document.getElementById('spot-name').value = '';
       populateSpotCategorySelect('景點');
       document.getElementById('spot-location').value = '';
@@ -5487,6 +5709,21 @@
       }
     });
 
+    // Quick Duration Preset Pills <-> #spot-duration-mins Two-Way Sync
+    document.getElementById('spot-duration-presets')?.addEventListener('click', (e) => {
+      const btn = e.target.closest('[data-duration-preset]');
+      if (!btn) return;
+      const input = document.getElementById('spot-duration-mins');
+      if (!input) return;
+      const preset = btn.dataset.durationPreset;
+      input.value = preset === 'clear' ? '' : preset;
+      syncDurationPresetPills(input.value);
+    });
+
+    document.getElementById('spot-duration-mins')?.addEventListener('input', (e) => {
+      syncDurationPresetPills(e.target.value);
+    });
+
     document.getElementById('spot-form').addEventListener('submit', (e) => {
       e.preventDefault();
       const trip = getActiveTrip();
@@ -5494,9 +5731,17 @@
       const rawCat = document.getElementById('spot-category').value;
       const safeCat = rawCat && rawCat !== ADD_CUSTOM_CATEGORY_SENTINEL ? rawCat : lastValidSpotCategory || '景點';
       const cutoffVal = document.getElementById('spot-cutoff-alert')?.value.trim() || '';
+      const durationMins = normalizeDurationMins(document.getElementById('spot-duration-mins')?.value);
+      const isFixed = Boolean(document.getElementById('spot-is-fixed')?.checked);
+      const openTime = document.getElementById('spot-open-time')?.value || '';
+      const closeTime = document.getElementById('spot-close-time')?.value || '';
       const spotData = {
         day: Number(document.getElementById('spot-day').value) || 1,
         time: document.getElementById('spot-time').value,
+        durationMins,
+        isFixed,
+        openTime,
+        closeTime,
         name: document.getElementById('spot-name').value.trim(),
         category: safeCat,
         location: document.getElementById('spot-location').value.trim(),
@@ -5514,22 +5759,70 @@
 
       if (!spotData.name) return;
 
+      let savedSpotId = editId;
+      let shouldCascade = false;
+
       if (editId) {
         const idx = trip.itinerary.findIndex((s) => s.id === editId);
         if (idx !== -1) {
-          trip.itinerary[idx] = { ...trip.itinerary[idx], ...spotData };
-          showToast('已更新行程景點', 'success');
+          const prevSpot = trip.itinerary[idx];
+          const prevDur = normalizeDurationMins(prevSpot.durationMins);
+          const prevTime = prevSpot.time || '';
+          const timeChanged = (spotData.time || '') !== prevTime;
+          const durChanged = durationMins !== prevDur;
+          shouldCascade = timeChanged || durChanged;
+          trip.itinerary[idx] = { ...prevSpot, ...spotData };
         }
       } else {
-        trip.itinerary.push({ id: uid('spot'), ...spotData });
-        showToast('已新增行程景點', 'success');
+        savedSpotId = uid('spot');
+        trip.itinerary.push({ id: savedSpotId, ...spotData });
+        shouldCascade = Boolean(durationMins && durationMins > 0);
       }
 
       uiState.activeDay = spotData.day;
+
+      let cascadeResult = { shiftedCount: 0, conflict: null, snapshot: null };
+      if (shouldCascade && savedSpotId) {
+        cascadeResult = autoCascadeAfterSpotSave(trip, spotData.day, savedSpotId);
+      }
+
       saveState();
       renderAll();
       window.TravelMapUI?.refresh?.();
       closeSpotModal();
+
+      if (cascadeResult.shiftedCount > 0 && Array.isArray(cascadeResult.snapshot)) {
+        const undoSnapshot = cascadeResult.snapshot;
+        const targetDay = spotData.day;
+        showToast(`已依停留時間自動順推後續 ${cascadeResult.shiftedCount} 個行程`, 'success', {
+          actionLabel: '復原',
+          durationMs: 6500,
+          onAction: () => {
+            const activeTrip = getActiveTrip();
+            const snapMap = new Map(undoSnapshot.map((item) => [item.id, item.time]));
+            for (const s of activeTrip.itinerary || []) {
+              if (Number(s.day) === targetDay && snapMap.has(s.id)) {
+                s.time = snapMap.get(s.id);
+              }
+            }
+            saveState();
+            renderAll();
+            window.TravelMapUI?.refresh?.();
+            showToast('已復原順推前的行程時間', 'info');
+          },
+        });
+      } else {
+        showToast(editId ? '已更新行程景點' : '已新增行程景點', 'success');
+      }
+
+      if (cascadeResult.conflict) {
+        const c = cascadeResult.conflict;
+        showToast(
+          `⚠️ 與固定行程「${c.spotName}（${c.fixedTime}）」衝突：前段預計 ${c.arriveTime} 抵達（超出 ${c.overMins} 分鐘）`,
+          'warning',
+          { durationMs: 6500 }
+        );
+      }
     });
 
     document.getElementById('itinerary-day-vouchers-bar')?.addEventListener('click', async (e) => {
