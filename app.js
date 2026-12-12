@@ -863,6 +863,12 @@
     return km <= 1.2 ? 'walk' : 'transit';
   }
 
+  function legModeToEngineMode(mode) {
+    if (mode === 'walk' || mode === 'walking') return 'walking';
+    if (mode === 'drive' || mode === 'driving') return 'driving';
+    return 'transit';
+  }
+
   function formatLegDistanceText(km, mode = 'transit', isMainland = false) {
     const roundedKm = Math.max(0.1, Math.round(km * 10) / 10).toFixed(1);
     if (mode === 'walk') {
@@ -870,13 +876,16 @@
       return `步行約 ${walkMin} 分鐘（${roundedKm} 公里 · 步行規劃）`;
     }
     if (mode === 'drive') {
-      const speedKmh = km > 20 ? 38 : 24;
+      const speedKmh = km > 20 ? 38 : 26;
       const driveMin = Math.max(3, Math.round((km / speedKmh) * 60) + 4);
       return `駕車約 ${driveMin} 分鐘（${roundedKm} 公里 · ${isMainland ? '高德駕車' : '駕車路線'}）`;
     }
-    const transitMin = Math.max(8, Math.round((km / 26) * 60) + 10);
+    const transitMin =
+      km >= 10
+        ? Math.max(15, Math.round((km / 42) * 60))
+        : Math.max(8, Math.round((km / 26) * 60) + 6);
     return isMainland
-      ? `地鐵／軌道約 ${transitMin} 分鐘（${roundedKm} 公里 · 高德地鐵優先）`
+      ? `地鐵／軌道約 ${transitMin} 分鐘（${roundedKm} 公里 · 地鐵優先）`
       : `大眾運輸約 ${transitMin} 分鐘（${roundedKm} 公里）`;
   }
 
@@ -1232,6 +1241,13 @@
     return `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}`;
   }
 
+  function formatExactMinutesToTime(totalMins) {
+    const safe = Math.min(Math.max(Math.round(Number(totalMins) || 0), 0), 23 * 60 + 59);
+    const h = Math.floor(safe / 60);
+    const m = safe % 60;
+    return `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}`;
+  }
+
   function getDefaultStayMinutes(spot) {
     const cat = spot?.category || '景點';
     if (cat === '美食' || cat === '購物') return 60;
@@ -1250,6 +1266,11 @@
   function parseStayMinutes(spot) {
     if (spot?.hotelRole === 'depart' || spot?.hotelRole === 'return') return 0;
     if (spot?.hotelRole === 'checkin' || spot?.hotelRole === 'checkout') return 25;
+    if (isArrivalAirportSpot(spot)) {
+      const m = String(spot?.notes || '').match(/(?:通關|出站|緩衝|缓冲)[^\d]{0,6}(\d{2,3})\s*(?:分鐘|分钟|分|min)/i);
+      if (m && Number(m[1]) >= 15 && Number(m[1]) <= 180) return Number(m[1]);
+      return 60;
+    }
 
     const rawNotes = String(spot?.notes || '').trim();
     if (rawNotes) {
@@ -1294,22 +1315,44 @@
     return getDefaultStayMinutes(spot);
   }
 
-  function estimateIntracityTravelMinutes(fromSpot, toSpot) {
-    if (isAirportTransferSpot(toSpot)) {
-      if (hasValidCoords(fromSpot) && hasValidCoords(toSpot)) {
-        const km = haversineKm(fromSpot.lat, fromSpot.lon, toSpot.lat, toSpot.lon);
-        if (km <= 120) {
-          return Math.max(45, Math.min(75, Math.round((km / 40) * 60) + 10));
-        }
-      }
-      return 60; // 市區前往機場預設車程 60 分鐘
+  function estimateIntracityTravelMinutes(fromSpot, toSpot, resolvedLegs = null, trip = null) {
+    const legKey = fromSpot?.id && toSpot?.id ? `${fromSpot.id}->${toSpot.id}` : '';
+    if (legKey && resolvedLegs instanceof Map && resolvedLegs.has(legKey)) {
+      const exactMins = Number(resolvedLegs.get(legKey)?.durationMins);
+      if (Number.isFinite(exactMins) && exactMins > 0) return exactMins;
     }
+
     if (hasValidCoords(fromSpot) && hasValidCoords(toSpot) && !shouldSkipIntracityLeg(fromSpot, toSpot)) {
       const km = haversineKm(fromSpot.lat, fromSpot.lon, toSpot.lat, toSpot.lon);
-      if (km <= 1.2) {
-        return Math.max(10, Math.round((km / 4.2) * 60));
+      const legMode = resolveLegTransportMode(fromSpot, km);
+      const engineMode = legModeToEngineMode(legMode);
+      const cached = window.TravelMapCore?.getCachedRoute?.(
+        { lat: fromSpot.lat, lon: fromSpot.lon },
+        { lat: toSpot.lat, lon: toSpot.lon },
+        engineMode,
+        trip || getActiveTrip()
+      );
+      if (cached && Number.isFinite(cached.durationSeconds) && cached.durationSeconds > 0) {
+        return Math.max(1, Math.round(cached.durationSeconds / 60));
       }
-      return Math.max(15, Math.min(90, Math.round((km / 20) * 60) + 10));
+
+      if (legMode === 'walk') {
+        return Math.max(2, Math.round((km / 4.5) * 60));
+      }
+      if (legMode === 'drive') {
+        const speedKmh = km > 20 ? 38 : 26;
+        return Math.max(3, Math.round((km / speedKmh) * 60) + 4);
+      }
+      if (isAirportTransferSpot(toSpot) && km <= 120) {
+        return Math.max(35, Math.min(85, Math.round((km / 42) * 60)));
+      }
+      return km >= 10
+        ? Math.max(15, Math.round((km / 42) * 60))
+        : Math.max(8, Math.round((km / 26) * 60) + 6);
+    }
+
+    if (isAirportTransferSpot(toSpot)) {
+      return 60; // 市區前往機場預設車程 60 分鐘
     }
     // 未預訂或無座標的酒店往返保留 25 分鐘合理市區車程緩衝
     if (fromSpot?.hotelRole || toSpot?.hotelRole || fromSpot?.category === '住宿' || toSpot?.category === '住宿') {
@@ -1335,7 +1378,7 @@
    * 4. 一般市內景點依「上一站時間＋parseStayMinutes(上一站)＋兩站交通時間」依序順推（整 5 分鐘），
    *    確保上一站逛完才銜接下一站，且不超過後方最近固定錨點。
    */
-  function recalculateDayTimeline(daySpots, trip = null) {
+  function recalculateDayTimeline(daySpots, trip = null, resolvedLegs = null) {
     if (!Array.isArray(daySpots) || daySpots.length === 0) return;
 
     const plannedMins = new Array(daySpots.length).fill(null);
@@ -1367,7 +1410,7 @@
         const flightMins = parseTimeToMinutes(daySpots[flightIdx].time);
         const bufferMins = extractAirportBufferMinutes(s);
         const prevSpot = i > 0 ? daySpots[i - 1] : null;
-        const travelMins = prevSpot ? estimateIntracityTravelMinutes(prevSpot, s) : 60;
+        const travelMins = prevSpot ? estimateIntracityTravelMinutes(prevSpot, s, resolvedLegs, trip) : 60;
         const suggestedLeave = roundToNearest5(Math.max(30, flightMins - bufferMins - travelMins));
         plannedMins[i] = Math.min(suggestedLeave, roundToNearest5(Math.max(0, flightMins - 30)));
         lockedFlags[i] = true;
@@ -1400,12 +1443,12 @@
           // 跨城抵達航班：若下一站是「抵達機場」地面節點則緊接落地時間；若是市區景點或酒店則加 60 分鐘通關領行李緩衝＋車程
           targetMins = isArrivalAirportSpot(s)
             ? roundToNearest5(prevFlightArrival)
-            : roundToNearest5(prevFlightArrival + 60 + estimateIntracityTravelMinutes(prevSpot, s));
+            : roundToNearest5(prevFlightArrival + 60 + estimateIntracityTravelMinutes(prevSpot, s, resolvedLegs, trip));
         } else {
           const prevMins =
             plannedMins[i - 1] !== null ? plannedMins[i - 1] : parseTimeToMinutes(prevSpot.time) ?? 9 * 60;
           const stayMins = parseStayMinutes(prevSpot);
-          const travelMins = estimateIntracityTravelMinutes(prevSpot, s);
+          const travelMins = estimateIntracityTravelMinutes(prevSpot, s, resolvedLegs, trip);
           targetMins = roundToNearest5(prevMins + stayMins + travelMins);
         }
       }
@@ -1423,6 +1466,61 @@
     for (let i = 0; i < daySpots.length; i++) {
       if (plannedMins[i] !== null && !isFixedTimeAnchor(daySpots[i])) {
         daySpots[i].time = formatMinutesToTime(plannedMins[i]);
+      }
+    }
+  }
+
+  function recalculateActiveDayWithLegs(resolvedLegs, options = {}) {
+    const trip = getActiveTrip();
+    const daySpots = getSortedDaySpots(uiState.activeDay, trip);
+    if (daySpots.length < 2) return;
+
+    const beforeTimes = daySpots.map((s) => s.time || '');
+    const cascadeFromSpotId = options?.cascadeFromSpotId || null;
+
+    if (cascadeFromSpotId) {
+      const startIdx = daySpots.findIndex((s) => s.id === cascadeFromSpotId);
+      if (startIdx >= 0 && startIdx < daySpots.length - 1) {
+        for (let i = startIdx + 1; i < daySpots.length; i++) {
+          const cur = daySpots[i];
+          if (isFixedTimeAnchor(cur)) continue;
+
+          const prev = daySpots[i - 1];
+          const prevFlightArrival = extractFlightArrivalMinutes(prev);
+          let nextMins;
+          if (prevFlightArrival !== null) {
+            nextMins = isArrivalAirportSpot(cur)
+              ? prevFlightArrival
+              : prevFlightArrival + 60 + estimateIntracityTravelMinutes(prev, cur, resolvedLegs, trip);
+          } else {
+            const prevMins = parseTimeToMinutes(prev.time) ?? 9 * 60;
+            const stayMins = parseStayMinutes(prev);
+            const travelMins = estimateIntracityTravelMinutes(prev, cur, resolvedLegs, trip);
+            nextMins = prevMins + stayMins + travelMins;
+          }
+          cur.time = formatExactMinutesToTime(nextMins);
+        }
+      }
+    } else {
+      recalculateDayTimeline(daySpots, trip, resolvedLegs);
+    }
+
+    let shiftedCount = 0;
+    for (let i = 0; i < daySpots.length; i++) {
+      if ((daySpots[i].time || '') !== beforeTimes[i]) shiftedCount++;
+    }
+
+    if (shiftedCount > 0) {
+      saveState();
+      renderItinerary();
+      window.TravelMapUI?.refreshTimelineLegs?.({ cascadeTimeline: false });
+    }
+
+    if (options?.changedModeLabel) {
+      if (shiftedCount > 0) {
+        showToast(`已切換為「${options.changedModeLabel}」，並自動順延後續 ${shiftedCount} 個行程時間`);
+      } else {
+        showToast(`已切換為「${options.changedModeLabel}」`);
       }
     }
   }
@@ -5319,10 +5417,35 @@
         const trip = getActiveTrip();
         const target = (trip.itinerary || []).find((s) => s.id === spotId);
         if (target && ['walk', 'transit', 'drive'].includes(mode)) {
+          const modeLabelMap = {
+            walk: '🚶 步行',
+            transit: '🚇 公交（地鐵優先）',
+            drive: '🚗 駕車',
+          };
+          const changedModeLabel = modeLabelMap[mode] || mode;
           target.legTransportMode = mode;
           saveState();
           renderItinerary();
-          window.TravelMapUI?.refreshTimelineLegs?.();
+
+          const legEl = document.querySelector(`[data-leg-from-id="${CSS.escape(spotId)}"]`);
+          const legTextEl = legEl?.querySelector('[data-leg-text]');
+          if (legTextEl) {
+            legTextEl.textContent = '正在重新計算路線時間…';
+          }
+
+          if (typeof window.TravelMapUI?.refreshTimelineLegs === 'function') {
+            await window.TravelMapUI.refreshTimelineLegs({
+              allowHeadless: true,
+              cascadeTimeline: true,
+              cascadeFromSpotId: spotId,
+              changedModeLabel,
+            });
+          } else {
+            recalculateActiveDayWithLegs(null, {
+              cascadeFromSpotId: spotId,
+              changedModeLabel,
+            });
+          }
         }
         return;
       }
@@ -6185,6 +6308,7 @@
     buildBookingStatusBadgeHtml,
     resolveLegTransportMode,
     formatLegDistanceText,
+    recalculateActiveDayWithLegs,
     getStore: () => store,
     getLocalUpdatedAt,
     applyCloudStore,

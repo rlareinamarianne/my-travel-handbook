@@ -499,8 +499,9 @@
       : 0;
     const roadFactor = mode === 'walking' ? 1.2 : 1.28;
     const approxMeters = meters * roadFactor;
-    // 大眾運輸降級估算：長距離（>=10km，如機場線／地鐵快線）採 42 km/h（約 11.67 m/s）；市區短途採 24 km/h
-    const transitSpeedMps = meters >= 10000 ? 42 / 3.6 : 24 / 3.6;
+    // 大眾運輸降級估算（地鐵為主、公車為補充）：
+    // 長距離（>=10km，如機場線／地鐵快線）採 42 km/h；市區中程（>=2km，優先地鐵）採 26 km/h；短程接駁採 18 km/h
+    const transitSpeedMps = meters >= 10000 ? 42 / 3.6 : meters >= 2000 ? 26 / 3.6 : 18 / 3.6;
     const speedMap = {
       walking: 1.25, // ~4.5 km/h
       driving: 8.5, // ~30.6 km/h
@@ -509,6 +510,8 @@
     const speed = speedMap[mode] || speedMap.walking;
     const durationSeconds = Math.max(120, Math.round(approxMeters / speed));
     const displayNote = note && !note.includes('估算') ? `${note}（估算）` : note || '估算';
+    const transitSubType =
+      mode === 'transit' ? (meters >= 2000 ? 'subway' : 'bus') : undefined;
     return {
       distanceMeters: Math.round(approxMeters),
       durationSeconds,
@@ -517,7 +520,7 @@
         { lat: Number(toWgs84.lat), lon: Number(toWgs84.lon) },
       ],
       mode,
-      transitSubType: mode === 'transit' && meters >= 10000 ? 'subway' : undefined,
+      transitSubType,
       estimated: true,
       source: 'haversine',
       note: displayNote,

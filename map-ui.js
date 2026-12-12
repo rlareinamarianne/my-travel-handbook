@@ -464,7 +464,8 @@
         if (app().shouldSkipIntracityLeg?.(validSpots[i], validSpots[i + 1])) continue;
         const fromWgs = { lat: validSpots[i].lat, lon: validSpots[i].lon };
         const toWgs = { lat: validSpots[i + 1].lat, lon: validSpots[i + 1].lon };
-        const route = await core().planRoute(fromWgs, toWgs, travelMode, trip);
+        const legMode = resolveEffectiveLegMode(validSpots[i], validSpots[i + 1]);
+        const route = await core().planRoute(fromWgs, toWgs, legMode, trip);
         if (myToken !== syncToken) return;
         if (Array.isArray(route?.segmentsWgs84) && route.segmentsWgs84.length > 0) {
           // 大眾運輸分段繪製：步行接駁段以虛線顯示，公交／地鐵段以實線顯示
@@ -499,9 +500,30 @@
   }
 
   // ==================== TIMELINE LEG CONNECTORS AUTO-RECALCULATION ====================
+  function mapLegModeToEngineMode(legMode) {
+    if (legMode === 'walk' || legMode === 'walking') return 'walking';
+    if (legMode === 'drive' || legMode === 'driving') return 'driving';
+    if (legMode === 'transit') return 'transit';
+    return null;
+  }
+
+  function resolveEffectiveLegMode(fromSpot, toSpot) {
+    const explicit = mapLegModeToEngineMode(fromSpot?.legTransportMode);
+    if (explicit) return explicit;
+    if (typeof app()?.resolveLegTransportMode === 'function' && hasValidWgs84(fromSpot) && hasValidWgs84(toSpot)) {
+      const km = window.TravelGeo
+        ? window.TravelGeo.haversineMeters(fromSpot.lat, fromSpot.lon, toSpot.lat, toSpot.lon) / 1000
+        : 0;
+      const appDefault = mapLegModeToEngineMode(app().resolveLegTransportMode(fromSpot, km));
+      if (appDefault) return appDefault;
+    }
+    return travelMode;
+  }
+
   function resolveLegDisplayMeta(route) {
     if (route?.mode === 'transit') {
       if (route.transitSubType === 'subway') return { icon: '🚇', label: '地鐵／軌道' };
+      if (route.transitSubType === 'subway_bus') return { icon: '🚇', label: '地鐵＋公車' };
       if (route.transitSubType === 'bus') return { icon: '🚌', label: '公車' };
       if (route.transitSubType === 'walk') return { icon: '🚶', label: '步行' };
       return { icon: '🚇', label: '大眾運輸' };
@@ -526,6 +548,7 @@
     const trip = app().getState();
     const spotsById = new Map((trip.itinerary || []).map((s) => [s.id, s]));
     const resolvedLegs = new Map();
+    const allowHeadless = Boolean(options.allowHeadless);
 
     await Promise.all(
       legEls.map(async (el) => {
@@ -534,11 +557,13 @@
         if (!hasValidWgs84(fromSpot) || !hasValidWgs84(toSpot)) return;
         if (app().shouldSkipIntracityLeg?.(fromSpot, toSpot)) return;
 
+        const legMode = resolveEffectiveLegMode(fromSpot, toSpot);
         const route = await core().planRoute(
           { lat: fromSpot.lat, lon: fromSpot.lon },
           { lat: toSpot.lat, lon: toSpot.lon },
-          travelMode,
-          trip
+          legMode,
+          trip,
+          { allowHeadless }
         );
         if (myToken !== legToken) return;
         const textSpan = el.querySelector('[data-leg-text]');
@@ -548,6 +573,7 @@
           resolvedLegs.set(`${fromSpot.id}->${toSpot.id}`, {
             durationMins: mins,
             distanceKm: Math.round(((route.distanceMeters || 0) / 1000) * 100) / 100,
+            mode: legMode,
             source: route.source || 'route',
             estimated: Boolean(route.estimated),
           });
@@ -558,10 +584,13 @@
     if (
       options.cascadeTimeline &&
       myToken === legToken &&
-      resolvedLegs.size > 0 &&
+      (resolvedLegs.size > 0 || options.cascadeFromSpotId) &&
       typeof app().recalculateActiveDayWithLegs === 'function'
     ) {
-      app().recalculateActiveDayWithLegs(resolvedLegs);
+      app().recalculateActiveDayWithLegs(resolvedLegs, {
+        cascadeFromSpotId: options.cascadeFromSpotId || null,
+        changedModeLabel: options.changedModeLabel || '',
+      });
     }
   }
 

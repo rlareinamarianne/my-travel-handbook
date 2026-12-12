@@ -460,7 +460,8 @@
             }
           }
 
-          const transitSubType = hasSubway ? 'subway' : hasBus ? 'bus' : 'transit';
+          const transitSubType =
+            hasSubway && hasBus ? 'subway_bus' : hasSubway ? 'subway' : hasBus ? 'bus' : 'transit';
           return {
             plan,
             totalDist: Math.max(0, Math.round(totalDist)),
@@ -546,10 +547,16 @@
         let allCandidatePlans = [...primaryPlans];
         let best = selectOptimalTransferPlan(allCandidatePlans);
 
-        // 若長距離（>=10km）且未命中高速純地鐵方案（或平均時速 < 28 km/h），補查「最少換乘」與「最少步行」方案擇優
+        // 在有地鐵的城市確保「地鐵為主、公車為補充」：
+        // 1. 若市內移動（>=1.5km）首輪 LEAST_TIME 未命中地鐵方案，補查 LEAST_TRANSFER / LEAST_WALK 尋找地鐵路線
+        // 2. 若長距離（>=10km）且未命中高速純地鐵方案（或平均時速 < 28 km/h），同樣補查擇優
         const bestSpeedKmh =
           best && best.totalTime > 0 ? (best.totalDist / 1000) / (best.totalTime / 3600) : 0;
-        if (!best || (best.totalDist >= 10000 && (!best.hasSubway || best.hasBus || bestSpeedKmh < 28))) {
+        const shouldSearchMoreSubway =
+          !best ||
+          (!best.hasSubway && best.totalDist >= 1500) ||
+          (best.totalDist >= 10000 && (best.hasBus || bestSpeedKmh < 28));
+        if (shouldSearchMoreSubway) {
           const [leastTransferPlans, leastWalkPlans] = await Promise.all([
             queryAmapTransferOnce(AMap, city, originGcj, destGcj, AMap.TransferPolicy?.LEAST_TRANSFER ?? 2),
             queryAmapTransferOnce(AMap, city, originGcj, destGcj, AMap.TransferPolicy?.LEAST_WALK ?? 3),
@@ -595,8 +602,10 @@
             ? '高德地鐵路線（估算）'
             : best.transitSubType === 'subway'
             ? '高德地鐵優先'
+            : best.transitSubType === 'subway_bus'
+            ? '地鐵為主・公車接駁'
             : best.transitSubType === 'bus'
-            ? '高德公車規劃'
+            ? '高德公車補充'
             : '高德大眾運輸';
           window.TravelMapCore.recordAmapUsage('route');
           return {
