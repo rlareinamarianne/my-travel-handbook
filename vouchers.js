@@ -989,7 +989,7 @@
 
   function buildHotelCardHtml(v) {
     const nights = calculateNights(v.date, v.endDate);
-    const nightsBadge = nights > 0 ? `共 ${nights} 晚` : '住宿確認';
+    const nightsBadge = `${nights > 0 ? `共 ${nights} 晚` : '住宿確認'}${v.includesBreakfast ? ' · 🍳 含早' : ''}`;
     const mapQuery = [v.hotelName, v.address].filter(Boolean).join(' ');
     const dualMapHtml = mapQuery
       ? app().buildDualMapButtonsHtml(mapQuery, { name: v.hotelName, location: v.address })
@@ -1414,7 +1414,25 @@
     hydrateVoucherImages(listEl);
   }
 
+  function ensureVoucherHotelBreakfastCheckbox() {
+    const addrInput = document.getElementById('voucher-address');
+    if (!addrInput || document.getElementById('voucher-hotel-breakfast-wrap')) return;
+    const container = document.getElementById('voucher-fields-hotel') || addrInput.closest('div')?.parentElement;
+    if (!container) return;
+    const wrap = document.createElement('div');
+    wrap.id = 'voucher-hotel-breakfast-wrap';
+    wrap.className = 'pt-1';
+    wrap.innerHTML = `
+      <label class="inline-flex items-center gap-2 cursor-pointer text-xs font-medium text-ink bg-cream-100/90 px-3 py-2 rounded-xl border border-cream-300/80">
+        <input type="checkbox" id="voucher-hotel-breakfast" class="forest-checkbox" />
+        <span>🍳 住宿含早餐（同步行程時自動於早晨標註酒店早餐，未勾選則留空）</span>
+      </label>
+    `;
+    container.appendChild(wrap);
+  }
+
   function openVoucherModal(voucher = null, focusSmartPaste = false) {
+    ensureVoucherHotelBreakfastCheckbox();
     const modal = document.getElementById('voucher-modal');
     if (!modal) return;
     const trip = app().getState();
@@ -1445,6 +1463,8 @@
       document.getElementById('voucher-hotel-name').value = voucher.hotelName || '';
       document.getElementById('voucher-room-type').value = voucher.roomType || '';
       document.getElementById('voucher-address').value = voucher.address || '';
+      const vchBfEl = document.getElementById('voucher-hotel-breakfast');
+      if (vchBfEl) vchBfEl.checked = Boolean(voucher.includesBreakfast);
 
       document.getElementById('voucher-ticket-title').value = voucher.ticketTitle || '';
       document.getElementById('voucher-venue').value = voucher.venue || '';
@@ -1523,6 +1543,8 @@
 
       const refuelInitEl = document.getElementById('voucher-car-refuel');
       if (refuelInitEl) refuelInitEl.checked = true;
+      const vchBfNewEl = document.getElementById('voucher-hotel-breakfast');
+      if (vchBfNewEl) vchBfNewEl.checked = false;
       document.getElementById('voucher-date').value = trip.startDate || '';
       document.getElementById('voucher-end-date').value = trip.endDate || '';
       const remCheck = document.getElementById('voucher-reminder-enabled');
@@ -1658,6 +1680,7 @@
       const nights = calculateNights(voucher.date, voucher.endDate);
       const noteParts = [];
       if (nights > 0) noteParts.push(`入住 ${nights} 晚（退房 ${voucher.endDate}）`);
+      if (voucher.includesBreakfast) noteParts.push('🍳 住宿含早餐');
       if (voucher.roomType) noteParts.push(`房型：${voucher.roomType}`);
       if (voucher.bookingRef) noteParts.push(`訂房編號：${voucher.bookingRef}`);
       if (voucher.notes) noteParts.push(voucher.notes);
@@ -1672,6 +1695,9 @@
         voucherId: voucher.id,
         voucherLeg: 'outbound',
         hotelRole: 'checkin',
+        hotelName: voucher.hotelName || '酒店',
+        nights,
+        includesBreakfast: Boolean(voucher.includesBreakfast),
       };
     } else {
       const noteParts = [];
@@ -1981,6 +2007,7 @@
         hotelName: document.getElementById('voucher-hotel-name').value.trim(),
         roomType: document.getElementById('voucher-room-type').value.trim(),
         address: document.getElementById('voucher-address').value.trim(),
+        includesBreakfast: type === 'hotel' && Boolean(document.getElementById('voucher-hotel-breakfast')?.checked),
         ticketTitle: document.getElementById('voucher-ticket-title').value.trim(),
         venue: document.getElementById('voucher-venue').value.trim(),
         date: document.getElementById('voucher-date').value,
