@@ -1777,15 +1777,9 @@
     // Close Modal Buttons
     document.getElementById('btn-close-voucher-modal')?.addEventListener('click', closeVoucherModal);
     document.getElementById('btn-cancel-voucher-modal')?.addEventListener('click', closeVoucherModal);
-    document.getElementById('voucher-modal')?.addEventListener('click', (e) => {
-      if (e.target.id === 'voucher-modal') closeVoucherModal();
-    });
 
     // Lightbox Close
     document.getElementById('btn-close-voucher-lightbox')?.addEventListener('click', closeLightbox);
-    document.getElementById('voucher-lightbox')?.addEventListener('click', (e) => {
-      if (e.target.id === 'voucher-lightbox') closeLightbox();
-    });
 
     // Filter Pills
     document.getElementById('voucher-filter-pills')?.addEventListener('click', (e) => {

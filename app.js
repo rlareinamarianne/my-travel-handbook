@@ -5047,9 +5047,6 @@
 
     document.getElementById('btn-close-trip-modal')?.addEventListener('click', closeTripModal);
     document.getElementById('btn-cancel-trip-modal')?.addEventListener('click', closeTripModal);
-    document.getElementById('trip-modal')?.addEventListener('click', (e) => {
-      if (e.target.id === 'trip-modal') closeTripModal();
-    });
 
     document.getElementById('trip-color-picker')?.addEventListener('click', (e) => {
       const btn = e.target.closest('[data-trip-color]');
@@ -5196,9 +5193,6 @@
 
     // Delete Trip Confirmation Modal
     document.getElementById('btn-cancel-delete-trip')?.addEventListener('click', closeDeleteTripModal);
-    document.getElementById('delete-trip-modal')?.addEventListener('click', (e) => {
-      if (e.target.id === 'delete-trip-modal') closeDeleteTripModal();
-    });
 
     document.getElementById('btn-confirm-delete-trip')?.addEventListener('click', async () => {
       const active = getActiveTrip();
@@ -5318,9 +5312,6 @@
     });
     document.getElementById('btn-close-hotel-schedule-modal')?.addEventListener('click', closeHotelScheduleModal);
     document.getElementById('btn-cancel-hotel-schedule')?.addEventListener('click', closeHotelScheduleModal);
-    document.getElementById('hotel-schedule-modal')?.addEventListener('click', (e) => {
-      if (e.target.id === 'hotel-schedule-modal') closeHotelScheduleModal();
-    });
 
     document.getElementById('hotel-schedule-form')?.addEventListener('submit', (e) => {
       e.preventDefault();
@@ -5377,9 +5368,6 @@
     });
 
     document.getElementById('btn-cancel-optimize-confirm')?.addEventListener('click', closeOptimizeConfirmModal);
-    document.getElementById('optimize-confirm-modal')?.addEventListener('click', (e) => {
-      if (e.target.id === 'optimize-confirm-modal') closeOptimizeConfirmModal();
-    });
     document.getElementById('btn-confirm-optimize-route')?.addEventListener('click', () => {
       closeOptimizeConfirmModal();
       optimizeActiveDayRoute();
@@ -5389,10 +5377,6 @@
     document.getElementById('btn-open-spot-modal').addEventListener('click', () => openSpotModal());
     document.getElementById('btn-close-spot-modal').addEventListener('click', closeSpotModal);
     document.getElementById('btn-cancel-spot-modal').addEventListener('click', closeSpotModal);
-
-    document.getElementById('spot-modal').addEventListener('click', (e) => {
-      if (e.target.id === 'spot-modal') closeSpotModal();
-    });
 
     document.addEventListener('keydown', (e) => {
       if (e.key === 'Escape') {
@@ -6592,9 +6576,6 @@
 
   document.getElementById('btn-close-transit-leg-modal')?.addEventListener('click', closeTransitLegModal);
   document.getElementById('btn-cancel-transit-leg')?.addEventListener('click', closeTransitLegModal);
-  document.getElementById('transit-leg-modal')?.addEventListener('click', (e) => {
-    if (e.target.id === 'transit-leg-modal') closeTransitLegModal();
-  });
 
   document.getElementById('btn-add-transit-transfer')?.addEventListener('click', () => {
     const current = collectTransitTransfersFromDom();

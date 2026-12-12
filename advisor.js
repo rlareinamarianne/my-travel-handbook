@@ -932,9 +932,6 @@ out center 60;`;
     document.getElementById('btn-open-ai-import-modal')?.addEventListener('click', openAiImportModal);
     document.getElementById('btn-close-ai-import-modal')?.addEventListener('click', closeAiImportModal);
     document.getElementById('btn-cancel-ai-import-modal')?.addEventListener('click', closeAiImportModal);
-    document.getElementById('ai-import-modal')?.addEventListener('click', (e) => {
-      if (e.target.id === 'ai-import-modal') closeAiImportModal();
-    });
 
     // Step 1: Copy AI Prompt
     document.getElementById('btn-copy-ai-prompt')?.addEventListener('click', async () => {

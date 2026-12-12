@@ -650,9 +650,6 @@ function closeCloudSyncModal() {
 function bindEvents() {
   document.getElementById('btn-open-cloud-sync')?.addEventListener('click', openCloudSyncModal);
   document.getElementById('btn-close-cloud-sync-modal')?.addEventListener('click', closeCloudSyncModal);
-  document.getElementById('cloud-sync-modal')?.addEventListener('click', (e) => {
-    if (e.target.id === 'cloud-sync-modal') closeCloudSyncModal();
-  });
 
   document.getElementById('btn-cloud-google-login')?.addEventListener('click', handleGoogleLogin);
   document.getElementById('btn-cloud-logout')?.addEventListener('click', handleLogout);

@@ -958,9 +958,6 @@
     document.getElementById('btn-open-map-settings')?.addEventListener('click', openMapSettingsModal);
     document.getElementById('btn-close-map-settings')?.addEventListener('click', closeMapSettingsModal);
     document.getElementById('btn-cancel-map-settings')?.addEventListener('click', closeMapSettingsModal);
-    document.getElementById('map-settings-modal')?.addEventListener('click', (e) => {
-      if (e.target.id === 'map-settings-modal') closeMapSettingsModal();
-    });
 
     // Password visibility toggles inside Map Settings Modal
     document.querySelectorAll('#map-settings-modal [data-toggle-pwd]').forEach((btn) => {

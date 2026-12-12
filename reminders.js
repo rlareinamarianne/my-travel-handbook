@@ -381,9 +381,6 @@
     document.getElementById('btn-open-reminder-settings')?.addEventListener('click', openReminderModal);
     document.getElementById('btn-close-reminder-modal')?.addEventListener('click', closeReminderModal);
     document.getElementById('btn-done-reminder-modal')?.addEventListener('click', closeReminderModal);
-    document.getElementById('reminder-settings-modal')?.addEventListener('click', (e) => {
-      if (e.target.id === 'reminder-settings-modal') closeReminderModal();
-    });
 
     // Per-trip reminder switches
     document.getElementById('toggle-reminder-depart-eve')?.addEventListener('change', (e) => {
