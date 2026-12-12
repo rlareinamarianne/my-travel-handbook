@@ -1122,9 +1122,9 @@ body.is-spot-dragging {
   display: none;
 }
 
-/* ---------- Print / Save as PDF (1 Day = 1 Full Page) ---------- */
+/* ---------- Print / Save as PDF (1:1 Match with Journal Generator 620px × 980px) ---------- */
 @page {
-  size: A4 portrait;
+  size: 620px 980px;
   margin: 0;
 }
 
@@ -1139,7 +1139,9 @@ body.is-spot-dragging {
 
   html,
   body {
-    width: 210mm !important;
+    width: 620px !important;
+    height: auto !important;
+    min-height: 0 !important;
     margin: 0 !important;
     padding: 0 !important;
     background: #FFFFFF !important;
@@ -1165,20 +1167,22 @@ body.is-spot-dragging {
     display: none !important;
   }
 
-  /* Show full multi-day journal print container */
+  /* Show full multi-day journal print container at exact 620px width */
   .journal-print-only {
     display: block !important;
-    width: 210mm !important;
+    width: 620px !important;
     margin: 0 !important;
     padding: 0 !important;
   }
 
   .journal-print-sheet {
+    display: flex !important;
+    flex-direction: column !important;
     position: relative !important;
-    width: 210mm !important;
-    height: 297mm !important;
-    min-height: 297mm !important;
-    max-width: none !important;
+    width: 620px !important;
+    height: 980px !important;
+    min-height: 980px !important;
+    max-width: 620px !important;
     margin: 0 !important;
     border: none !important;
     border-radius: 0 !important;
@@ -1195,6 +1199,27 @@ body.is-spot-dragging {
     page-break-after: auto !important;
     break-after: auto !important;
   }
+
+  /* Keep exact desktop 620×980 inner padding & sm: typography even though @page width is 620px (<640px) */
+  .journal-print-sheet .journal-page-inner {
+    padding: 30px 36px 28px 36px !important;
+  }
+
+  .journal-print-sheet .journal-page-body {
+    overflow: hidden !important;
+  }
+
+  .journal-print-sheet .sm\:text-sm { font-size: 0.875rem !important; line-height: 1.25rem !important; }
+  .journal-print-sheet .sm\:text-lg { font-size: 1.125rem !important; line-height: 1.75rem !important; }
+  .journal-print-sheet .sm\:text-xl { font-size: 1.25rem !important; line-height: 1.75rem !important; }
+  .journal-print-sheet .sm\:text-2xl { font-size: 1.5rem !important; line-height: 2rem !important; }
+  .journal-print-sheet .sm\:text-3xl { font-size: 1.875rem !important; line-height: 2.25rem !important; }
+  .journal-print-sheet .sm\:text-4xl { font-size: 2.25rem !important; line-height: 2.5rem !important; }
+  .journal-print-sheet .sm\:text-5xl { font-size: 3rem !important; line-height: 1 !important; }
+  .journal-print-sheet .sm\:p-4 { padding: 1rem !important; }
+  .journal-print-sheet .sm\:p-5 { padding: 1.25rem !important; }
+  .journal-print-sheet .sm\:col-span-2 { grid-column: span 2 / span 2 !important; }
+  .journal-print-sheet .sm\:col-span-10 { grid-column: span 10 / span 10 !important; }
 
   .sticker-controls {
     display: none !important;
