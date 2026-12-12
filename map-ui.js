@@ -258,13 +258,21 @@
     }
 
     listEl.innerHTML = spots
-      .map((s) => {
+      .map((s, idx) => {
         const isFlight = isFlightSpot(s);
         const hasCoord = !isFlight && hasValidWgs84(s);
         const badge = s._mapBadge || '•';
         const isAct = s.id === activeSpotId;
         const safeName = app().escapeHtml(s.name || '未命名景點');
         const safeTime = app().escapeHtml(s.time || '--:--');
+        const transitHintHtml =
+          idx < spots.length - 1 && app().hasTransitLeg?.(s)
+            ? `<div class="pl-6 pr-2 py-0.5 text-[10px] text-forest-sage-dark/90 leading-snug truncate" title="${app().escapeHtml(
+                app().formatTransitLegSummary(s.transitLeg, { compact: false, includeMinutes: true })
+              )}">↳ ${app().escapeHtml(
+                app().formatTransitLegSummary(s.transitLeg, { compact: true, includeMinutes: true })
+              )}</div>`
+            : '';
         if (isFlight) {
           return `
             <div class="w-full px-2 py-1.5 rounded-xl bg-cream-200/65 border border-cream-300/60 text-[11px] text-ink-muted flex items-center gap-1.5">
@@ -292,6 +300,7 @@
             <span class="min-w-0 flex-1 truncate">${safeName}</span>
             <span class="font-mono text-[10px] text-ink-muted shrink-0">${hasCoord ? safeTime : '無座標'}</span>
           </button>
+          ${transitHintHtml}
         `;
       })
       .join('');
@@ -558,6 +567,25 @@
         if (app().shouldSkipIntracityLeg?.(fromSpot, toSpot)) return;
 
         const legMode = resolveEffectiveLegMode(fromSpot, toSpot);
+        const customTransitMins =
+          legMode === 'transit' && Number(fromSpot?.transitLeg?.minutes) > 0
+            ? Math.round(Number(fromSpot.transitLeg.minutes))
+            : null;
+        if (customTransitMins) {
+          const textSpan = el.querySelector('[data-leg-text]');
+          if (textSpan) {
+            textSpan.textContent = `🚇 地鐵／軌道約 ${customTransitMins} 分鐘（自訂站點耗時）`;
+          }
+          resolvedLegs.set(`${fromSpot.id}->${toSpot.id}`, {
+            durationMins: customTransitMins,
+            distanceKm: 0,
+            mode: 'transit',
+            source: 'custom-transit',
+            estimated: false,
+          });
+          return;
+        }
+
         const route = await core().planRoute(
           { lat: fromSpot.lat, lon: fromSpot.lon },
           { lat: toSpot.lat, lon: toSpot.lon },
@@ -981,6 +1009,7 @@
     onExploreTabShown,
     focusSpotOnMap,
     refreshTimelineLegs,
+    renderMapSpotOrderList,
     geocodeMissingSpots,
     getTravelMode: () => travelMode,
   };

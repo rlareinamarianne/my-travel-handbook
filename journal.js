@@ -1556,6 +1556,17 @@
   }
 
   // Compact field-ready badges for Journal pages (Status / Cutoff / Parking / Toll / Plan B)
+  const JOURNAL_SHOW_TRANSIT_KEY = 'voyage_journal_show_transit_v1';
+
+  function shouldShowTransitInJournal() {
+    try {
+      const v = localStorage.getItem(JOURNAL_SHOW_TRANSIT_KEY);
+      return v === null ? true : v !== 'false';
+    } catch {
+      return true;
+    }
+  }
+
   function buildJournalSpotExtraHtml(spot) {
     const statusMeta = spot.bookingStatus && app()?.BOOKING_STATUS_META?.[spot.bookingStatus];
     const pills = [];
@@ -1587,10 +1598,16 @@
 
     const pillsHtml =
       pills.length > 0 ? `<div class="mt-1.5 flex flex-wrap items-center gap-1">${pills.join('')}</div>` : '';
+    const transitHtml =
+      shouldShowTransitInJournal() && app()?.hasTransitLeg?.(spot)
+        ? `<div class="mt-1.5 text-[11px] leading-snug px-2.5 py-1 rounded-lg border" style="border-color: var(--j-divider); background-color: var(--j-soft); color: var(--j-soft-text);">${app().escapeHtml(
+            app().formatTransitLegSummary(spot.transitLeg, { compact: true, includeMinutes: true })
+          )}</div>`
+        : '';
     const planBHtml = spot.planB
       ? `<div class="mt-1.5 text-[11px] leading-snug px-2.5 py-1 rounded-lg border border-dashed" style="border-color: var(--j-divider); color: var(--j-muted);"><strong style="color: var(--j-ink);">🔄 Plan B：</strong>${app().escapeHtml(spot.planB)}</div>`
       : '';
-    return pillsHtml + planBHtml;
+    return pillsHtml + transitHtml + planBHtml;
   }
 
   // -------------------- LAYOUT A (Default): 森林棉紙手繪風 --------------------
@@ -2694,6 +2711,18 @@
       btn.setAttribute('aria-expanded', String(!isHidden));
       if (label) label.textContent = isHidden ? '展開 ▾' : '收合 ▴';
     });
+
+    // Transit Leg Display Toggle in Journal Generator
+    const showTransitToggle = document.getElementById('journal-show-transit-toggle');
+    if (showTransitToggle) {
+      showTransitToggle.checked = shouldShowTransitInJournal();
+      showTransitToggle.addEventListener('change', () => {
+        try {
+          localStorage.setItem(JOURNAL_SHOW_TRANSIT_KEY, showTransitToggle.checked ? 'true' : 'false');
+        } catch {}
+        renderJournalPage();
+      });
+    }
 
     // Weather Picker (toggleable; marks weatherManual so auto-weather never overrides manual choice)
     document.getElementById('journal-weather-picker')?.addEventListener('click', (e) => {

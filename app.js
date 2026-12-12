@@ -889,6 +889,85 @@
       : `大眾運輸約 ${transitMin} 分鐘（${roundedKm} 公里）`;
   }
 
+  function normalizeTransitLeg(raw) {
+    if (!raw || typeof raw !== 'object') return null;
+    const boardStation = String(raw.boardStation || '').trim();
+    const boardLine = String(raw.boardLine || '').trim();
+    const alightStation = String(raw.alightStation || '').trim();
+    const transfers = Array.isArray(raw.transfers)
+      ? raw.transfers
+          .map((t) => ({
+            station: String(t?.station || '').trim(),
+            line: String(t?.line || '').trim(),
+          }))
+          .filter((t) => t.station)
+      : [];
+    const rawMins = Number(raw.minutes);
+    const minutes = Number.isFinite(rawMins) && rawMins > 0 ? Math.min(360, Math.round(rawMins)) : null;
+
+    if (!boardStation && !alightStation && transfers.length === 0) return null;
+    return {
+      boardStation,
+      boardLine,
+      transfers,
+      alightStation,
+      minutes,
+    };
+  }
+
+  function hasTransitLeg(spot) {
+    return Boolean(normalizeTransitLeg(spot?.transitLeg));
+  }
+
+  function formatTransitLegSummary(transitLeg, options = {}) {
+    const leg = normalizeTransitLeg(transitLeg);
+    if (!leg) return '';
+    const compact = Boolean(options.compact);
+    const includeMinutes = options.includeMinutes !== false;
+    const parts = [];
+
+    if (leg.boardStation) {
+      const lineTag = leg.boardLine ? `（${leg.boardLine}）` : '';
+      parts.push(compact ? `🚇 ${leg.boardStation}${lineTag}` : `🚇 上車：${leg.boardStation}${lineTag}`);
+    }
+    for (const tr of leg.transfers) {
+      const lineTag = tr.line ? `（${tr.line}）` : '';
+      parts.push(compact ? `🔄 ${tr.station}${lineTag}` : `🔄 中轉：${tr.station}${lineTag}`);
+    }
+    if (leg.alightStation) {
+      parts.push(compact ? `🎯 ${leg.alightStation}` : `🎯 下車：${leg.alightStation}`);
+    }
+    if (parts.length === 0) return '';
+    let result = parts.join(' ➔ ');
+    if (leg.transfers.length === 0 && leg.boardStation && leg.alightStation && !compact) {
+      result += '（直達）';
+    }
+    if (includeMinutes && leg.minutes) {
+      result += ` · 約 ${leg.minutes} 分鐘`;
+    }
+    return result;
+  }
+
+  function buildTransitLegPillHtml(fromSpot, mode = 'transit') {
+    const leg = normalizeTransitLeg(fromSpot?.transitLeg);
+    if (leg) {
+      const summary = formatTransitLegSummary(leg, { compact: false, includeMinutes: true });
+      return `<div class="mt-1.5">
+        <button
+          type="button"
+          data-open-transit-leg="${fromSpot.id}"
+          title="點擊編輯上下車站與中轉站"
+          class="group inline-flex flex-wrap items-center gap-1.5 px-2.5 py-1 rounded-2xl bg-cream-50 hover:bg-forest-sage-soft/75 border border-forest-sage/30 text-[11px] font-medium text-ink transition-colors text-left"
+        >
+          <span>${escapeHtml(summary)}</span>
+          <span class="text-[10px] text-forest-sage-dark/80 group-hover:text-forest-sage-dark">✎</span>
+        </button>
+      </div>`;
+    }
+    if (mode !== 'transit') return '';
+    return '';
+  }
+
   function buildLegBadgeHtml(fromSpot, nextSpot) {
     const km = haversineKm(fromSpot.lat, fromSpot.lon, nextSpot.lat, nextSpot.lon);
     const mode = resolveLegTransportMode(fromSpot, km);
@@ -897,7 +976,11 @@
       window.TravelGeo?.isInChinaMainland?.(fromSpot.lat, fromSpot.lon) ||
         isMainlandChinaQuery(`${activeTrip?.country || ''} ${activeTrip?.destinationCity || ''} ${fromSpot.location || ''}`)
     );
-    const summaryText = formatLegDistanceText(km, mode, isMainland);
+    const customLeg = normalizeTransitLeg(fromSpot.transitLeg);
+    const summaryText =
+      mode === 'transit' && customLeg?.minutes
+        ? `🚇 地鐵／軌道約 ${customLeg.minutes} 分鐘（自訂站點耗時）`
+        : formatLegDistanceText(km, mode, isMainland);
     const modes = [
       { key: 'walk', label: '🚶 步行' },
       { key: 'transit', label: '🚇 公交' },
@@ -919,13 +1002,55 @@
       })
       .join('');
 
+    const addStationBtnHtml =
+      mode === 'transit' && !customLeg
+        ? `<button
+            type="button"
+            data-open-transit-leg="${fromSpot.id}"
+            title="設定上車站、中轉站與下車站"
+            class="px-2 py-0.5 rounded-full text-[10px] font-medium bg-cream-50/90 hover:bg-forest-sage hover:text-white text-forest-sage-dark border border-forest-sage/30 transition-colors whitespace-nowrap"
+          >+ 上下車站</button>`
+        : '';
+
+    const transitPillHtml = buildTransitLegPillHtml(fromSpot, mode);
+
     return `<div class="relative pl-9 sm:pl-12 pt-3" data-leg-from-id="${fromSpot.id}" data-leg-to-id="${nextSpot.id}">
       <div class="inline-flex flex-wrap items-center gap-1.5 px-2.5 py-1 rounded-2xl sm:rounded-full bg-forest-sage-soft/85 border border-forest-sage/25 text-[11px] font-medium text-forest-sage-dark">
         <span data-leg-text>${escapeHtml(summaryText)}</span>
         <span class="inline-flex items-center gap-0.5 bg-cream-50/75 p-0.5 rounded-full border border-forest-sage/20">
           ${buttonsHtml}
         </span>
+        ${addStationBtnHtml}
       </div>
+      ${transitPillHtml}
+    </div>`;
+  }
+
+  function buildNoCoordTransitConnectorHtml(fromSpot) {
+    const customLeg = normalizeTransitLeg(fromSpot?.transitLeg);
+    if (customLeg) {
+      const summary = formatTransitLegSummary(customLeg, { compact: false, includeMinutes: true });
+      return `<div class="relative pl-9 sm:pl-12 pt-3">
+        <button
+          type="button"
+          data-open-transit-leg="${fromSpot.id}"
+          title="點擊編輯上下車站與中轉站"
+          class="group inline-flex flex-wrap items-center gap-1.5 px-2.5 py-1 rounded-2xl bg-cream-50 hover:bg-forest-sage-soft/75 border border-forest-sage/30 text-[11px] font-medium text-ink transition-colors text-left"
+        >
+          <span>${escapeHtml(summary)}</span>
+          <span class="text-[10px] text-forest-sage-dark/80 group-hover:text-forest-sage-dark">✎</span>
+        </button>
+      </div>`;
+    }
+    return `<div class="relative pl-9 sm:pl-12 pt-2.5">
+      <button
+        type="button"
+        data-open-transit-leg="${fromSpot.id}"
+        title="設定上車站、中轉站與下車站"
+        class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-medium bg-cream-50/85 hover:bg-forest-sage-soft text-ink-muted hover:text-forest-sage-dark border border-cream-300/80 transition-colors"
+      >
+        <span>🚇 + 上下車站</span>
+      </button>
     </div>`;
   }
 
@@ -1316,6 +1441,11 @@
   }
 
   function estimateIntracityTravelMinutes(fromSpot, toSpot, resolvedLegs = null, trip = null) {
+    const customTransit = normalizeTransitLeg(fromSpot?.transitLeg);
+    if (customTransit?.minutes && (!fromSpot?.legTransportMode || fromSpot.legTransportMode === 'transit')) {
+      return customTransit.minutes;
+    }
+
     const legKey = fromSpot?.id && toSpot?.id ? `${fromSpot.id}->${toSpot.id}` : '';
     if (legKey && resolvedLegs instanceof Map && resolvedLegs.has(legKey)) {
       const exactMins = Number(resolvedLegs.get(legKey)?.durationMins);
@@ -2897,8 +3027,10 @@
         const nextSpot = displaySpots[idx + 1];
         const skipLeg = nextSpot ? shouldSkipIntracityLeg(spot, nextSpot) : true;
         const legBadgeHtml =
-          nextSpot && needsLoc && spotNeedsLocation(nextSpot) && !skipLeg && hasValidCoords(spot) && hasValidCoords(nextSpot)
-            ? buildLegBadgeHtml(spot, nextSpot)
+          nextSpot && needsLoc && spotNeedsLocation(nextSpot) && !skipLeg
+            ? hasValidCoords(spot) && hasValidCoords(nextSpot)
+              ? buildLegBadgeHtml(spot, nextSpot)
+              : buildNoCoordTransitConnectorHtml(spot)
             : '';
 
         return `
@@ -5410,6 +5542,12 @@
     });
 
     document.getElementById('itinerary-timeline').addEventListener('click', async (e) => {
+      const openTransitBtn = e.target.closest('[data-open-transit-leg]');
+      if (openTransitBtn) {
+        openTransitLegModal(openTransitBtn.dataset.openTransitLeg);
+        return;
+      }
+
       const legModeBtn = e.target.closest('[data-set-leg-mode]');
       if (legModeBtn) {
         const spotId = legModeBtn.dataset.legSpotId;
@@ -6301,6 +6439,195 @@
   // 所有 const 常數宣告完成後再從 localStorage 載入本機最新資料
   store = loadStore();
 
+  // Transit Leg Modal (Boarding / Transfers / Alighting Stations)
+  function collectTransitTransfersFromDom() {
+    const rows = Array.from(document.querySelectorAll('#transit-transfers-list [data-transfer-row]'));
+    return rows.map((row) => ({
+      station: row.querySelector('[data-transfer-station]')?.value?.trim() || '',
+      line: row.querySelector('[data-transfer-line]')?.value?.trim() || '',
+    }));
+  }
+
+  function updateTransitLegPreview() {
+    const previewEl = document.getElementById('transit-leg-preview');
+    if (!previewEl) return;
+    const draft = normalizeTransitLeg({
+      boardStation: document.getElementById('transit-board-station')?.value || '',
+      boardLine: document.getElementById('transit-board-line')?.value || '',
+      transfers: collectTransitTransfersFromDom(),
+      alightStation: document.getElementById('transit-alight-station')?.value || '',
+      minutes: document.getElementById('transit-leg-minutes')?.value || '',
+    });
+    previewEl.textContent = draft
+      ? formatTransitLegSummary(draft, { compact: false, includeMinutes: true })
+      : '🚇 填寫上車站與下車站後，將自動組成轉乘路線條';
+  }
+
+  function renderTransitTransferRows(transfers = []) {
+    const listEl = document.getElementById('transit-transfers-list');
+    if (!listEl) return;
+    if (!Array.isArray(transfers) || transfers.length === 0) {
+      listEl.innerHTML =
+        '<div class="text-[11px] text-ink-light px-3 py-2 rounded-xl bg-cream-100/70 border border-dashed border-cream-300">目前為「直達」（0 站中轉），如需轉車請點右上角「+ 新增中轉站」</div>';
+      updateTransitLegPreview();
+      return;
+    }
+    listEl.innerHTML = transfers
+      .map(
+        (tr, idx) => `
+          <div data-transfer-row class="flex items-center gap-1.5">
+            <span class="text-[11px] text-ink-muted w-5 text-center shrink-0">${idx + 1}.</span>
+            <input
+              type="text"
+              data-transfer-station
+              value="${escapeHtml(tr.station || '')}"
+              placeholder="中轉站（如：表參道）"
+              class="flex-1 min-w-0 px-2.5 py-1.5 rounded-xl bg-white border border-cream-300 text-xs text-ink placeholder:text-ink-light focus:outline-none focus:border-forest-sage"
+            />
+            <input
+              type="text"
+              data-transfer-line
+              value="${escapeHtml(tr.line || '')}"
+              placeholder="換乘路線（選填）"
+              class="w-28 sm:w-32 px-2.5 py-1.5 rounded-xl bg-white border border-cream-300 text-xs text-ink placeholder:text-ink-light focus:outline-none focus:border-forest-sage"
+            />
+            <button
+              type="button"
+              data-remove-transfer-row="${idx}"
+              class="w-7 h-7 rounded-lg text-ink-light hover:text-forest-rose-dark hover:bg-forest-rose-soft/70 transition-colors shrink-0"
+              title="移除此中轉站"
+            >✕</button>
+          </div>
+        `
+      )
+      .join('');
+    updateTransitLegPreview();
+  }
+
+  function openTransitLegModal(spotId) {
+    const trip = getActiveTrip();
+    const daySpots = getSortedDaySpots(uiState.activeDay, trip);
+    const idx = daySpots.findIndex((s) => s.id === spotId);
+    const target = idx >= 0 ? daySpots[idx] : (trip.itinerary || []).find((s) => s.id === spotId);
+    if (!target) return;
+    const nextSpot = idx >= 0 && idx < daySpots.length - 1 ? daySpots[idx + 1] : null;
+
+    const modal = document.getElementById('transit-leg-modal');
+    if (!modal) return;
+
+    document.getElementById('transit-leg-spot-id').value = target.id;
+    const subtitleEl = document.getElementById('transit-leg-modal-subtitle');
+    if (subtitleEl) {
+      subtitleEl.textContent = nextSpot
+        ? `${target.name} ➔ ${nextSpot.name}`
+        : `${target.name}（出發站點設定）`;
+    }
+
+    const existing = normalizeTransitLeg(target.transitLeg);
+    document.getElementById('transit-board-station').value = existing?.boardStation || '';
+    document.getElementById('transit-board-line').value = existing?.boardLine || '';
+    document.getElementById('transit-alight-station').value = existing?.alightStation || '';
+    document.getElementById('transit-leg-minutes').value = existing?.minutes || '';
+    renderTransitTransferRows(existing?.transfers || []);
+
+    modal.classList.remove('hidden');
+    modal.classList.add('flex');
+    document.getElementById('transit-board-station')?.focus();
+  }
+
+  function closeTransitLegModal() {
+    const modal = document.getElementById('transit-leg-modal');
+    if (!modal) return;
+    modal.classList.add('hidden');
+    modal.classList.remove('flex');
+  }
+
+  document.getElementById('btn-close-transit-leg-modal')?.addEventListener('click', closeTransitLegModal);
+  document.getElementById('btn-cancel-transit-leg')?.addEventListener('click', closeTransitLegModal);
+  document.getElementById('transit-leg-modal')?.addEventListener('click', (e) => {
+    if (e.target.id === 'transit-leg-modal') closeTransitLegModal();
+  });
+
+  document.getElementById('btn-add-transit-transfer')?.addEventListener('click', () => {
+    const current = collectTransitTransfersFromDom();
+    current.push({ station: '', line: '' });
+    renderTransitTransferRows(current);
+    const inputs = document.querySelectorAll('#transit-transfers-list [data-transfer-station]');
+    inputs[inputs.length - 1]?.focus();
+  });
+
+  document.getElementById('transit-transfers-list')?.addEventListener('click', (e) => {
+    const rmBtn = e.target.closest('[data-remove-transfer-row]');
+    if (!rmBtn) return;
+    const rmIdx = Number(rmBtn.dataset.removeTransferRow);
+    const current = collectTransitTransfersFromDom();
+    if (Number.isFinite(rmIdx) && rmIdx >= 0 && rmIdx < current.length) {
+      current.splice(rmIdx, 1);
+      renderTransitTransferRows(current);
+    }
+  });
+
+  document.getElementById('transit-leg-form')?.addEventListener('input', updateTransitLegPreview);
+
+  document.getElementById('btn-clear-transit-leg')?.addEventListener('click', () => {
+    const spotId = document.getElementById('transit-leg-spot-id')?.value;
+    const trip = getActiveTrip();
+    const target = (trip.itinerary || []).find((s) => s.id === spotId);
+    if (target) {
+      delete target.transitLeg;
+      saveState();
+      renderItinerary();
+      window.TravelMapUI?.refreshTimelineLegs?.({ cascadeTimeline: false });
+      window.TravelMapUI?.renderMapSpotOrderList?.();
+      window.TravelJournal?.render?.();
+      showToast('已清除此段上下車站與中轉站設定', 'info');
+    }
+    closeTransitLegModal();
+  });
+
+  document.getElementById('transit-leg-form')?.addEventListener('submit', (e) => {
+    e.preventDefault();
+    const spotId = document.getElementById('transit-leg-spot-id')?.value;
+    const trip = getActiveTrip();
+    const target = (trip.itinerary || []).find((s) => s.id === spotId);
+    if (!target) {
+      closeTransitLegModal();
+      return;
+    }
+
+    const normalized = normalizeTransitLeg({
+      boardStation: document.getElementById('transit-board-station')?.value || '',
+      boardLine: document.getElementById('transit-board-line')?.value || '',
+      transfers: collectTransitTransfersFromDom(),
+      alightStation: document.getElementById('transit-alight-station')?.value || '',
+      minutes: document.getElementById('transit-leg-minutes')?.value || '',
+    });
+
+    if (normalized) {
+      target.transitLeg = normalized;
+      target.legTransportMode = 'transit';
+    } else {
+      delete target.transitLeg;
+    }
+
+    saveState();
+    closeTransitLegModal();
+    renderItinerary();
+
+    if (normalized?.minutes) {
+      recalculateActiveDayWithLegs(null, {
+        cascadeFromSpotId: spotId,
+        changedModeLabel: `🚇 地鐵站點（約 ${normalized.minutes} 分鐘）`,
+      });
+    } else {
+      window.TravelMapUI?.refreshTimelineLegs?.({ cascadeTimeline: false });
+      showToast(normalized ? '已更新上下車站與中轉站' : '已清除站點設定', 'success');
+    }
+
+    window.TravelMapUI?.renderMapSpotOrderList?.();
+    window.TravelJournal?.render?.();
+  });
+
   // Expose shared bridge for journal.js, advisor.js, vouchers.js, reminders.js, map-ui.js & cloud-sync.js
   window.TravelApp = {
     getState: () => getActiveTrip(),
@@ -6308,6 +6635,9 @@
     buildBookingStatusBadgeHtml,
     resolveLegTransportMode,
     formatLegDistanceText,
+    normalizeTransitLeg,
+    hasTransitLeg,
+    formatTransitLegSummary,
     recalculateActiveDayWithLegs,
     getStore: () => store,
     getLocalUpdatedAt,

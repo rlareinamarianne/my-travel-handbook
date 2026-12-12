@@ -63,7 +63,7 @@
     };
   </script>
 
-  <link rel="stylesheet" href="styles.css?v=20261212b" />
+  <link rel="stylesheet" href="styles.css?v=20261212c" />
   <!-- html2canvas for high-resolution PNG export -->
   <script src="https://cdn.jsdelivr.net/npm/html2canvas@1.4.1/dist/html2canvas.min.js" defer></script>
 </head>
@@ -1584,6 +1584,18 @@
               placeholder="寫下今日一句話總結..."
               class="w-full px-3 py-1.5 rounded-xl bg-cream-100 border border-cream-300 text-xs text-ink placeholder:text-ink-light focus:outline-none focus:border-forest-sage focus:bg-white transition-colors"
             />
+            <label class="flex items-center justify-between gap-2 pt-1 text-[11px] text-ink-muted cursor-pointer select-none">
+              <span class="inline-flex items-center gap-1.5">
+                <span>🚇</span>
+                <span>顯示地鐵上下車／轉乘提示</span>
+              </span>
+              <input
+                id="journal-show-transit-toggle"
+                type="checkbox"
+                checked
+                class="w-3.5 h-3.5 rounded border-cream-300 text-forest-sage focus:ring-forest-sage accent-[#6B8E78]"
+              />
+            </label>
           </div>
 
           <!-- Section 2: Compact Polaroid Photo Uploader -->
@@ -3366,25 +3378,151 @@
     </div>
   </div>
 
+  <!-- Transit Leg (Boarding / Transfers / Alighting) Lightweight Modal -->
+  <div id="transit-leg-modal" class="fixed inset-0 z-50 hidden items-center justify-center p-4 modal-backdrop">
+    <div class="w-full max-w-md bg-cream-50 rounded-3xl border border-cream-300 shadow-soft overflow-hidden animate-fade-in">
+      <div class="px-5 py-4 border-b border-cream-200 flex items-center justify-between bg-cream-100/75">
+        <div class="min-w-0">
+          <h3 class="font-serif text-base font-semibold text-ink flex items-center gap-1.5">
+            <span>🚇</span>
+            <span>上下車站與中轉站</span>
+          </h3>
+          <p id="transit-leg-modal-subtitle" class="text-[11px] text-ink-muted truncate mt-0.5">設定此段地鐵／軌道轉乘路線</p>
+        </div>
+        <button
+          id="btn-close-transit-leg-modal"
+          type="button"
+          class="w-8 h-8 rounded-xl text-ink-muted hover:text-ink hover:bg-cream-200 transition-colors shrink-0"
+          aria-label="關閉"
+        >
+          ✕
+        </button>
+      </div>
+
+      <form id="transit-leg-form" class="p-5 space-y-3.5 max-h-[80vh] overflow-y-auto">
+        <input id="transit-leg-spot-id" type="hidden" />
+
+        <!-- Live Preview Strip -->
+        <div id="transit-leg-preview" class="px-3 py-2 rounded-2xl bg-forest-sage-soft/75 border border-forest-sage/25 text-[11px] font-medium text-forest-sage-dark leading-relaxed">
+          🚇 填寫上車站與下車站後，將自動組成轉乘路線條
+        </div>
+
+        <!-- Boarding Station -->
+        <div class="grid grid-cols-1 sm:grid-cols-5 gap-2">
+          <div class="sm:col-span-3">
+            <label for="transit-board-station" class="block text-xs font-medium text-ink mb-1">🚇 上車站</label>
+            <input
+              id="transit-board-station"
+              type="text"
+              placeholder="例如：新橋"
+              class="w-full px-3 py-2 rounded-xl bg-white border border-cream-300 text-sm text-ink placeholder:text-ink-light focus:outline-none focus:border-forest-sage"
+            />
+          </div>
+          <div class="sm:col-span-2">
+            <label for="transit-board-line" class="block text-xs font-medium text-ink-muted mb-1">搭乘路線（選填）</label>
+            <input
+              id="transit-board-line"
+              type="text"
+              placeholder="如：銀座線"
+              class="w-full px-3 py-2 rounded-xl bg-white border border-cream-300 text-sm text-ink placeholder:text-ink-light focus:outline-none focus:border-forest-sage"
+            />
+          </div>
+        </div>
+
+        <!-- Dynamic Transfers List -->
+        <div class="space-y-2">
+          <div class="flex items-center justify-between">
+            <label class="text-xs font-medium text-ink">🔄 中轉站（可 0 站直達，或多站連續中轉）</label>
+            <button
+              id="btn-add-transit-transfer"
+              type="button"
+              class="inline-flex items-center gap-1 px-2.5 py-1 rounded-xl text-[11px] font-medium bg-forest-sage-soft hover:bg-forest-sage text-forest-sage-dark hover:text-white border border-forest-sage/30 transition-colors"
+            >
+              <span>+ 新增中轉站</span>
+            </button>
+          </div>
+          <div id="transit-transfers-list" class="space-y-2">
+            <!-- Dynamic transfer rows rendered by app.js -->
+          </div>
+        </div>
+
+        <!-- Alighting Station + Optional Minutes -->
+        <div class="grid grid-cols-1 sm:grid-cols-5 gap-2">
+          <div class="sm:col-span-3">
+            <label for="transit-alight-station" class="block text-xs font-medium text-ink mb-1">🎯 下車站</label>
+            <input
+              id="transit-alight-station"
+              type="text"
+              placeholder="例如：澀谷"
+              class="w-full px-3 py-2 rounded-xl bg-white border border-cream-300 text-sm text-ink placeholder:text-ink-light focus:outline-none focus:border-forest-sage"
+            />
+          </div>
+          <div class="sm:col-span-2">
+            <label for="transit-leg-minutes" class="block text-xs font-medium text-ink-muted mb-1">乘車分鐘（選填）</label>
+            <input
+              id="transit-leg-minutes"
+              type="number"
+              min="1"
+              max="360"
+              step="1"
+              placeholder="如：16"
+              class="w-full px-3 py-2 rounded-xl bg-white border border-cream-300 text-sm text-ink placeholder:text-ink-light focus:outline-none focus:border-forest-sage"
+            />
+          </div>
+        </div>
+
+        <p class="text-[11px] text-ink-light leading-relaxed">
+          • 中轉站留空即自動顯示為「直達」；若有填乘車分鐘數，儲存後將自動套用並順延後續行程時間。
+        </p>
+
+        <div class="flex items-center justify-between gap-2 pt-2 border-t border-cream-200">
+          <button
+            id="btn-clear-transit-leg"
+            type="button"
+            class="min-h-[38px] px-3 py-1.5 rounded-xl text-xs font-medium text-forest-rose-dark hover:bg-forest-rose-soft/70 transition-colors"
+          >
+            清除此段站點
+          </button>
+          <div class="flex items-center gap-2">
+            <button
+              id="btn-cancel-transit-leg"
+              type="button"
+              class="min-h-[38px] px-4 py-1.5 rounded-xl text-sm font-medium text-ink-muted hover:bg-cream-200 transition-colors"
+            >
+              取消
+            </button>
+            <button
+              id="btn-save-transit-leg"
+              type="submit"
+              class="min-h-[38px] px-5 py-1.5 rounded-xl text-sm font-semibold bg-forest-sage hover:bg-forest-sage-dark text-white transition-colors"
+            >
+              儲存並套用
+            </button>
+          </div>
+        </div>
+      </form>
+    </div>
+  </div>
+
   <!-- Toast Notification Container -->
   <div id="toast-container" class="fixed bottom-5 right-5 z-50 flex flex-col gap-2 pointer-events-none"></div>
 
   <!-- Dedicated Multi-Page Print Container (populated automatically for printing all days as 1 page/day) -->
   <div id="journal-print-all-pages" class="journal-print-only" aria-hidden="true"></div>
 
-  <script src="storage.js?v=20261212b"></script>
-  <script src="cities.js?v=20261212b"></script>
-  <script src="geo-transform.js?v=20261212b"></script>
-  <script src="map-core.js?v=20261212b"></script>
-  <script src="map-osm.js?v=20261212b"></script>
-  <script src="map-amap.js?v=20261212b"></script>
-  <script src="app.js?v=20261212b"></script>
-  <script src="map-ui.js?v=20261212b"></script>
-  <script src="journal.js?v=20261212b"></script>
-  <script src="advisor.js?v=20261212b"></script>
-  <script src="vouchers.js?v=20261212b"></script>
-  <script src="reminders.js?v=20261212b"></script>
-  <script src="weather.js?v=20261212b"></script>
-  <script type="module" src="cloud-sync.js?v=20261212b"></script>
+  <script src="storage.js?v=20261212c"></script>
+  <script src="cities.js?v=20261212c"></script>
+  <script src="geo-transform.js?v=20261212c"></script>
+  <script src="map-core.js?v=20261212c"></script>
+  <script src="map-osm.js?v=20261212c"></script>
+  <script src="map-amap.js?v=20261212c"></script>
+  <script src="app.js?v=20261212c"></script>
+  <script src="map-ui.js?v=20261212c"></script>
+  <script src="journal.js?v=20261212c"></script>
+  <script src="advisor.js?v=20261212c"></script>
+  <script src="vouchers.js?v=20261212c"></script>
+  <script src="reminders.js?v=20261212c"></script>
+  <script src="weather.js?v=20261212c"></script>
+  <script type="module" src="cloud-sync.js?v=20261212c"></script>
 </body>
 </html>
