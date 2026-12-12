@@ -1455,11 +1455,24 @@
       if (remCheck) remCheck.checked = Boolean(voucher.reminderEnabled);
       if (remMins) remMins.value = String(Number(voucher.reminderMinutesBefore) || 180);
 
-      document.getElementById('voucher-car-company').value = voucher.carCompany || '';
-      document.getElementById('voucher-car-model').value = voucher.carModel || '';
-      document.getElementById('voucher-car-pickup-loc').value = voucher.pickupLocation || '';
-      const refuelEl = document.getElementById('voucher-car-refuel');
-      if (refuelEl) refuelEl.checked = Boolean(voucher.refuelBeforeReturn);
+      const carCompEl = document.getElementById('voucher-car-company');
+      const carModelEl = document.getElementById('voucher-car-model');
+      const carPickupEl = document.getElementById('voucher-car-pickup');
+      const carReturnEl = document.getElementById('voucher-car-return');
+      const carNavEl = document.getElementById('voucher-car-nav-code');
+      const refuelEl = document.getElementById('voucher-car-fuel-full');
+      const carEtcEl = document.getElementById('voucher-car-etc');
+      if (carCompEl) carCompEl.value = voucher.carCompany || '';
+      if (carModelEl) carModelEl.value = voucher.carModel || '';
+      if (carPickupEl) carPickupEl.value = voucher.carPickup || voucher.pickupLocation || '';
+      if (carReturnEl) carReturnEl.value = voucher.carReturn || '';
+      if (carNavEl) carNavEl.value = voucher.carNavCode || '';
+      if (refuelEl) refuelEl.checked = voucher.carFuelFull !== undefined ? Boolean(voucher.carFuelFull) : Boolean(voucher.refuelBeforeReturn ?? true);
+      if (carEtcEl) carEtcEl.checked = Boolean(voucher.carEtc);
+      const statusEl = document.getElementById('voucher-booking-status');
+      const splitEl = document.getElementById('voucher-cost-split');
+      if (statusEl) statusEl.value = voucher.bookingStatus || '';
+      if (splitEl) splitEl.value = voucher.costSplitNote || '';
       document.getElementById('voucher-hotel-name').value = voucher.hotelName || '';
       document.getElementById('voucher-room-type').value = voucher.roomType || '';
       document.getElementById('voucher-address').value = voucher.address || '';
@@ -1525,8 +1538,9 @@
         'voucher-seat',
         'voucher-terminal',
         'voucher-car-company',
-        'voucher-car-model',
-        'voucher-car-pickup-loc',
+        'voucher-car-pickup',
+        'voucher-car-return',
+        'voucher-car-nav-code',
         'voucher-hotel-name',
         'voucher-room-type',
         'voucher-address',
@@ -1535,14 +1549,18 @@
         'voucher-start-time',
         'voucher-end-time',
         'voucher-booking-ref',
+        'voucher-booking-status',
+        'voucher-cost-split',
         'voucher-notes',
       ].forEach((id) => {
         const el = document.getElementById(id);
         if (el) el.value = '';
       });
 
-      const refuelInitEl = document.getElementById('voucher-car-refuel');
+      const refuelInitEl = document.getElementById('voucher-car-fuel-full');
       if (refuelInitEl) refuelInitEl.checked = true;
+      const etcInitEl = document.getElementById('voucher-car-etc');
+      if (etcInitEl) etcInitEl.checked = false;
       const vchBfNewEl = document.getElementById('voucher-hotel-breakfast');
       if (vchBfNewEl) vchBfNewEl.checked = false;
       document.getElementById('voucher-date').value = trip.startDate || '';
@@ -2002,8 +2020,15 @@
         terminal: document.getElementById('voucher-terminal').value.trim(),
         carCompany: document.getElementById('voucher-car-company')?.value.trim() || '',
         carModel: document.getElementById('voucher-car-model')?.value.trim() || '',
-        pickupLocation: document.getElementById('voucher-car-pickup-loc')?.value.trim() || '',
-        refuelBeforeReturn: Boolean(document.getElementById('voucher-car-refuel')?.checked),
+        pickupLocation: document.getElementById('voucher-car-pickup')?.value.trim() || '',
+        carPickup: document.getElementById('voucher-car-pickup')?.value.trim() || '',
+        carReturn: document.getElementById('voucher-car-return')?.value.trim() || '',
+        carNavCode: document.getElementById('voucher-car-nav-code')?.value.trim() || '',
+        refuelBeforeReturn: Boolean(document.getElementById('voucher-car-fuel-full')?.checked ?? true),
+        carFuelFull: Boolean(document.getElementById('voucher-car-fuel-full')?.checked ?? true),
+        carEtc: Boolean(document.getElementById('voucher-car-etc')?.checked),
+        bookingStatus: document.getElementById('voucher-booking-status')?.value || '',
+        costSplitNote: document.getElementById('voucher-cost-split')?.value.trim() || '',
         hotelName: document.getElementById('voucher-hotel-name').value.trim(),
         roomType: document.getElementById('voucher-room-type').value.trim(),
         address: document.getElementById('voucher-address').value.trim(),

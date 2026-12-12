@@ -336,10 +336,9 @@
         showToast('目前無法連線取得即時匯率，已保留您現有的匯率設定', 'info');
       }
     } finally {
-      if (btn) btn.disabled = false;
-      if (menuTrigger) {
-        menuTrigger.disabled = false;
-        menuTrigger.innerHTML = originalTriggerHtml;
+      if (btn) {
+        btn.disabled = false;
+        btn.innerHTML = originalHtml;
       }
     }
   }
@@ -408,7 +407,8 @@
   }
 
   // ==================== APP STATE ====================
-  let store = loadStore();
+  // 延後至檔案底部所有 const 宣告完成後再呼叫 loadStore()，避免 TDZ 導致 F5 重整回退空白
+  let store = null;
   let uiState = {
     mainTab: 'manager',
     subTab: 'itinerary',
@@ -422,6 +422,9 @@
   };
 
   function getActiveTrip() {
+    if (!store) {
+      store = loadStore();
+    }
     if (!store || !Array.isArray(store.trips) || store.trips.length === 0) {
       store = createDefaultStore();
     }
@@ -639,6 +642,57 @@
       maximumFractionDigits: 2,
     });
     return `MOP $${formatted}`;
+  }
+
+  function formatMopShort(num) {
+    const raw = Number(num);
+    const value = Number.isFinite(raw) ? raw : 0;
+    const formatted = (Math.round(value * 100) / 100).toLocaleString('zh-TW', {
+      minimumFractionDigits: 2,
+      maximumFractionDigits: 2,
+    });
+    return `$${formatted}`;
+  }
+
+  const BOOKING_STATUS_META = Object.freeze({
+    booked_paid: {
+      label: '✅ 已預訂・已付款',
+      short: '✅ 已付',
+      badgeClass: 'bg-forest-sage-soft text-forest-sage-dark border border-forest-sage/30',
+    },
+    booked_onsite: {
+      label: '📅 已預訂・現場付',
+      short: '📅 現場付',
+      badgeClass: 'bg-forest-ochre-soft text-forest-ochre-dark border border-forest-ochre/30',
+    },
+    to_book: {
+      label: '🔔 待預訂／待購票',
+      short: '🔔 待訂',
+      badgeClass: 'bg-forest-rose-soft text-forest-rose-dark border border-forest-rose/35',
+    },
+    onsite_pay: {
+      label: '💵 現場購票／付款',
+      short: '💵 現場買',
+      badgeClass: 'bg-forest-slate-soft text-forest-slate-dark border border-forest-slate/30',
+    },
+  });
+
+  function buildBookingStatusBadgeHtml(status, costSplitNote = '') {
+    const meta = status ? BOOKING_STATUS_META[status] : null;
+    const splitStr = String(costSplitNote || '').trim();
+    if (!meta && !splitStr) return '';
+    const parts = [];
+    if (meta) {
+      parts.push(
+        `<span class="inline-flex items-center text-[10px] font-medium px-2 py-0.5 rounded-full ${meta.badgeClass}">${meta.label}</span>`
+      );
+    }
+    if (splitStr) {
+      parts.push(
+        `<span class="inline-flex items-center text-[10px] font-medium px-2 py-0.5 rounded-full bg-cream-200/90 text-ink-muted border border-cream-300/80">👥 ${escapeHtml(splitStr)}</span>`
+      );
+    }
+    return parts.join('');
   }
 
   // 精簡金額顯示（用於已有單位標註的統計卡與分類小卡，避免每格重複出現 MOP 代碼）
@@ -889,7 +943,7 @@
 
   // Built-in WGS-84 airport directory (offline-ready, zero API latency for major hubs)
   const KNOWN_AIRPORTS_WGS84 = [
-    { name: '南京祿口國際機場', aliases: ['南京祿口', '南京禄口', '祿口', '禄口', '南京', 'NKG'], lat: 31.742, lon: 118.862 },
+    { name: '南京祿口國際機場', aliases: ['南京祿口', '南京禄口', '祿口', '禄口', '南京', 'NKG'], lat: 31.7348, lon: 118.8675 },
     { name: '澳門國際機場', aliases: ['澳門國際機場', '澳门国际机场', '澳門機場', '澳门机场', '澳門', '澳门', 'MFM'], lat: 22.1496, lon: 113.5915 },
     { name: '香港國際機場', aliases: ['香港國際機場', '香港国际机场', '香港機場', '赤鱲角', '香港', 'HKG'], lat: 22.308, lon: 113.9185 },
     { name: '桃園國際機場', aliases: ['桃園國際機場', '桃园国际机场', '桃園機場', '桃園', '台北桃園', 'TPE'], lat: 25.0797, lon: 121.2342 },
@@ -2138,18 +2192,24 @@
         }
       }
 
-      // 2. Embed Voucher screenshots / QR codes from IndexedDB
+      // 2. Embed Voucher screenshots / QR codes from IndexedDB (outbound & returnLeg)
       if (Array.isArray(trip.vouchers)) {
-        for (const voucher of trip.vouchers) {
-          if (!Array.isArray(voucher.images)) continue;
-          for (let i = 0; i < voucher.images.length; i++) {
-            const entry = voucher.images[i];
+        const embedImageArray = async (imgArr) => {
+          if (!Array.isArray(imgArr)) return;
+          for (let i = 0; i < imgArr.length; i++) {
+            const entry = imgArr[i];
             if (entry && typeof entry === 'object' && entry.imageRef && !entry.dataUrl) {
               const blob = await window.TravelStorage.getImageBlob(entry.imageRef);
               if (blob) {
                 entry.dataUrl = await window.TravelStorage.blobToDataUrl(blob);
               }
             }
+          }
+        };
+        for (const voucher of trip.vouchers) {
+          await embedImageArray(voucher.images);
+          if (voucher.returnLeg && Array.isArray(voucher.returnLeg.images)) {
+            await embedImageArray(voucher.returnLeg.images);
           }
         }
       }
@@ -3453,7 +3513,7 @@
     }
     if (primaryTotalEl) {
       primaryTotalEl.textContent =
-        local === 'MOP' ? formatMop(localEntry.raw) : formatMoney(localEntry.raw, local);
+        local === 'MOP' ? formatMopShort(localEntry.raw) : formatMoney(localEntry.raw, local);
     }
     if (localMopSubEl) {
       if (isSameCurrencySingle) {
@@ -3461,7 +3521,7 @@
       } else {
         localMopSubEl.classList.remove('hidden');
         localMopSubEl.textContent =
-          local === 'MOP' ? '澳門元原幣小計' : `折合 約 ${formatMop(localEntry.mop)}`;
+          local === 'MOP' ? '澳門元原幣小計' : `折合約 ${formatMopShort(localEntry.mop)}`;
       }
     }
     if (finalTotalBoxEl) {
@@ -3478,16 +3538,16 @@
               return `
                 <div class="flex items-center justify-between gap-2">
                   <span class="text-ink-muted">${escapeHtml(code)} ${escapeHtml(curName)}（原幣）</span>
-                  <span class="font-mono font-semibold text-ink">${escapeHtml(formatMop(entry.raw))}</span>
+                  <span class="num-display font-semibold text-ink whitespace-nowrap">${escapeHtml(formatMopShort(entry.raw))}</span>
                 </div>
               `;
             }
             return `
               <div class="flex items-center justify-between gap-2">
                 <span class="text-ink-muted">${escapeHtml(code)} ${escapeHtml(curName)}</span>
-                <span class="font-mono text-ink text-right">
+                <span class="num-display text-ink text-right whitespace-nowrap">
                   <span class="font-semibold">${escapeHtml(formatMoney(entry.raw, code))}</span>
-                  <span class="text-[11px] text-ink-muted ml-1">（約 ${escapeHtml(formatMop(entry.mop))}）</span>
+                  <span class="text-[11px] text-ink-muted ml-1">（折合約 ${escapeHtml(formatMopShort(entry.mop))}）</span>
                 </span>
               </div>
             `;
@@ -3500,8 +3560,8 @@
       }
     }
 
-    // Section 3: Final Trip Total in MOP (All currencies unified)
-    document.getElementById('expense-total-display').textContent = formatMop(totalMop);
+    // Section 3: Final Trip Total in MOP
+    document.getElementById('expense-total-display').textContent = formatMopShort(totalMop);
     document.getElementById('expense-count-badge').textContent = `共 ${trip.expenses.length} 筆紀錄`;
 
     const localEqEl = document.getElementById('expense-local-equivalent');
@@ -3529,13 +3589,13 @@
       if (diff >= 0) {
         bar.className = 'h-full rounded-full bg-forest-sage transition-all duration-500';
         statusLabel.textContent = `已使用預算 ${Math.round((totalMop / budget) * 100)}%`;
-        remainingText.textContent = `尚餘 ${formatMop(diff)}`;
-        remainingText.className = 'font-medium text-forest-sage-dark';
+        remainingText.textContent = `尚餘 ${formatMopShort(diff)}`;
+        remainingText.className = 'num-display font-medium text-forest-sage-dark whitespace-nowrap';
       } else {
         bar.className = 'h-full rounded-full bg-forest-rose transition-all duration-500';
         statusLabel.textContent = '已超出預算';
-        remainingText.textContent = `超支 ${formatMop(Math.abs(diff))}`;
-        remainingText.className = 'font-medium text-forest-rose-dark';
+        remainingText.textContent = `超支 ${formatMopShort(Math.abs(diff))}`;
+        remainingText.className = 'num-display font-medium text-forest-rose-dark whitespace-nowrap';
       }
     } else {
       bar.style.width = '0%';
@@ -3691,13 +3751,17 @@
 
             <div class="flex items-center gap-2 shrink-0">
               <div class="text-right">
-                <div class="font-serif text-base sm:text-lg font-bold text-ink leading-tight">
-                  ${escapeHtml(formatMoney(item.amount, itemCur))}
-                  <span class="text-[10px] font-mono font-normal text-ink-light ml-0.5">${escapeHtml(itemCur)}</span>
+                <div class="num-display text-base sm:text-lg font-bold text-ink leading-tight whitespace-nowrap">
+                  ${escapeHtml(itemCur === 'MOP' ? formatMopShort(item.amount) : formatMoney(item.amount, itemCur))}
+                  ${
+                    isNotMop
+                      ? `<span class="text-[10px] font-medium text-ink-light ml-0.5">${escapeHtml(itemCur)}</span>`
+                      : ''
+                  }
                 </div>
                 ${
                   isNotMop
-                    ? `<div class="text-[11px] text-ink-muted font-mono mt-0.5">約 ${escapeHtml(formatMop(convertedMop))}</div>`
+                    ? `<div class="num-display text-[11px] text-ink-muted mt-0.5 whitespace-nowrap">折合約 ${escapeHtml(formatMopShort(convertedMop))}</div>`
                     : `<div class="text-[10px] text-ink-light mt-0.5">澳門元結算</div>`
                 }
               </div>
@@ -4115,7 +4179,12 @@
     setCustomCategoryManagerOpen(false);
 
     const planBEl = document.getElementById('spot-plan-b');
-    const closingEl = document.getElementById('spot-closing-note');
+    const closingEl = document.getElementById('spot-cutoff-alert');
+    const statusEl = document.getElementById('spot-booking-status');
+    const splitEl = document.getElementById('spot-cost-split');
+    const parkingEl = document.getElementById('spot-parking-info');
+    const tollEl = document.getElementById('spot-toll-info');
+    const selfDriveEl = document.getElementById('spot-selfdrive-details');
     const mealTypeEl = document.getElementById('spot-meal-type');
     const actualMealEl = document.getElementById('spot-actual-meal');
     if (spot) {
@@ -4127,7 +4196,12 @@
       populateSpotCategorySelect(spot.category || '景點');
       document.getElementById('spot-location').value = spot.location || '';
       if (planBEl) planBEl.value = spot.planB || '';
-      if (closingEl) closingEl.value = spot.closingNote || '';
+      if (closingEl) closingEl.value = spot.cutoffAlert || spot.closingNote || '';
+      if (statusEl) statusEl.value = spot.bookingStatus || '';
+      if (splitEl) splitEl.value = spot.costSplitNote || '';
+      if (parkingEl) parkingEl.value = spot.parkingInfo || '';
+      if (tollEl) tollEl.value = spot.tollInfo || '';
+      if (selfDriveEl) selfDriveEl.open = Boolean(spot.parkingInfo || spot.tollInfo);
       if (mealTypeEl) mealTypeEl.value = spot.mealType || '';
       if (actualMealEl) actualMealEl.value = spot.actualMeal || '';
       document.getElementById('spot-notes').value = spot.notes || '';
@@ -4141,6 +4215,11 @@
       document.getElementById('spot-location').value = '';
       if (planBEl) planBEl.value = '';
       if (closingEl) closingEl.value = '';
+      if (statusEl) statusEl.value = '';
+      if (splitEl) splitEl.value = '';
+      if (parkingEl) parkingEl.value = '';
+      if (tollEl) tollEl.value = '';
+      if (selfDriveEl) selfDriveEl.open = false;
       if (mealTypeEl) mealTypeEl.value = '';
       if (actualMealEl) actualMealEl.value = '';
       document.getElementById('spot-notes').value = '';
@@ -5156,6 +5235,7 @@
       const editId = document.getElementById('spot-edit-id').value;
       const rawCat = document.getElementById('spot-category').value;
       const safeCat = rawCat && rawCat !== ADD_CUSTOM_CATEGORY_SENTINEL ? rawCat : lastValidSpotCategory || '景點';
+      const cutoffVal = document.getElementById('spot-cutoff-alert')?.value.trim() || '';
       const spotData = {
         day: Number(document.getElementById('spot-day').value) || 1,
         time: document.getElementById('spot-time').value,
@@ -5163,7 +5243,12 @@
         category: safeCat,
         location: document.getElementById('spot-location').value.trim(),
         planB: document.getElementById('spot-plan-b')?.value.trim() || '',
-        closingNote: document.getElementById('spot-closing-note')?.value.trim() || '',
+        cutoffAlert: cutoffVal,
+        closingNote: cutoffVal,
+        bookingStatus: document.getElementById('spot-booking-status')?.value || '',
+        costSplitNote: document.getElementById('spot-cost-split')?.value.trim() || '',
+        parkingInfo: document.getElementById('spot-parking-info')?.value.trim() || '',
+        tollInfo: document.getElementById('spot-toll-info')?.value.trim() || '',
         mealType: document.getElementById('spot-meal-type')?.value || '',
         actualMeal: document.getElementById('spot-actual-meal')?.value.trim() || '',
         notes: document.getElementById('spot-notes').value.trim(),
@@ -5852,42 +5937,59 @@
       const prevTrip = prevById.get(nextTrip.id);
       if (!prevTrip) continue;
 
-      // 保留本機既有憑證截圖（IndexedDB imageRef / dataUrl）
+      // 保留本機既有憑證截圖（IndexedDB imageRef / dataUrl，含去程與回程）
+      const mergeLocalImageArray = (prevImgs, nextImgs) => {
+        if (!Array.isArray(prevImgs) || prevImgs.length === 0) return nextImgs;
+        if (!Array.isArray(nextImgs) || nextImgs.length === 0) return prevImgs;
+        const prevImgMap = new Map(
+          prevImgs.filter((i) => i && typeof i === 'object' && i.id).map((i) => [i.id, i])
+        );
+        return nextImgs.map((img) => {
+          if (img && typeof img === 'object' && img.id && prevImgMap.has(img.id)) {
+            const localImg = prevImgMap.get(img.id);
+            return {
+              ...img,
+              imageRef: img.imageRef || localImg.imageRef || '',
+              dataUrl: img.dataUrl || localImg.dataUrl || '',
+            };
+          }
+          return img;
+        });
+      };
+
       if (Array.isArray(nextTrip.vouchers) && Array.isArray(prevTrip.vouchers)) {
         const prevVchMap = new Map(prevTrip.vouchers.map((v) => [v.id, v]));
         for (const v of nextTrip.vouchers) {
           const prevV = prevVchMap.get(v.id);
-          if (prevV && Array.isArray(prevV.images) && prevV.images.length > 0) {
-            if (!Array.isArray(v.images) || v.images.length === 0) {
-              v.images = prevV.images;
-            } else {
-              const prevImgMap = new Map(
-                prevV.images.filter((i) => i && typeof i === 'object' && i.id).map((i) => [i.id, i])
-              );
-              v.images = v.images.map((img) => {
-                if (img && typeof img === 'object' && img.id && prevImgMap.has(img.id)) {
-                  const localImg = prevImgMap.get(img.id);
-                  return { ...img, imageRef: img.imageRef || localImg.imageRef || '', dataUrl: img.dataUrl || localImg.dataUrl || '' };
-                }
-                return img;
-              });
-            }
+          if (!prevV) continue;
+          if (Array.isArray(prevV.images) && prevV.images.length > 0) {
+            v.images = mergeLocalImageArray(prevV.images, v.images);
+          }
+          if (v.returnLeg && Array.isArray(prevV.returnLeg?.images) && prevV.returnLeg.images.length > 0) {
+            v.returnLeg.images = mergeLocalImageArray(prevV.returnLeg.images, v.returnLeg.images);
           }
         }
       }
 
-      // 保留本機既有手帳拍立得照片（IndexedDB imageRef / dataUrl）
-      if (prevTrip.journal?.photosByDay && nextTrip.journal) {
-        const nextPhotos = nextTrip.journal.photosByDay || {};
-        const prevPhotos = prevTrip.journal.photosByDay;
-        for (const [dayKey, prevArr] of Object.entries(prevPhotos)) {
+      // 保留本機既有手帳拍立得照片（IndexedDB imageRef / dataUrl，對應 trip.journal.days[dayKey].photos）
+      if (prevTrip.journal?.days && typeof prevTrip.journal.days === 'object' && nextTrip.journal) {
+        if (!nextTrip.journal.days || typeof nextTrip.journal.days !== 'object') {
+          nextTrip.journal.days = {};
+        }
+        for (const [dayKey, prevDay] of Object.entries(prevTrip.journal.days)) {
+          const prevArr = prevDay?.photos;
           if (!Array.isArray(prevArr) || prevArr.length === 0) continue;
-          const nextArr = Array.isArray(nextPhotos[dayKey]) ? nextPhotos[dayKey] : [];
+          if (!nextTrip.journal.days[dayKey] || typeof nextTrip.journal.days[dayKey] !== 'object') {
+            nextTrip.journal.days[dayKey] = { photos: [], stickers: [], weather: '', mood: '', summary: '' };
+          }
+          const nextArr = Array.isArray(nextTrip.journal.days[dayKey].photos)
+            ? nextTrip.journal.days[dayKey].photos
+            : [];
           if (nextArr.length === 0) {
-            nextPhotos[dayKey] = prevArr;
+            nextTrip.journal.days[dayKey].photos = prevArr;
           } else {
             const prevPhotoMap = new Map(prevArr.filter((p) => p && p.id).map((p) => [p.id, p]));
-            nextPhotos[dayKey] = nextArr.map((p) => {
+            nextTrip.journal.days[dayKey].photos = nextArr.map((p) => {
               const localP = p && p.id ? prevPhotoMap.get(p.id) : null;
               return localP
                 ? { ...p, imageRef: p.imageRef || localP.imageRef || '', dataUrl: p.dataUrl || localP.dataUrl || '' }
@@ -5895,7 +5997,6 @@
             });
           }
         }
-        nextTrip.journal.photosByDay = nextPhotos;
       }
     }
   }
@@ -6074,9 +6175,14 @@
     });
   }
 
+  // 所有 const 常數宣告完成後再從 localStorage 載入本機最新資料
+  store = loadStore();
+
   // Expose shared bridge for journal.js, advisor.js, vouchers.js, reminders.js, map-ui.js & cloud-sync.js
   window.TravelApp = {
     getState: () => getActiveTrip(),
+    BOOKING_STATUS_META,
+    buildBookingStatusBadgeHtml,
     resolveLegTransportMode,
     formatLegDistanceText,
     getStore: () => store,
