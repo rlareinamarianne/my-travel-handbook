@@ -567,17 +567,24 @@
         if (app().shouldSkipIntracityLeg?.(fromSpot, toSpot)) return;
 
         const legMode = resolveEffectiveLegMode(fromSpot, toSpot);
-        const customTransitMins =
-          legMode === 'transit' && Number(fromSpot?.transitLeg?.minutes) > 0
-            ? Math.round(Number(fromSpot.transitLeg.minutes))
-            : null;
-        if (customTransitMins) {
+        const customLeg = legMode === 'transit' ? fromSpot?.transitLeg : null;
+        const customRideMins =
+          customLeg && Number(customLeg.minutes) > 0 ? Math.round(Number(customLeg.minutes)) : null;
+        const customWalkMins =
+          (customLeg && Number(customLeg.walkBeforeMinutes) > 0 ? Math.round(Number(customLeg.walkBeforeMinutes)) : 0) +
+          (customLeg && Number(customLeg.walkAfterMinutes) > 0 ? Math.round(Number(customLeg.walkAfterMinutes)) : 0);
+
+        if (customRideMins) {
+          const totalCustomMins = customRideMins + customWalkMins;
           const textSpan = el.querySelector('[data-leg-text]');
           if (textSpan) {
-            textSpan.textContent = `🚇 地鐵／軌道約 ${customTransitMins} 分鐘（自訂站點耗時）`;
+            textSpan.textContent =
+              customWalkMins > 0
+                ? `🚇 地鐵／軌道約 ${totalCustomMins} 分鐘（乘車 ${customRideMins} 分＋步行 ${customWalkMins} 分）`
+                : `🚇 地鐵／軌道約 ${totalCustomMins} 分鐘（自訂站點耗時）`;
           }
           resolvedLegs.set(`${fromSpot.id}->${toSpot.id}`, {
-            durationMins: customTransitMins,
+            durationMins: totalCustomMins,
             distanceKm: 0,
             mode: 'transit',
             source: 'custom-transit',
@@ -596,10 +603,17 @@
         if (myToken !== legToken) return;
         const textSpan = el.querySelector('[data-leg-text]');
         if (textSpan && route) {
-          textSpan.textContent = formatLegResultText(route);
-          const mins = Math.max(1, Math.round((route.durationSeconds || 60) / 60));
+          const baseMins = Math.max(1, Math.round((route.durationSeconds || 60) / 60));
+          const totalMins = legMode === 'transit' && customWalkMins > 0 ? baseMins + customWalkMins : baseMins;
+          if (legMode === 'transit' && customWalkMins > 0) {
+            const modeInfo = resolveLegDisplayMeta(route);
+            const km = Math.max(0.1, Math.round((route.distanceMeters / 1000) * 10) / 10).toFixed(1);
+            textSpan.textContent = `${modeInfo.icon} ${modeInfo.label}約 ${totalMins} 分鐘（${km} 公里 · 含自訂步行 ${customWalkMins} 分）`;
+          } else {
+            textSpan.textContent = formatLegResultText(route);
+          }
           resolvedLegs.set(`${fromSpot.id}->${toSpot.id}`, {
-            durationMins: mins,
+            durationMins: totalMins,
             distanceKm: Math.round(((route.distanceMeters || 0) / 1000) * 100) / 100,
             mode: legMode,
             source: route.source || 'route',

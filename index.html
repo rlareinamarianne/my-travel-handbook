@@ -63,7 +63,7 @@
     };
   </script>
 
-  <link rel="stylesheet" href="styles.css?v=20261212c" />
+  <link rel="stylesheet" href="styles.css?v=20261212d" />
   <!-- html2canvas for high-resolution PNG export -->
   <script src="https://cdn.jsdelivr.net/npm/html2canvas@1.4.1/dist/html2canvas.min.js" defer></script>
 </head>
@@ -3446,33 +3446,59 @@
           </div>
         </div>
 
-        <!-- Alighting Station + Optional Minutes -->
-        <div class="grid grid-cols-1 sm:grid-cols-5 gap-2">
-          <div class="sm:col-span-3">
-            <label for="transit-alight-station" class="block text-xs font-medium text-ink mb-1">🎯 下車站</label>
+        <!-- Alighting Station -->
+        <div>
+          <label for="transit-alight-station" class="block text-xs font-medium text-ink mb-1">🎯 下車站</label>
+          <input
+            id="transit-alight-station"
+            type="text"
+            placeholder="例如：澀谷"
+            class="w-full px-3 py-2 rounded-xl bg-white border border-cream-300 text-sm text-ink placeholder:text-ink-light focus:outline-none focus:border-forest-sage"
+          />
+        </div>
+
+        <!-- Optional Time Breakdown: Walk Before + Ride + Walk After -->
+        <div class="grid grid-cols-3 gap-2">
+          <div>
+            <label for="transit-walk-before" class="block text-[11px] font-medium text-ink-muted mb-1">🚶 上車前步行</label>
             <input
-              id="transit-alight-station"
-              type="text"
-              placeholder="例如：澀谷"
-              class="w-full px-3 py-2 rounded-xl bg-white border border-cream-300 text-sm text-ink placeholder:text-ink-light focus:outline-none focus:border-forest-sage"
+              id="transit-walk-before"
+              type="number"
+              min="1"
+              max="180"
+              step="1"
+              placeholder="分鐘（選填）"
+              class="w-full px-2.5 py-2 rounded-xl bg-white border border-cream-300 text-xs text-ink placeholder:text-ink-light focus:outline-none focus:border-forest-sage"
             />
           </div>
-          <div class="sm:col-span-2">
-            <label for="transit-leg-minutes" class="block text-xs font-medium text-ink-muted mb-1">乘車分鐘（選填）</label>
+          <div>
+            <label for="transit-leg-minutes" class="block text-[11px] font-medium text-ink-muted mb-1">🚇 乘車時間</label>
             <input
               id="transit-leg-minutes"
               type="number"
               min="1"
               max="360"
               step="1"
-              placeholder="如：16"
-              class="w-full px-3 py-2 rounded-xl bg-white border border-cream-300 text-sm text-ink placeholder:text-ink-light focus:outline-none focus:border-forest-sage"
+              placeholder="分鐘（選填）"
+              class="w-full px-2.5 py-2 rounded-xl bg-white border border-cream-300 text-xs text-ink placeholder:text-ink-light focus:outline-none focus:border-forest-sage"
+            />
+          </div>
+          <div>
+            <label for="transit-walk-after" class="block text-[11px] font-medium text-ink-muted mb-1">🚶 下車後步行</label>
+            <input
+              id="transit-walk-after"
+              type="number"
+              min="1"
+              max="180"
+              step="1"
+              placeholder="分鐘（選填）"
+              class="w-full px-2.5 py-2 rounded-xl bg-white border border-cream-300 text-xs text-ink placeholder:text-ink-light focus:outline-none focus:border-forest-sage"
             />
           </div>
         </div>
 
         <p class="text-[11px] text-ink-light leading-relaxed">
-          • 中轉站留空即自動顯示為「直達」；若有填乘車分鐘數，儲存後將自動套用並順延後續行程時間。
+          • 中轉站留空即顯示「直達」；若有填步行或乘車分鐘數，儲存後將自動加總並順延後續行程時間。
         </p>
 
         <div class="flex items-center justify-between gap-2 pt-2 border-t border-cream-200">
@@ -3510,19 +3536,19 @@
   <!-- Dedicated Multi-Page Print Container (populated automatically for printing all days as 1 page/day) -->
   <div id="journal-print-all-pages" class="journal-print-only" aria-hidden="true"></div>
 
-  <script src="storage.js?v=20261212c"></script>
-  <script src="cities.js?v=20261212c"></script>
-  <script src="geo-transform.js?v=20261212c"></script>
-  <script src="map-core.js?v=20261212c"></script>
-  <script src="map-osm.js?v=20261212c"></script>
-  <script src="map-amap.js?v=20261212c"></script>
-  <script src="app.js?v=20261212c"></script>
-  <script src="map-ui.js?v=20261212c"></script>
-  <script src="journal.js?v=20261212c"></script>
-  <script src="advisor.js?v=20261212c"></script>
-  <script src="vouchers.js?v=20261212c"></script>
-  <script src="reminders.js?v=20261212c"></script>
-  <script src="weather.js?v=20261212c"></script>
-  <script type="module" src="cloud-sync.js?v=20261212c"></script>
+  <script src="storage.js?v=20261212d"></script>
+  <script src="cities.js?v=20261212d"></script>
+  <script src="geo-transform.js?v=20261212d"></script>
+  <script src="map-core.js?v=20261212d"></script>
+  <script src="map-osm.js?v=20261212d"></script>
+  <script src="map-amap.js?v=20261212d"></script>
+  <script src="app.js?v=20261212d"></script>
+  <script src="map-ui.js?v=20261212d"></script>
+  <script src="journal.js?v=20261212d"></script>
+  <script src="advisor.js?v=20261212d"></script>
+  <script src="vouchers.js?v=20261212d"></script>
+  <script src="reminders.js?v=20261212d"></script>
+  <script src="weather.js?v=20261212d"></script>
+  <script type="module" src="cloud-sync.js?v=20261212d"></script>
 </body>
 </html>

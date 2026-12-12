@@ -904,15 +904,31 @@
       : [];
     const rawMins = Number(raw.minutes);
     const minutes = Number.isFinite(rawMins) && rawMins > 0 ? Math.min(360, Math.round(rawMins)) : null;
+    const rawWalkBefore = Number(raw.walkBeforeMinutes);
+    const walkBeforeMinutes =
+      Number.isFinite(rawWalkBefore) && rawWalkBefore > 0 ? Math.min(180, Math.round(rawWalkBefore)) : null;
+    const rawWalkAfter = Number(raw.walkAfterMinutes);
+    const walkAfterMinutes =
+      Number.isFinite(rawWalkAfter) && rawWalkAfter > 0 ? Math.min(180, Math.round(rawWalkAfter)) : null;
 
-    if (!boardStation && !alightStation && transfers.length === 0) return null;
+    if (!boardStation && !alightStation && transfers.length === 0 && !walkBeforeMinutes && !walkAfterMinutes) {
+      return null;
+    }
     return {
       boardStation,
       boardLine,
       transfers,
       alightStation,
       minutes,
+      walkBeforeMinutes,
+      walkAfterMinutes,
     };
+  }
+
+  function getTransitLegWalkMinutes(transitLeg) {
+    const leg = normalizeTransitLeg(transitLeg);
+    if (!leg) return 0;
+    return (leg.walkBeforeMinutes || 0) + (leg.walkAfterMinutes || 0);
   }
 
   function hasTransitLeg(spot) {
@@ -926,6 +942,9 @@
     const includeMinutes = options.includeMinutes !== false;
     const parts = [];
 
+    if (leg.walkBeforeMinutes) {
+      parts.push(compact ? `🚶 ${leg.walkBeforeMinutes}分` : `🚶 步行 ${leg.walkBeforeMinutes} 分鐘`);
+    }
     if (leg.boardStation) {
       const lineTag = leg.boardLine ? `（${leg.boardLine}）` : '';
       parts.push(compact ? `🚇 ${leg.boardStation}${lineTag}` : `🚇 上車：${leg.boardStation}${lineTag}`);
@@ -935,17 +954,37 @@
       parts.push(compact ? `🔄 ${tr.station}${lineTag}` : `🔄 中轉：${tr.station}${lineTag}`);
     }
     if (leg.alightStation) {
-      parts.push(compact ? `🎯 ${leg.alightStation}` : `🎯 下車：${leg.alightStation}`);
+      const directTag =
+        leg.transfers.length === 0 && leg.boardStation && !compact ? '（直達）' : '';
+      parts.push(compact ? `🎯 ${leg.alightStation}` : `🎯 下車：${leg.alightStation}${directTag}`);
+    }
+    if (leg.walkAfterMinutes) {
+      parts.push(compact ? `🚶 ${leg.walkAfterMinutes}分` : `🚶 步行 ${leg.walkAfterMinutes} 分鐘`);
     }
     if (parts.length === 0) return '';
     let result = parts.join(' ➔ ');
-    if (leg.transfers.length === 0 && leg.boardStation && leg.alightStation && !compact) {
-      result += '（直達）';
-    }
-    if (includeMinutes && leg.minutes) {
-      result += ` · 約 ${leg.minutes} 分鐘`;
+    const walkTotal = (leg.walkBeforeMinutes || 0) + (leg.walkAfterMinutes || 0);
+    if (includeMinutes) {
+      if (leg.minutes && walkTotal > 0) {
+        const total = leg.minutes + walkTotal;
+        result += compact
+          ? ` · 約 ${total} 分`
+          : ` · 總計約 ${total} 分鐘（乘車 ${leg.minutes}＋步行 ${walkTotal}）`;
+      } else if (leg.minutes) {
+        result += compact ? ` · 約 ${leg.minutes} 分` : ` · 乘車約 ${leg.minutes} 分鐘`;
+      }
     }
     return result;
+  }
+
+  function formatCustomTransitCapsuleText(leg) {
+    if (!leg || !leg.minutes) return '';
+    const walkTotal = (leg.walkBeforeMinutes || 0) + (leg.walkAfterMinutes || 0);
+    const total = leg.minutes + walkTotal;
+    if (walkTotal > 0) {
+      return `🚇 地鐵／軌道約 ${total} 分鐘（乘車 ${leg.minutes} 分＋步行 ${walkTotal} 分）`;
+    }
+    return `🚇 地鐵／軌道約 ${total} 分鐘（自訂站點耗時）`;
   }
 
   function buildTransitLegPillHtml(fromSpot, mode = 'transit') {
@@ -979,7 +1018,7 @@
     const customLeg = normalizeTransitLeg(fromSpot.transitLeg);
     const summaryText =
       mode === 'transit' && customLeg?.minutes
-        ? `🚇 地鐵／軌道約 ${customLeg.minutes} 分鐘（自訂站點耗時）`
+        ? formatCustomTransitCapsuleText(customLeg)
         : formatLegDistanceText(km, mode, isMainland);
     const modes = [
       { key: 'walk', label: '🚶 步行' },
@@ -1442,8 +1481,10 @@
 
   function estimateIntracityTravelMinutes(fromSpot, toSpot, resolvedLegs = null, trip = null) {
     const customTransit = normalizeTransitLeg(fromSpot?.transitLeg);
-    if (customTransit?.minutes && (!fromSpot?.legTransportMode || fromSpot.legTransportMode === 'transit')) {
-      return customTransit.minutes;
+    const isTransitContext = !fromSpot?.legTransportMode || fromSpot.legTransportMode === 'transit';
+    const customWalkTotal = isTransitContext ? getTransitLegWalkMinutes(customTransit) : 0;
+    if (isTransitContext && customTransit?.minutes) {
+      return customTransit.minutes + customWalkTotal;
     }
 
     const legKey = fromSpot?.id && toSpot?.id ? `${fromSpot.id}->${toSpot.id}` : '';
@@ -1463,7 +1504,8 @@
         trip || getActiveTrip()
       );
       if (cached && Number.isFinite(cached.durationSeconds) && cached.durationSeconds > 0) {
-        return Math.max(1, Math.round(cached.durationSeconds / 60));
+        const baseMins = Math.max(1, Math.round(cached.durationSeconds / 60));
+        return legMode === 'transit' ? baseMins + customWalkTotal : baseMins;
       }
 
       if (legMode === 'walk') {
@@ -1474,21 +1516,23 @@
         return Math.max(3, Math.round((km / speedKmh) * 60) + 4);
       }
       if (isAirportTransferSpot(toSpot) && km <= 120) {
-        return Math.max(35, Math.min(85, Math.round((km / 42) * 60)));
+        return Math.max(35, Math.min(85, Math.round((km / 42) * 60))) + customWalkTotal;
       }
-      return km >= 10
-        ? Math.max(15, Math.round((km / 42) * 60))
-        : Math.max(8, Math.round((km / 26) * 60) + 6);
+      const transitEst =
+        km >= 10
+          ? Math.max(15, Math.round((km / 42) * 60))
+          : Math.max(8, Math.round((km / 26) * 60) + 6);
+      return transitEst + customWalkTotal;
     }
 
     if (isAirportTransferSpot(toSpot)) {
-      return 60; // 市區前往機場預設車程 60 分鐘
+      return 60 + customWalkTotal; // 市區前往機場預設車程 60 分鐘
     }
     // 未預訂或無座標的酒店往返保留 25 分鐘合理市區車程緩衝
     if (fromSpot?.hotelRole || toSpot?.hotelRole || fromSpot?.category === '住宿' || toSpot?.category === '住宿') {
-      return 25;
+      return 25 + customWalkTotal;
     }
-    return 20;
+    return 20 + customWalkTotal;
   }
 
   function extractAirportBufferMinutes(spot) {
@@ -6457,6 +6501,8 @@
       transfers: collectTransitTransfersFromDom(),
       alightStation: document.getElementById('transit-alight-station')?.value || '',
       minutes: document.getElementById('transit-leg-minutes')?.value || '',
+      walkBeforeMinutes: document.getElementById('transit-walk-before')?.value || '',
+      walkAfterMinutes: document.getElementById('transit-walk-after')?.value || '',
     });
     previewEl.textContent = draft
       ? formatTransitLegSummary(draft, { compact: false, includeMinutes: true })
@@ -6528,6 +6574,8 @@
     document.getElementById('transit-board-line').value = existing?.boardLine || '';
     document.getElementById('transit-alight-station').value = existing?.alightStation || '';
     document.getElementById('transit-leg-minutes').value = existing?.minutes || '';
+    document.getElementById('transit-walk-before').value = existing?.walkBeforeMinutes || '';
+    document.getElementById('transit-walk-after').value = existing?.walkAfterMinutes || '';
     renderTransitTransferRows(existing?.transfers || []);
 
     modal.classList.remove('hidden');
@@ -6585,7 +6633,7 @@
     closeTransitLegModal();
   });
 
-  document.getElementById('transit-leg-form')?.addEventListener('submit', (e) => {
+  document.getElementById('transit-leg-form')?.addEventListener('submit', async (e) => {
     e.preventDefault();
     const spotId = document.getElementById('transit-leg-spot-id')?.value;
     const trip = getActiveTrip();
@@ -6601,6 +6649,8 @@
       transfers: collectTransitTransfersFromDom(),
       alightStation: document.getElementById('transit-alight-station')?.value || '',
       minutes: document.getElementById('transit-leg-minutes')?.value || '',
+      walkBeforeMinutes: document.getElementById('transit-walk-before')?.value || '',
+      walkAfterMinutes: document.getElementById('transit-walk-after')?.value || '',
     });
 
     if (normalized) {
@@ -6614,11 +6664,31 @@
     closeTransitLegModal();
     renderItinerary();
 
+    const walkTotal = getTransitLegWalkMinutes(normalized);
     if (normalized?.minutes) {
+      const totalMins = normalized.minutes + walkTotal;
       recalculateActiveDayWithLegs(null, {
         cascadeFromSpotId: spotId,
-        changedModeLabel: `🚇 地鐵站點（約 ${normalized.minutes} 分鐘）`,
+        changedModeLabel:
+          walkTotal > 0
+            ? `🚇 地鐵＋步行（共 ${totalMins} 分鐘）`
+            : `🚇 地鐵站點（約 ${totalMins} 分鐘）`,
       });
+    } else if (walkTotal > 0) {
+      const modeLabel = `🚇 公交＋自訂步行 ${walkTotal} 分鐘`;
+      if (typeof window.TravelMapUI?.refreshTimelineLegs === 'function') {
+        await window.TravelMapUI.refreshTimelineLegs({
+          allowHeadless: true,
+          cascadeTimeline: true,
+          cascadeFromSpotId: spotId,
+          changedModeLabel: modeLabel,
+        });
+      } else {
+        recalculateActiveDayWithLegs(null, {
+          cascadeFromSpotId: spotId,
+          changedModeLabel: modeLabel,
+        });
+      }
     } else {
       window.TravelMapUI?.refreshTimelineLegs?.({ cascadeTimeline: false });
       showToast(normalized ? '已更新上下車站與中轉站' : '已清除站點設定', 'success');
