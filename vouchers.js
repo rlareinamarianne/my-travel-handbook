@@ -53,8 +53,25 @@
         if (expectedVersion !== null && expectedVersion !== voucherRenderVersion) return;
         if (url) {
           img.src = url;
-          img.classList.remove('opacity-0');
+          img.classList.remove('opacity-0', 'hidden');
           img.parentElement?.classList.remove('animate-pulse');
+          const oldMissing = img.parentElement?.querySelector('[data-vch-img-missing]');
+          if (oldMissing) oldMissing.remove();
+        } else {
+          img.parentElement?.classList.remove('animate-pulse');
+          img.classList.remove('opacity-0');
+          img.classList.add('hidden');
+          if (img.parentElement && !img.parentElement.querySelector('[data-vch-img-missing]')) {
+            const placeholder = document.createElement('div');
+            placeholder.dataset.vchImgMissing = '1';
+            placeholder.className =
+              'w-full h-full flex flex-col items-center justify-center bg-cream-100 text-ink-light text-[10px] leading-tight px-1 text-center';
+            placeholder.title = '此圖片僅存於原上傳裝置的本機儲存空間';
+            placeholder.innerHTML = '<span class="text-sm">🖼️</span><span>僅存原機</span>';
+            img.parentElement.appendChild(placeholder);
+            const zoomBadge = img.parentElement.querySelector('span');
+            if (zoomBadge) zoomBadge.classList.add('hidden');
+          }
         }
       })
     );
@@ -731,7 +748,22 @@
   }
 
   function buildCardFooterHtml(voucher) {
+    const statusMap = {
+      confirmed: { text: '✓ 已確認', cls: 'bg-forest-sage-soft text-forest-sage-dark border-forest-sage/25' },
+      pending: { text: '⏳ 待確認', cls: 'bg-forest-ochre-soft text-forest-ochre-dark border-forest-ochre/25' },
+      cancelled: { text: '✕ 已取消', cls: 'bg-forest-rose-soft text-forest-rose-dark border-forest-rose/25' },
+    };
+    const statusMeta = voucher.bookingStatus ? statusMap[voucher.bookingStatus] : null;
+    const metaBadgesHtml =
+      statusMeta || voucher.costSplitNote
+        ? `<div class="flex flex-wrap items-center gap-1.5 pt-2">
+            ${statusMeta ? `<span class="inline-flex items-center px-2 py-0.5 rounded-lg border text-[11px] font-medium ${statusMeta.cls}">${statusMeta.text}</span>` : ''}
+            ${voucher.costSplitNote ? `<span class="inline-flex items-center px-2 py-0.5 rounded-lg bg-cream-100 border border-cream-300 text-[11px] text-ink-muted">💳 ${app().escapeHtml(voucher.costSplitNote)}</span>` : ''}
+          </div>`
+        : '';
+
     return `
+      ${metaBadgesHtml}
       <div class="pt-3 mt-3 border-t border-cream-200 flex flex-wrap items-center justify-between gap-2">
         <div class="flex flex-wrap items-center gap-1.5">
           <button
@@ -908,12 +940,15 @@
   }
 
   function buildCarCardHtml(v) {
+    const pickupLoc = v.pickupLocation || v.carPickup || '';
+    const refuelRequired =
+      v.refuelBeforeReturn !== undefined ? Boolean(v.refuelBeforeReturn) : Boolean(v.carFuelFull);
     const returnText = v.endDate
       ? `${v.endDate}${v.endTime ? ` ${v.endTime}` : ''}`
       : '--';
-    const mapQuery = [v.carCompany || v.carModel, v.pickupLocation || v.address].filter(Boolean).join(' ');
+    const mapQuery = [v.carCompany || v.carModel, pickupLoc || v.address].filter(Boolean).join(' ');
     const dualMapHtml = mapQuery
-      ? app().buildDualMapButtonsHtml(mapQuery, { name: v.carModel || v.carCompany, location: v.pickupLocation || v.address })
+      ? app().buildDualMapButtonsHtml(mapQuery, { name: v.carModel || v.carCompany, location: pickupLoc || v.address })
       : '';
 
     return `
@@ -947,28 +982,45 @@
               <div class="border-l border-cream-300 pl-3">
                 <div class="text-[10px] text-ink-light">還車 Return</div>
                 <div class="font-mono font-semibold text-ink mt-0.5">${app().escapeHtml(returnText)}</div>
-                ${v.refuelBeforeReturn ? `<div class="text-[10px] text-forest-ochre-dark font-medium mt-0.5">⛽ 還車前需加滿油</div>` : ''}
+                ${refuelRequired ? `<div class="text-[10px] text-forest-ochre-dark font-medium mt-0.5">⛽ 還車前需加滿油</div>` : ''}
               </div>
             </div>
 
             <div class="space-y-2">
+              <div class="flex flex-wrap items-center gap-1.5">
+                ${
+                  v.bookingRef
+                    ? `<div class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-xl bg-cream-100 border border-cream-300 text-xs">
+                        <span class="text-ink-light text-[10px]">訂單編號</span>
+                        <span class="font-mono font-semibold text-ink select-all">${app().escapeHtml(v.bookingRef)}</span>
+                        <button type="button" data-copy-ref="${app().escapeHtml(v.bookingRef)}" class="ml-1 text-[11px] px-1.5 py-0.5 rounded-md bg-forest-sage-soft hover:bg-forest-sage text-forest-sage-dark hover:text-white transition-colors">複製</button>
+                      </div>`
+                    : ''
+                }
+                ${
+                  v.carNavCode
+                    ? `<span class="inline-flex items-center gap-1 px-2 py-1 rounded-xl bg-cream-100 border border-cream-300 text-[11px] font-mono text-ink">🧭 ${app().escapeHtml(v.carNavCode)}</span>`
+                    : ''
+                }
+                ${
+                  v.carEtc
+                    ? `<span class="inline-flex items-center gap-1 px-2 py-1 rounded-xl bg-forest-sage-soft/75 text-[11px] font-medium text-forest-sage-dark">💳 含 ETC</span>`
+                    : ''
+                }
+              </div>
               ${
-                v.bookingRef
-                  ? `<div class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-xl bg-cream-100 border border-cream-300 text-xs">
-                      <span class="text-ink-light text-[10px]">訂單編號</span>
-                      <span class="font-mono font-semibold text-ink select-all">${app().escapeHtml(v.bookingRef)}</span>
-                      <button type="button" data-copy-ref="${app().escapeHtml(v.bookingRef)}" class="ml-1 text-[11px] px-1.5 py-0.5 rounded-md bg-forest-sage-soft hover:bg-forest-sage text-forest-sage-dark hover:text-white transition-colors">複製</button>
-                    </div>`
-                  : ''
-              }
-              ${
-                v.pickupLocation
+                pickupLoc
                   ? `<div class="flex flex-wrap items-center justify-between gap-2 text-xs text-ink-muted">
-                      <span class="truncate">📍 ${app().escapeHtml(v.pickupLocation)}</span>
+                      <span class="truncate">📍 取車：${app().escapeHtml(pickupLoc)}</span>
                       ${dualMapHtml}
                     </div>`
                   : dualMapHtml
                   ? `<div class="flex items-center">${dualMapHtml}</div>`
+                  : ''
+              }
+              ${
+                v.carReturn && v.carReturn !== pickupLoc
+                  ? `<div class="text-xs text-ink-muted truncate">🏁 還車：${app().escapeHtml(v.carReturn)}</div>`
                   : ''
               }
             </div>
@@ -1464,10 +1516,10 @@
       const carEtcEl = document.getElementById('voucher-car-etc');
       if (carCompEl) carCompEl.value = voucher.carCompany || '';
       if (carModelEl) carModelEl.value = voucher.carModel || '';
-      if (carPickupEl) carPickupEl.value = voucher.carPickup || voucher.pickupLocation || '';
+      if (carPickupEl) carPickupEl.value = voucher.pickupLocation || voucher.carPickup || '';
       if (carReturnEl) carReturnEl.value = voucher.carReturn || '';
       if (carNavEl) carNavEl.value = voucher.carNavCode || '';
-      if (refuelEl) refuelEl.checked = voucher.carFuelFull !== undefined ? Boolean(voucher.carFuelFull) : Boolean(voucher.refuelBeforeReturn ?? true);
+      if (refuelEl) refuelEl.checked = voucher.refuelBeforeReturn !== undefined ? Boolean(voucher.refuelBeforeReturn) : Boolean(voucher.carFuelFull ?? true);
       if (carEtcEl) carEtcEl.checked = Boolean(voucher.carEtc);
       const statusEl = document.getElementById('voucher-booking-status');
       const splitEl = document.getElementById('voucher-cost-split');
@@ -1681,7 +1733,9 @@
       const carTitle = [voucher.carCompany, voucher.carModel].filter(Boolean).join(' ') || '自駕取車';
       const noteParts = [];
       if (voucher.endDate) noteParts.push(`還車：${voucher.endDate}${voucher.endTime ? ` ${voucher.endTime}` : ''}`);
-      if (voucher.refuelBeforeReturn) noteParts.push('還車前需加滿油');
+      const refuelRequired =
+        voucher.refuelBeforeReturn !== undefined ? Boolean(voucher.refuelBeforeReturn) : Boolean(voucher.carFuelFull);
+      if (refuelRequired) noteParts.push('還車前需加滿油');
       if (voucher.bookingRef) noteParts.push(`訂單：${voucher.bookingRef}`);
       if (voucher.notes) noteParts.push(voucher.notes);
       spotData = {
@@ -1689,7 +1743,7 @@
         time: voucher.startTime || '10:00',
         name: `🚗 取車：${carTitle}`,
         category: '交通',
-        location: voucher.pickupLocation || carTitle,
+        location: voucher.pickupLocation || voucher.carPickup || carTitle,
         notes: noteParts.join(' · '),
         voucherId: voucher.id,
         voucherLeg: 'outbound',
@@ -2015,11 +2069,9 @@
         carCompany: document.getElementById('voucher-car-company')?.value.trim() || '',
         carModel: document.getElementById('voucher-car-model')?.value.trim() || '',
         pickupLocation: document.getElementById('voucher-car-pickup')?.value.trim() || '',
-        carPickup: document.getElementById('voucher-car-pickup')?.value.trim() || '',
         carReturn: document.getElementById('voucher-car-return')?.value.trim() || '',
         carNavCode: document.getElementById('voucher-car-nav-code')?.value.trim() || '',
         refuelBeforeReturn: Boolean(document.getElementById('voucher-car-fuel-full')?.checked ?? true),
-        carFuelFull: Boolean(document.getElementById('voucher-car-fuel-full')?.checked ?? true),
         carEtc: Boolean(document.getElementById('voucher-car-etc')?.checked),
         bookingStatus: document.getElementById('voucher-booking-status')?.value || '',
         costSplitNote: document.getElementById('voucher-cost-split')?.value.trim() || '',
@@ -2228,9 +2280,15 @@
     });
 
     document.addEventListener('keydown', (e) => {
-      if (e.key === 'Escape') {
-        closeVoucherModal();
+      if (e.key !== 'Escape') return;
+      const lightbox = document.getElementById('voucher-lightbox');
+      if (lightbox && !lightbox.classList.contains('hidden')) {
         closeLightbox();
+        return;
+      }
+      const modal = document.getElementById('voucher-modal');
+      if (modal && !modal.classList.contains('hidden')) {
+        closeVoucherModal();
       }
     });
   }

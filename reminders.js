@@ -418,7 +418,9 @@
     });
 
     document.addEventListener('keydown', (e) => {
-      if (e.key === 'Escape') closeReminderModal();
+      if (e.key !== 'Escape') return;
+      const modal = document.getElementById('reminder-settings-modal');
+      if (modal && !modal.classList.contains('hidden')) closeReminderModal();
     });
 
     // Re-evaluate countdown & catch-up reminders when returning to tab

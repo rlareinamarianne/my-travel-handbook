@@ -204,16 +204,32 @@
         );
       }
 
+      if (window.TravelMapCore?.isRoutingCircuitOpen?.()) {
+        return window.TravelMapCore.estimateHaversineRoute(
+          fromWgs84,
+          toWgs84,
+          mode,
+          'OSRM 暫時冷卻中，改以直線距離估算（僅供參考）'
+        );
+      }
+
       const url = `${OSRM_BASE_URL}/${OSRM_DRIVING_PROFILE}/${fromWgs84.lon},${fromWgs84.lat};${toWgs84.lon},${toWgs84.lat}?overview=full&geometries=geojson`;
 
       const controller = new AbortController();
       const timer = setTimeout(() => controller.abort(), 6000);
       try {
         const res = await fetch(url, { signal: controller.signal });
-        if (!res.ok) throw new Error(`OSRM HTTP ${res.status}`);
+        if (!res.ok) {
+          window.TravelMapCore?.recordRoutingFailure?.();
+          throw new Error(`OSRM HTTP ${res.status}`);
+        }
         const data = await res.json();
         const route = data?.routes?.[0];
-        if (!route) throw new Error('OSRM 無可用路線');
+        if (!route) {
+          window.TravelMapCore?.recordRoutingFailure?.();
+          throw new Error('OSRM 無可用路線');
+        }
+        window.TravelMapCore?.recordRoutingSuccess?.();
 
         const rawCoords = Array.isArray(route.geometry?.coordinates)
           ? route.geometry.coordinates.map(([lon, lat]) => ({ lat, lon }))
@@ -240,12 +256,25 @@
           source: 'osrm',
           note: '',
         };
+      } catch (err) {
+        window.TravelMapCore?.recordRoutingFailure?.();
+        throw err;
       } finally {
         clearTimeout(timer);
       }
     }
 
     async function geocode(query) {
+      if (typeof window.TravelMapCore?.geocodeNominatim === 'function') {
+        const hit = await window.TravelMapCore.geocodeNominatim(query, { timeoutMs: 6000 });
+        if (!hit) return null;
+        return {
+          lat: hit.lat,
+          lon: hit.lon,
+          name: query,
+          address: hit.displayName || '',
+        };
+      }
       const controller = new AbortController();
       const timer = setTimeout(() => controller.abort(), 6000);
       try {

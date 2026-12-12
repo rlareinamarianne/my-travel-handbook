@@ -323,10 +323,13 @@
       };
 
       app()?.saveState?.();
-      renderItineraryWeatherPill();
-      window.TravelJournal?.render?.();
+      const stillOnSameTrip = app()?.getState?.()?.id === trip.id;
+      if (stillOnSameTrip) {
+        renderItineraryWeatherPill();
+        window.TravelJournal?.render?.();
+      }
 
-      if (manual) {
+      if (manual && stillOnSameTrip) {
         const hasArchive = dates.some((d) => mergedDays[d]?.source === 'archive');
         app()?.showToast?.(
           hasArchive ? `已更新「${resolvedName}」天氣（遠期採去年同期參考）` : `已更新「${resolvedName}」最新天氣預報`,
@@ -336,13 +339,13 @@
       return true;
     } catch (err) {
       console.warn('[TravelWeather] 抓取天氣失敗：', err);
-      if (manual) {
+      if (manual && app()?.getState?.()?.id === trip.id) {
         app()?.showToast?.('暫時無法連線 Open-Meteo 天氣服務，請稍後再試', 'info');
       }
       return false;
     } finally {
       inFlightKeys.delete(flightKey);
-      setRefreshButtonLoading(false);
+      setRefreshButtonLoading(inFlightKeys.size > 0);
     }
   }
 

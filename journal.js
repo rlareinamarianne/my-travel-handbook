@@ -485,8 +485,23 @@
         if (expectedVersion !== null && expectedVersion !== journalRenderVersion) return;
         if (url) {
           img.src = url;
-          img.classList.remove('opacity-0');
+          img.classList.remove('opacity-0', 'hidden');
           img.parentElement?.classList.remove('animate-pulse');
+          const oldMissing = img.parentElement?.querySelector('[data-journal-img-missing]');
+          if (oldMissing) oldMissing.remove();
+        } else {
+          img.parentElement?.classList.remove('animate-pulse');
+          img.classList.remove('opacity-0');
+          img.classList.add('hidden');
+          if (img.parentElement && !img.parentElement.querySelector('[data-journal-img-missing]')) {
+            const placeholder = document.createElement('div');
+            placeholder.dataset.journalImgMissing = '1';
+            placeholder.className =
+              'w-full h-full flex flex-col items-center justify-center bg-cream-100 text-ink-light text-[10px] leading-tight px-1 text-center';
+            placeholder.title = '此照片僅存於原上傳裝置的本機儲存空間';
+            placeholder.innerHTML = '<span class="text-sm">🖼️</span><span>僅存原機</span>';
+            img.parentElement.appendChild(placeholder);
+          }
         }
       })
     );
@@ -910,8 +925,7 @@
       const padBottom = parseFloat(innerStyle.paddingBottom) || 28;
       const topBarEl = probe.querySelector(':scope > div > div.grid.h-1\\.5');
       const topBarH = topBarEl ? topBarEl.offsetHeight : 0;
-      const cloudFrameEl = probe.querySelector('.theme-cloud-frame');
-      const frameExtraH = cloudFrameEl ? 28 : 0; // 12px*2 margin + 2px*2 dotted border
+      const frameExtraH = 0;
       const footerStyle = window.getComputedStyle(footer);
       const footerTotalH =
         footer.offsetHeight + (parseFloat(footerStyle.marginTop) || 14) + (parseFloat(footerStyle.marginBottom) || 0);
@@ -1163,6 +1177,27 @@
     renderJournalPage(currentPage);
     renderPaginationControls(bookPages, currentPage);
     renderPlacedStickers();
+    schedulePrintPagesPrewarm();
+  }
+
+  let printPrewarmTimer = null;
+  function schedulePrintPagesPrewarm() {
+    clearTimeout(printPrewarmTimer);
+    printPrewarmTimer = setTimeout(() => {
+      const journalView = document.getElementById('view-journal');
+      if (journalView && !journalView.classList.contains('hidden')) {
+        populatePrintAllPages();
+      }
+    }, 350);
+  }
+
+  let livePageRenderTimer = null;
+  function scheduleDebouncedJournalPageRender(delayMs = 220) {
+    if (livePageRenderTimer) clearTimeout(livePageRenderTimer);
+    livePageRenderTimer = setTimeout(() => {
+      livePageRenderTimer = null;
+      renderJournalPage();
+    }, delayMs);
   }
 
   function getEffectiveJournalWeather(dayNum, dayData) {
@@ -1876,550 +1911,6 @@
     `;
   }
 
-  // -------------------- LAYOUT D: 莫蘭迪色系風 (Morandi Art) --------------------
-  function renderMorandiLayout(payload) {
-    const { tripTitle, dayNumPadded, dateLabel, totalDays, spots, polaroidHtml } = payload;
-    const metaBlockHtml = buildDailyMetaAndSummaryHtml(payload, 'morandi');
-    const morandiPalette = [
-      { bar: '#9EA99F', pillBg: '#E6EBE6', pillText: '#58665A' }, // Dusty Sage
-      { bar: '#95A3B0', pillBg: '#E4E9EE', pillText: '#556472' }, // Muted Slate Blue
-      { bar: '#C9A9A6', pillBg: '#F1E7E6', pillText: '#7D5E5B' }, // Misty Dusty Rose
-      { bar: '#BFAEA0', pillBg: '#EFEAE4', pillText: '#756558' }, // Warm Taupe
-    ];
-
-    const spotsHtml =
-      spots.length === 0
-        ? `<div class="morandi-art-card rounded-2xl py-12 px-5 text-center text-sm text-[#7D766F]">
-            今日畫布尚留白，回到「旅行管家」加入景點後將以莫蘭迪色塊呈現 ✦
-          </div>`
-        : `<div class="space-y-3.5">
-            ${spots
-              .map((spot, idx) => {
-                const tone = morandiPalette[idx % morandiPalette.length];
-                return `
-                <div class="morandi-art-card rounded-2xl p-4 relative overflow-hidden">
-                  <span class="absolute left-0 top-0 bottom-0 w-1.5" style="background-color: ${tone.bar};"></span>
-                  <div class="pl-2.5 space-y-1.5">
-                    <div class="flex flex-wrap items-center justify-between gap-2">
-                      <div class="flex flex-wrap items-center gap-2 min-w-0">
-                        <span class="font-mono text-xs font-medium px-2 py-0.5 rounded-md" style="background-color: ${tone.pillBg}; color: ${tone.pillText};">
-                          ${app().escapeHtml(spot.time || '--:--')}
-                        </span>
-                        <h4 class="font-serif text-base font-semibold text-[#4A4744]">
-                          ${app().escapeHtml(spot.name)}
-                        </h4>
-                      </div>
-                      <span class="text-[10px] px-2 py-0.5 rounded-full shrink-0" style="background-color: ${tone.pillBg}; color: ${tone.pillText};">
-                        ${app().escapeHtml(spot.category || '景點')}
-                      </span>
-                    </div>
-                    ${
-                      spot.location
-                        ? `<div class="text-xs text-[#7D766F] flex items-center gap-1">
-                            <span style="color: ${tone.bar};">●</span>
-                            <span>${app().escapeHtml(spot.location)}</span>
-                          </div>`
-                        : ''
-                    }
-                    ${
-                      spot.notes
-                        ? `<p class="text-xs sm:text-sm leading-relaxed text-[#5E5954] pt-1 border-t border-[#EAE4DC] whitespace-pre-line">
-                            ${app().escapeHtml(spot.notes)}
-                          </p>`
-                        : ''
-                    }
-                  </div>
-                </div>
-              `;
-              })
-              .join('')}
-          </div>`;
-
-    return `
-      <!-- Top Subtle Morandi Color Palette Bar -->
-      <div class="grid grid-cols-4 h-1.5 w-full pointer-events-none shrink-0">
-        <span style="background-color: #9EA99F;"></span>
-        <span style="background-color: #95A3B0;"></span>
-        <span style="background-color: #C9A9A6;"></span>
-        <span style="background-color: #BFAEA0;"></span>
-      </div>
-
-      <div class="journal-page-inner">
-        <!-- Morandi Art Header -->
-        <header class="shrink-0 pb-5 border-b border-[#D8D2C8] flex items-end justify-between gap-4">
-          <div class="space-y-1.5">
-            <div class="inline-flex items-center gap-2 text-[10px] tracking-[0.26em] uppercase text-[#8A8279]">
-              <span>MORANDI ATELIER</span>
-              <span>·</span>
-              <span>NO. ${dayNumPadded}</span>
-            </div>
-            <h3 class="font-serif text-xl sm:text-2xl font-semibold text-[#4A4744] tracking-wide">
-              ${app().escapeHtml(tripTitle)}
-            </h3>
-          </div>
-
-          <div class="text-right shrink-0 space-y-1">
-            <div class="font-display italic text-3xl sm:text-4xl leading-none text-[#7E8C84]">
-              Day ${dayNumPadded}
-            </div>
-            ${
-              dateLabel
-                ? `<span class="inline-block text-[11px] px-2.5 py-0.5 rounded-full bg-[#E4E9EE] text-[#556472]">
-                    ${app().escapeHtml(dateLabel)}
-                  </span>`
-                : ''
-            }
-          </div>
-        </header>
-
-        <!-- Body -->
-        <div class="journal-page-body">
-          <!-- Weather, Mood & Daily Summary -->
-          ${metaBlockHtml}
-
-          <!-- Polaroid Showcase -->
-          ${polaroidHtml}
-
-          <!-- Morandi Palette Itinerary Cards -->
-          <div class="mt-2">
-            <div class="flex items-center gap-2.5 mb-3">
-              <span class="inline-flex items-center gap-1">
-                <span class="w-2 h-2 rounded-full bg-[#9EA99F]"></span>
-                <span class="w-2 h-2 rounded-full bg-[#95A3B0]"></span>
-                <span class="w-2 h-2 rounded-full bg-[#C9A9A6]"></span>
-              </span>
-              <span class="text-[11px] tracking-[0.18em] uppercase text-[#7D766F] font-medium">
-                QUIET MOMENTS &amp; NOTES
-              </span>
-              <span class="flex-1 h-[1px] bg-[#DDD7CE]"></span>
-            </div>
-            ${spotsHtml}
-          </div>
-        </div>
-
-        <!-- Calm Art-Book Footer -->
-        <footer class="journal-page-footer border-t border-[#D8D2C8] flex items-center justify-between text-[10px] tracking-[0.2em] uppercase text-[#8A8279]">
-          <span>STILLNESS &amp; LIGHT</span>
-          <span>PAGE ${payload.pageNumPadded} / ${payload.totalPagesPadded}</span>
-        </footer>
-      </div>
-    `;
-  }
-
-  // -------------------- LAYOUT E: 晴空雲朵 (theme-cloud — 橫線筆記＋點線內框＋手繪雙層雲朵) --------------------
-  function renderCloudLayout(payload) {
-    const { tripTitle, dayNumPadded, dateLabel, spots, polaroidHtml } = payload;
-    const metaBlockHtml = buildDailyMetaAndSummaryHtml(payload, 'skycloud');
-
-    const cloudStampSvg = `
-      <svg class="w-16 h-11 shrink-0 pointer-events-none select-none" viewBox="0 0 88 56" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
-        <path d="M24 44H66C73.2 44 79 38.6 79 32C79 25.8 74 20.8 67.6 20.2C65.4 13.4 59 8.5 51.4 8.5C43.2 8.5 36.4 14.2 34.8 21.8C33.4 21.2 31.8 21 30.2 21C22.4 21 16 26.8 16 34C16 39.6 19.6 44 24 44Z" fill="#D1E1EE" stroke="#7597BA" stroke-width="1.8" stroke-linejoin="round"/>
-        <path d="M16 49H56C62 49 67 44.5 67 39C67 33.8 62.8 29.6 57.4 29.2C55.4 23.6 50 19.6 43.6 19.6C36.8 19.6 31.2 24.4 29.8 30.6C28.6 30.2 27.3 30 26 30C19.6 30 14.5 34.8 14.5 40.6C14.5 45.2 15.2 49 16 49Z" fill="#FFFFFF" stroke="#546F89" stroke-width="2" stroke-linejoin="round"/>
-        <circle cx="72" cy="12" r="2.2" fill="#D9CDBF"/>
-        <circle cx="11" cy="22" r="1.8" fill="#A2C0C8"/>
-      </svg>
-    `;
-
-    const spotsHtml =
-      spots.length === 0
-        ? `<div class="cloud-note-card py-10 px-5 text-center text-sm text-[#546F89]">
-            今日晴空尚留白，回到「旅行管家」加入景點後將以晴空筆記呈現 ☁️
-          </div>`
-        : `<div class="space-y-3.5">
-            ${spots
-              .map(
-                (spot) => `
-                <div class="cloud-note-card p-3.5 sm:p-4">
-                  <div class="flex flex-wrap items-center justify-between gap-2">
-                    <div class="flex flex-wrap items-center gap-2 min-w-0">
-                      <span class="font-mono text-xs font-semibold px-2.5 py-0.5 rounded-full bg-[#D1E1EE] text-[#2B445E]">
-                        ${app().escapeHtml(spot.time || '--:--')}
-                      </span>
-                      <h4 class="text-base font-bold text-[#2B3B4B]">${app().escapeHtml(spot.name)}</h4>
-                    </div>
-                    <span class="text-[10px] px-2.5 py-0.5 rounded-full bg-[#F2ECE3] text-[#5C5042] border border-[#D9CDBF] shrink-0">
-                      ${app().escapeHtml(spot.category || '景點')}
-                    </span>
-                  </div>
-                  ${
-                    spot.location
-                      ? `<div class="text-xs text-[#546F89] mt-1 flex items-center gap-1">
-                          <span>☁</span><span>${app().escapeHtml(spot.location)}</span>
-                        </div>`
-                      : ''
-                  }
-                  ${
-                    spot.notes
-                      ? `<p class="mt-2 pt-1.5 border-t border-dotted border-[#C4D4E4] text-xs sm:text-sm leading-relaxed text-[#36495B] whitespace-pre-line">
-                          ${app().escapeHtml(spot.notes)}
-                        </p>`
-                      : ''
-                  }
-                </div>
-              `
-              )
-              .join('')}
-          </div>`;
-
-    return `
-      <div class="theme-cloud-frame">
-        <div class="journal-page-inner">
-          <!-- Cloud Capsule Header -->
-          <header class="shrink-0 pb-4 border-b-2 border-dotted border-[#A2C0C8] flex items-center justify-between gap-3">
-            <div class="space-y-2 min-w-0">
-              <div class="flex flex-wrap items-center gap-2">
-                <span class="inline-flex items-center px-3.5 py-1 rounded-full bg-white/95 border border-[#7597BA] text-sm font-bold text-[#546F89] shadow-xs">
-                  Day ${dayNumPadded}
-                </span>
-                ${
-                  dateLabel
-                    ? `<span class="inline-flex items-center px-3 py-1 rounded-full bg-white/95 border border-[#C4D4E4] text-xs font-medium text-[#546F89]">
-                        ${app().escapeHtml(dateLabel)}
-                      </span>`
-                    : ''
-                }
-              </div>
-              <div class="inline-block max-w-full px-4 py-1.5 rounded-full bg-white/95 border border-[#C4D4E4] shadow-xs">
-                <h3 class="text-base sm:text-lg font-bold text-[#2B3B4B] truncate">
-                  ${app().escapeHtml(tripTitle)}
-                </h3>
-              </div>
-            </div>
-            ${cloudStampSvg}
-          </header>
-
-          <!-- Body -->
-          <div class="journal-page-body">
-            ${metaBlockHtml}
-            ${polaroidHtml}
-            <div class="mt-2">
-              <div class="inline-flex items-center gap-1.5 px-3 py-0.5 rounded-full bg-[#D1E1EE]/80 text-[11px] font-semibold text-[#334C66] mb-3">
-                <span>☁</span><span>SKY &amp; CLOUD NOTES</span>
-              </div>
-              ${spotsHtml}
-            </div>
-          </div>
-
-          <!-- Fixed Bottom Footer -->
-          <footer class="journal-page-footer border-t-2 border-dotted border-[#A2C0C8] flex items-center justify-between text-[10px] tracking-[0.2em] uppercase text-[#546F89]">
-            <span>STILLNESS &amp; LIGHT</span>
-            <span>PAGE ${payload.pageNumPadded} / ${payload.totalPagesPadded}</span>
-          </footer>
-        </div>
-      </div>
-    `;
-  }
-
-  // -------------------- LAYOUT F: 暖陽陶土 (theme-sunshine — 20px 方格紋＋斜貼紙膠帶拼貼卡) --------------------
-  function renderSunshineLayout(payload) {
-    const { tripTitle, dayNumPadded, dateLabel, spots, polaroidHtml } = payload;
-    const metaBlockHtml = buildDailyMetaAndSummaryHtml(payload, 'terracotta');
-
-    const spotsHtml =
-      spots.length === 0
-        ? `<div class="sunshine-collage-card py-10 px-5 text-center text-sm text-[#7A5B47]">
-            今日方格頁尚留白，回到「旅行管家」加入景點後將以暖陽拼貼呈現 ✦
-          </div>`
-        : `<div class="space-y-4">
-            ${spots
-              .map(
-                (spot) => `
-                <div class="sunshine-collage-card p-3.5 sm:p-4">
-                  <div class="flex flex-wrap items-center justify-between gap-2 pr-12">
-                    <div class="flex flex-wrap items-center gap-2 min-w-0">
-                      <span class="font-mono text-xs font-semibold px-2 py-0.5 rounded-xs bg-[#EFDEB6] text-[#6B492A] border border-[#D8B89A]">
-                        ${app().escapeHtml(spot.time || '--:--')}
-                      </span>
-                      <h4 class="font-serif text-base font-semibold text-[#3E2E24]">${app().escapeHtml(spot.name)}</h4>
-                    </div>
-                    <span class="text-[10px] px-2 py-0.5 rounded-xs bg-[#F5E8DC] text-[#8A4B2B] shrink-0">
-                      ${app().escapeHtml(spot.category || '景點')}
-                    </span>
-                  </div>
-                  ${
-                    spot.location
-                      ? `<div class="text-xs text-[#7A5B47] mt-1.5 flex items-center gap-1">
-                          <span class="text-[#C6825E]">▪</span><span>${app().escapeHtml(spot.location)}</span>
-                        </div>`
-                      : ''
-                  }
-                  ${
-                    spot.notes
-                      ? `<p class="mt-2 pt-1.5 border-t border-dashed border-[#DFCDBB] text-xs sm:text-sm leading-relaxed text-[#4A382D] whitespace-pre-line">
-                          ${app().escapeHtml(spot.notes)}
-                        </p>`
-                      : ''
-                  }
-                </div>
-              `
-              )
-              .join('')}
-          </div>`;
-
-    return `
-      <div class="journal-page-inner">
-        <!-- Grid Stationery Header -->
-        <header class="shrink-0 pb-4 border-b-2 border-[#C6825E]/60 flex items-end justify-between gap-3">
-          <div class="space-y-1.5 min-w-0">
-            <div class="inline-flex items-center gap-2">
-              <span class="px-2.5 py-0.5 bg-[#C6825E] text-[#FFFDF8] text-[10px] font-mono tracking-[0.2em] uppercase rounded-xs">
-                SUNSHINE GRID · DAY ${dayNumPadded}
-              </span>
-              ${
-                dateLabel
-                  ? `<span class="text-xs font-mono text-[#7A5B47] bg-[#EFDEB6]/80 px-2 py-0.5 rounded-xs">${app().escapeHtml(dateLabel)}</span>`
-                  : ''
-              }
-            </div>
-            <h3 class="font-serif text-xl sm:text-2xl font-bold text-[#3E2E24] tracking-wide">
-              ${app().escapeHtml(tripTitle)}
-            </h3>
-          </div>
-          <div class="shrink-0 text-right">
-            <span class="inline-block w-14 h-3.5 bg-[#D8B89A]/65 -rotate-3 border-x border-dashed border-[#C6825E]/50"></span>
-            <div class="text-[10px] font-mono tracking-widest text-[#8C5B3E] mt-1">NO.${payload.pageNumPadded}</div>
-          </div>
-        </header>
-
-        <!-- Body -->
-        <div class="journal-page-body">
-          ${metaBlockHtml}
-          ${polaroidHtml}
-          <div class="mt-3">
-            <div class="flex items-center gap-2 mb-3.5">
-              <span class="w-2.5 h-2.5 bg-[#C6825E] rotate-45 inline-block"></span>
-              <span class="text-[11px] font-mono tracking-[0.18em] uppercase text-[#8C5B3E] font-semibold">
-                WARM SUN COLLAGE NOTES
-              </span>
-              <span class="flex-1 h-[1px] bg-[#D8B89A]"></span>
-            </div>
-            ${spotsHtml}
-          </div>
-        </div>
-
-        <!-- Fixed Bottom Footer -->
-        <footer class="journal-page-footer border-t border-[#D8B89A] flex items-center justify-between text-[10px] tracking-[0.2em] uppercase text-[#8C5B3E]">
-          <span>STILLNESS &amp; LIGHT</span>
-          <span>PAGE ${payload.pageNumPadded} / ${payload.totalPagesPadded}</span>
-        </footer>
-      </div>
-    `;
-  }
-
-  // -------------------- LAYOUT G: 雪花冰藍 (theme-snowflake — 16px 點陣＋雙線冰晶外框＋幾何雪花＋無陰影細線卡) --------------------
-  function renderSnowflakeLayout(payload) {
-    const { tripTitle, dayNumPadded, dateLabel, spots, polaroidHtml } = payload;
-    const metaBlockHtml = buildDailyMetaAndSummaryHtml(payload, 'iceblue');
-
-    const snowflakeSvg = `
-      <svg class="w-12 h-12 shrink-0 pointer-events-none select-none" viewBox="0 0 64 64" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
-        <g stroke="#1E5492" stroke-width="1.8" stroke-linecap="round">
-          <line x1="32" y1="6" x2="32" y2="58"/>
-          <line x1="9.5" y1="19" x2="54.5" y2="45"/>
-          <line x1="54.5" y1="19" x2="9.5" y2="45"/>
-          <path d="M27 12L32 17L37 12M27 52L32 47L37 52"/>
-          <path d="M13 26L19 24.5L17.5 18.5M51 38L45 39.5L46.5 45.5"/>
-          <path d="M46.5 18.5L45 24.5L51 26M17.5 45.5L19 39.5L13 38"/>
-        </g>
-        <polygon points="32,23 39.8,27.5 39.8,36.5 32,41 24.2,36.5 24.2,27.5" fill="#CBE3EF" stroke="#708CB4" stroke-width="1.6"/>
-        <circle cx="32" cy="32" r="2.8" fill="#86BBF6"/>
-      </svg>
-    `;
-
-    const spotsHtml =
-      spots.length === 0
-        ? `<div class="snowflake-wire-card py-10 px-5 text-center text-sm text-[#48678A]">
-            今日冰藍點陣尚留白，回到「旅行管家」加入景點後將以冬日線框呈現 ❄
-          </div>`
-        : `<div class="space-y-3">
-            ${spots
-              .map(
-                (spot) => `
-                <div class="snowflake-wire-card p-3.5 sm:p-4">
-                  <div class="flex flex-wrap items-center justify-between gap-2">
-                    <div class="flex flex-wrap items-center gap-2 min-w-0">
-                      <span class="font-mono text-xs font-semibold px-2.5 py-0.5 rounded-full bg-[#1E5492] text-white">
-                        ${app().escapeHtml(spot.time || '--:--')}
-                      </span>
-                      <h4 class="text-base font-semibold text-[#1C314A]">${app().escapeHtml(spot.name)}</h4>
-                    </div>
-                    <span class="text-[10px] px-2 py-0.5 rounded-sm border border-[#96B7D4] bg-[#CBE3EF]/55 text-[#1E5492] shrink-0">
-                      ${app().escapeHtml(spot.category || '景點')}
-                    </span>
-                  </div>
-                  ${
-                    spot.location
-                      ? `<div class="text-xs text-[#48678A] mt-1.5 flex items-center gap-1">
-                          <span class="text-[#708CB4]">◇</span><span>${app().escapeHtml(spot.location)}</span>
-                        </div>`
-                      : ''
-                  }
-                  ${
-                    spot.notes
-                      ? `<p class="mt-2 pt-1.5 border-t border-[#CBE3EF] text-xs sm:text-sm leading-relaxed text-[#2B425C] whitespace-pre-line">
-                          ${app().escapeHtml(spot.notes)}
-                        </p>`
-                      : ''
-                  }
-                </div>
-              `
-              )
-              .join('')}
-          </div>`;
-
-    return `
-      <div class="journal-page-inner">
-        <!-- Geometric Snowflake Crystal Header -->
-        <header class="shrink-0 pb-4 border-b border-[#708CB4] flex items-center justify-between gap-3">
-          <div class="flex items-center gap-3 min-w-0">
-            ${snowflakeSvg}
-            <div class="min-w-0 space-y-1">
-              <div class="text-[10px] font-mono tracking-[0.24em] uppercase text-[#708CB4]">
-                WINTER CRYSTAL · DAY ${dayNumPadded}
-              </div>
-              <h3 class="text-lg sm:text-xl font-bold text-[#1C314A] tracking-wide truncate">
-                ${app().escapeHtml(tripTitle)}
-              </h3>
-            </div>
-          </div>
-          ${
-            dateLabel
-              ? `<span class="shrink-0 px-3 py-1 rounded-full bg-[#1E5492] text-white text-[11px] font-mono">
-                  ${app().escapeHtml(dateLabel)}
-                </span>`
-              : ''
-          }
-        </header>
-
-        <!-- Body -->
-        <div class="journal-page-body">
-          ${metaBlockHtml}
-          ${polaroidHtml}
-          <div class="mt-2.5">
-            <div class="flex items-center gap-2 mb-3">
-              <span class="text-[#1E5492] text-xs">❄</span>
-              <span class="text-[11px] font-mono tracking-[0.2em] uppercase text-[#3B5E86] font-semibold">
-                ICE BLUE DOT LOG
-              </span>
-              <span class="flex-1 h-[1px] bg-[#96B7D4]"></span>
-            </div>
-            ${spotsHtml}
-          </div>
-        </div>
-
-        <!-- Fixed Bottom Footer -->
-        <footer class="journal-page-footer border-t border-[#708CB4] flex items-center justify-between text-[10px] tracking-[0.2em] uppercase text-[#48678A]">
-          <span>STILLNESS &amp; LIGHT</span>
-          <span>PAGE ${payload.pageNumPadded} / ${payload.totalPagesPadded}</span>
-        </footer>
-      </div>
-    `;
-  }
-
-  // -------------------- LAYOUT H: 星夜微光 (theme-moonstars — 深炭夜幕 #2E2B2A ＋彎月三星金線＋高對比暗色卡片) --------------------
-  function renderMoonstarsLayout(payload) {
-    const { tripTitle, dayNumPadded, dateLabel, spots, polaroidHtml } = payload;
-    const metaBlockHtml = buildDailyMetaAndSummaryHtml(payload, 'starlight');
-
-    const moonStarsSvg = `
-      <svg class="w-14 h-12 shrink-0 pointer-events-none select-none" viewBox="0 0 72 56" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
-        <path d="M29 10C21.2 12.6 16.5 21 18.6 29.6C20.7 38.2 29.2 43.8 38 41.8C42.2 40.8 45.6 38.2 47.6 34.8C41.2 36.4 34.2 33.4 30.8 27.6C27.4 21.8 26.8 15.2 29 10Z" stroke="#F9F5C8" stroke-width="1.8" stroke-linejoin="round" fill="rgba(249,245,200,0.12)"/>
-        <path d="M51 10L52.6 15.4L58 17L52.6 18.6L51 24L49.4 18.6L44 17L49.4 15.4L51 10Z" stroke="#D9B69A" stroke-width="1.3" fill="#F9F5C8"/>
-        <path d="M61 25L62 28L65 29L62 30L61 33L60 30L57 29L60 28L61 25Z" fill="#D9B69A"/>
-        <path d="M12 16L13 18.8L15.8 19.8L13 20.8L12 23.6L11 20.8L8.2 19.8L11 18.8L12 16Z" fill="#BCBECA"/>
-      </svg>
-    `;
-
-    const spotsHtml =
-      spots.length === 0
-        ? `<div class="moonstars-night-card py-10 px-5 text-center text-sm text-[#BCBECA]">
-            今日星夜尚留白，回到「旅行管家」加入景點後將以星月金線呈現 ✦
-          </div>`
-        : `<div class="space-y-3.5">
-            ${spots
-              .map(
-                (spot) => `
-                <div class="moonstars-night-card p-3.5 sm:p-4">
-                  <div class="flex flex-wrap items-center justify-between gap-2">
-                    <div class="flex flex-wrap items-center gap-2 min-w-0">
-                      <span class="font-mono text-xs font-semibold px-2.5 py-0.5 rounded-md bg-[#2E2B2A]/85 border border-[#D9B69A]/45 text-[#F9F5C8]">
-                        ${app().escapeHtml(spot.time || '--:--')}
-                      </span>
-                      <h4 class="font-serif text-base font-semibold text-[#F5F2EB]">${app().escapeHtml(spot.name)}</h4>
-                    </div>
-                    <span class="text-[10px] px-2 py-0.5 rounded-full bg-[#665A74]/65 border border-[#BCBECA]/35 text-[#F9F5C8] shrink-0">
-                      ${app().escapeHtml(spot.category || '景點')}
-                    </span>
-                  </div>
-                  ${
-                    spot.location
-                      ? `<div class="text-xs text-[#D9B69A] mt-1.5 flex items-center gap-1">
-                          <span>✦</span><span>${app().escapeHtml(spot.location)}</span>
-                        </div>`
-                      : ''
-                  }
-                  ${
-                    spot.notes
-                      ? `<p class="mt-2 pt-1.5 border-t border-[#D9B69A]/30 text-xs sm:text-sm leading-relaxed text-[#F5F2EB] whitespace-pre-line">
-                          ${app().escapeHtml(spot.notes)}
-                        </p>`
-                      : ''
-                  }
-                </div>
-              `
-              )
-              .join('')}
-          </div>`;
-
-    return `
-      <div class="journal-page-inner">
-        <!-- Crescent Moon & Three Stars Gold-Line Header -->
-        <header class="shrink-0 pb-4 border-b border-[#F9F5C8]/65 flex items-center justify-between gap-3">
-          <div class="space-y-1.5 min-w-0">
-            <div class="inline-flex items-center gap-2 text-[10px] tracking-[0.26em] uppercase text-[#D9B69A]">
-              <span>MOON &amp; STARS</span>
-              <span>·</span>
-              <span>DAY ${dayNumPadded}</span>
-            </div>
-            <h3 class="font-serif text-xl sm:text-2xl font-semibold tracking-wide text-[#F5F2EB]">
-              ${app().escapeHtml(tripTitle)}
-            </h3>
-            ${
-              dateLabel
-                ? `<span class="inline-block text-[11px] px-2.5 py-0.5 rounded-full bg-[#665A74]/70 border border-[#D9B69A]/40 text-[#F9F5C8]">
-                    ${app().escapeHtml(dateLabel)}
-                  </span>`
-                : ''
-            }
-          </div>
-          ${moonStarsSvg}
-        </header>
-
-        <!-- Body -->
-        <div class="journal-page-body">
-          ${metaBlockHtml}
-          ${polaroidHtml}
-          <div class="mt-2.5">
-            <div class="flex items-center gap-2 mb-3">
-              <span class="text-[#F9F5C8] text-xs">✦</span>
-              <span class="text-[11px] tracking-[0.2em] uppercase text-[#D9B69A] font-medium">
-                STARLIGHT CHRONICLE
-              </span>
-              <span class="flex-1 h-[1px] bg-[#F9F5C8]/45"></span>
-            </div>
-            ${spotsHtml}
-          </div>
-        </div>
-
-        <!-- Fixed Bottom Footer (Starlight Yellow & Warm Gold) -->
-        <footer class="journal-page-footer border-t border-[#F9F5C8]/60 flex items-center justify-between text-[10px] tracking-[0.2em] uppercase text-[#F9F5C8]">
-          <span class="text-[#D9B69A]">STILLNESS &amp; LIGHT</span>
-          <span>PAGE ${payload.pageNumPadded} / ${payload.totalPagesPadded}</span>
-        </footer>
-      </div>
-    `;
-  }
-
   // ==================== STICKERS LAYER & DRAG INTERACTION ====================
   function buildPlacedStickersHtml(dayNum, interactive = true, subPageIndex = 0) {
     const dayData = ensureDayJournalData(dayNum);
@@ -2750,12 +2241,12 @@
       renderJournalPage();
     });
 
-    // One-Line Daily Summary Input
+    // One-Line Daily Summary Input (debounced page re-pagination to avoid full-book DOM probes per keystroke)
     document.getElementById('journal-day-summary-input')?.addEventListener('input', (e) => {
       const dayData = ensureDayJournalData(activeJournalDay);
       dayData.summary = e.target.value;
       app().saveState();
-      renderJournalPage();
+      scheduleDebouncedJournalPageRender(220);
     });
 
     // Layout Switcher (3 Core Layouts: japanese / vintage / magazine)
@@ -2894,7 +2385,7 @@
       if (photo) {
         photo.caption = input.value;
         app().saveState();
-        renderJournalPage();
+        scheduleDebouncedJournalPageRender(220);
       }
     });
 
@@ -2950,8 +2441,9 @@
       window.print();
     });
 
-    // Also support browser Ctrl+P directly
+    // Also support browser Ctrl+P directly (pre-warmed when rendering journal; re-hydrate on beforeprint)
     window.addEventListener('beforeprint', () => {
+      selectedStickerId = null;
       populatePrintAllPages();
     });
 

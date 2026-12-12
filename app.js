@@ -78,12 +78,20 @@
     needsLocation: true,
   };
 
-  // 相容舊版 string[] 與新版 { name, needsLocation }[]
+  let customSpotCategoryObjectsCache = null;
+
+  // 相容舊版 string[] 與新版 { name, needsLocation }[]（附記憶體快取，寫入時自動失效）
   function loadCustomSpotCategoryObjects() {
+    if (Array.isArray(customSpotCategoryObjectsCache)) {
+      return customSpotCategoryObjectsCache;
+    }
     try {
       const raw = localStorage.getItem(CUSTOM_SPOT_CATEGORIES_KEY);
       const parsed = raw ? JSON.parse(raw) : [];
-      if (!Array.isArray(parsed)) return [];
+      if (!Array.isArray(parsed)) {
+        customSpotCategoryObjectsCache = [];
+        return customSpotCategoryObjectsCache;
+      }
       const seen = new Set(DEFAULT_SPOT_CATEGORY_NAMES);
       const clean = [];
       for (const item of parsed) {
@@ -95,9 +103,11 @@
           clean.push({ name, needsLocation });
         }
       }
+      customSpotCategoryObjectsCache = clean;
       return clean;
     } catch {
-      return [];
+      customSpotCategoryObjectsCache = [];
+      return customSpotCategoryObjectsCache;
     }
   }
 
@@ -117,6 +127,7 @@
         clean.push({ name, needsLocation });
       }
     }
+    customSpotCategoryObjectsCache = clean;
     try {
       localStorage.setItem(CUSTOM_SPOT_CATEGORIES_KEY, JSON.stringify(clean));
     } catch {}
@@ -1094,9 +1105,18 @@
   }
 
   async function geocodeSpotQuick(query) {
+    if (typeof window.TravelMapCore?.geocodeNominatim === 'function') {
+      const hit = await window.TravelMapCore.geocodeNominatim(query, { timeoutMs: 7000, minIntervalMs: 1050 });
+      return hit ? { lat: hit.lat, lon: hit.lon } : null;
+    }
+    const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
+    const timer = controller ? setTimeout(() => controller.abort(), 7000) : null;
     try {
       const url = `https://nominatim.openstreetmap.org/search?format=json&limit=1&accept-language=zh-TW,zh,en&q=${encodeURIComponent(query)}`;
-      const res = await fetch(url, { headers: { Accept: 'application/json' } });
+      const res = await fetch(url, {
+        headers: { Accept: 'application/json' },
+        signal: controller ? controller.signal : undefined,
+      });
       if (!res.ok) return null;
       const data = await res.json();
       if (!Array.isArray(data) || data.length === 0) return null;
@@ -1106,6 +1126,8 @@
       return null;
     } catch {
       return null;
+    } finally {
+      if (timer) clearTimeout(timer);
     }
   }
 
@@ -2003,7 +2025,6 @@
   }
 
   function openHotelScheduleModal() {
-    ensureHotelScheduleBreakfastOption();
     const modal = document.getElementById('hotel-schedule-modal');
     if (!modal) return;
     const trip = getActiveTrip();
@@ -2066,7 +2087,7 @@
     return false;
   }
 
-  async function optimizeActiveDayRoute() {
+  async function optimizeActiveDayRoute(options = {}) {
     const trip = getActiveTrip();
     const btn = document.getElementById('btn-optimize-route');
     const menuTrigger = document.getElementById('btn-smart-schedule-menu');
@@ -2154,10 +2175,18 @@
         }
 
         optimizedBlocks++;
-        // 若此段之前已有前一個座標點，以最接近前點的景點為起點；否則以本段首個景點為起點
+        // 依使用者選擇的起點模式決定本段起點（預設 auto）
+        const startMode = options?.startMode || 'auto';
+        const customStartId = options?.customStartId || '';
         const prevPlaced = [...finalOrder].reverse().find((s) => hasValidCoords(s));
         let startSpot = hasValidCoords(block[0]) ? block[0] : withCoords[0];
-        if (prevPlaced) {
+        if (startMode === 'custom' && customStartId) {
+          const customHit = withCoords.find((s) => s.id === customStartId);
+          if (customHit) startSpot = customHit;
+        } else if (startMode === 'hotel') {
+          const hotelHit = withCoords.find((s) => s.hotelRole || s.category === '住宿');
+          if (hotelHit) startSpot = hotelHit;
+        } else if (startMode === 'auto' && prevPlaced) {
           let bestStartDist = Infinity;
           for (const cand of withCoords) {
             const d = haversineKm(prevPlaced.lat, prevPlaced.lon, cand.lat, cand.lon);
@@ -2699,6 +2728,9 @@
   function switchActiveTrip(tripId, options = {}) {
     const target = store.trips.find((t) => t.id === tripId);
     if (!target) return;
+    if (store.activeTripId && store.activeTripId !== target.id) {
+      window.TravelStorage?.revokeUrlsByTrip?.(store.activeTripId);
+    }
     store.activeTripId = target.id;
     uiState.activeDay = 1;
     uiState.itineraryFilter = 'all';
@@ -3760,7 +3792,7 @@
         checked: false,
       }));
       saveState();
-      renderAll();
+      renderPacking();
       showToast(`✨ 已重新生成 ${trip.packing.length} 項行李參考清單`, 'success');
       return;
     }
@@ -3782,7 +3814,7 @@
       }
     }
     saveState();
-    renderAll();
+    renderPacking();
     showToast(
       added > 0 ? `✨ 已智慧補齊 ${added} 項行李建議（保留您原本的進度）` : '目前清單已涵蓋所有建議項目！',
       'success'
@@ -4546,85 +4578,6 @@
   }
 
   // ==================== DYNAMIC FORM ENHANCEMENTS (MEALS & HOTEL BREAKFAST) ====================
-  function ensureSpotMealFieldsInModal() {
-    const notesEl = document.getElementById('spot-notes');
-    if (!notesEl || document.getElementById('spot-meal-fields-wrap')) return;
-    const notesBlock = notesEl.closest('div') || notesEl.parentElement;
-    if (!notesBlock || !notesBlock.parentElement) return;
-
-    const wrap = document.createElement('div');
-    wrap.id = 'spot-meal-fields-wrap';
-    wrap.className = 'rounded-2xl bg-forest-ochre-soft/35 border border-forest-ochre/25 p-3 space-y-2.5';
-    wrap.innerHTML = `
-      <div class="flex items-center justify-between gap-2">
-        <span class="text-xs font-semibold text-forest-ochre-dark flex items-center gap-1.5">
-          <span>🍽️</span>
-          <span>三餐預計與實際（選填・保留機動）</span>
-        </span>
-        <span class="text-[10px] text-ink-muted">記帳時優先帶入實際餐點</span>
-      </div>
-      <div class="grid grid-cols-1 sm:grid-cols-3 gap-2">
-        <div>
-          <label for="spot-meal-type" class="block text-[11px] font-medium text-ink-muted mb-1">餐別標記</label>
-          <select id="spot-meal-type" class="safari-field w-full px-2.5 py-2 rounded-xl bg-cream-50 border border-cream-300 text-xs text-ink focus:outline-none focus:border-forest-sage">
-            <option value="">不標記餐別</option>
-            <option value="早餐">🌅 早餐</option>
-            <option value="午餐">☀️ 午餐</option>
-            <option value="晚餐">🌙 晚餐</option>
-            <option value="下午茶">☕ 下午茶／宵夜</option>
-          </select>
-        </div>
-        <div class="sm:col-span-2">
-          <label for="spot-actual-meal" class="block text-[11px] font-medium text-ink-muted mb-1">實際用餐／現場調整（行前留空，吃到再填）</label>
-          <input
-            type="text"
-            id="spot-actual-meal"
-            placeholder="例如：改吃附近老字號麵館（保留原預計不覆蓋）"
-            class="safari-field w-full px-3 py-2 rounded-xl bg-cream-50 border border-cream-300 text-xs text-ink placeholder:text-ink-light focus:outline-none focus:border-forest-sage"
-          />
-        </div>
-      </div>
-    `;
-    notesBlock.parentElement.insertBefore(wrap, notesBlock);
-  }
-
-  function ensureHotelScheduleBreakfastOption() {
-    const fallbackInput = document.getElementById('hotel-schedule-fallback-name');
-    if (!fallbackInput || document.getElementById('hotel-schedule-breakfast-wrap')) return;
-    const block = fallbackInput.closest('div') || fallbackInput.parentElement;
-    if (!block || !block.parentElement) return;
-
-    const wrap = document.createElement('div');
-    wrap.id = 'hotel-schedule-breakfast-wrap';
-    wrap.className = 'rounded-2xl bg-cream-100/90 border border-cream-300/80 p-3 space-y-1';
-    wrap.innerHTML = `
-      <label class="flex items-center gap-2.5 cursor-pointer text-xs sm:text-sm font-medium text-ink">
-        <input type="checkbox" id="hotel-schedule-includes-breakfast" class="forest-checkbox" />
-        <span>🍳 酒店有提供早餐（自動於住宿日早晨標註含早；未勾選則留空）</span>
-      </label>
-      <p class="text-[11px] text-ink-muted pl-7">若住宿不含早餐，早晨時段將完全留空，待您實際用餐時再自行新增並快速記帳。</p>
-    `;
-    block.parentElement.insertBefore(wrap, block.nextSibling);
-  }
-
-  function ensureVoucherHotelBreakfastOption() {
-    const addrInput = document.getElementById('voucher-address');
-    if (!addrInput || document.getElementById('voucher-hotel-breakfast-wrap')) return;
-    const container = document.getElementById('voucher-fields-hotel') || addrInput.closest('div')?.parentElement;
-    if (!container) return;
-
-    const wrap = document.createElement('div');
-    wrap.id = 'voucher-hotel-breakfast-wrap';
-    wrap.className = 'pt-1';
-    wrap.innerHTML = `
-      <label class="inline-flex items-center gap-2 cursor-pointer text-xs font-medium text-ink bg-cream-100/90 px-3 py-2 rounded-xl border border-cream-300/80">
-        <input type="checkbox" id="voucher-hotel-breakfast" class="forest-checkbox" />
-        <span>🍳 住宿含早餐（同步行程時自動於早晨標註酒店早餐，未勾選則留空）</span>
-      </label>
-    `;
-    container.appendChild(wrap);
-  }
-
   function syncDurationPresetPills(rawVal) {
     const num = normalizeDurationMins(rawVal);
     document.querySelectorAll('#spot-duration-presets [data-duration-preset]').forEach((btn) => {
@@ -4641,7 +4594,6 @@
   }
 
   function openSpotModal(spot = null) {
-    ensureSpotMealFieldsInModal();
     const modal = document.getElementById('spot-modal');
     const totalDays = getTripDays();
     const daySelect = document.getElementById('spot-day');
@@ -4959,13 +4911,206 @@
     modal.classList.remove('flex');
   }
 
+  function buildOptimizeRoutePreview(daySpots, startMode = 'auto', customStartId = '', trip = null) {
+    const clonedSpots = daySpots.map((s) => ({ ...s }));
+    const segments = [];
+    let currentFlex = [];
+    for (const spot of clonedSpots) {
+      if (isRouteAnchorSpot(spot)) {
+        if (currentFlex.length > 0) {
+          segments.push({ type: 'flex', items: currentFlex });
+          currentFlex = [];
+        }
+        segments.push({ type: 'anchor', item: spot });
+      } else {
+        currentFlex.push(spot);
+      }
+    }
+    if (currentFlex.length > 0) segments.push({ type: 'flex', items: currentFlex });
+
+    const finalOrder = [];
+    let totalKm = 0;
+    let anchorCount = 0;
+
+    for (const seg of segments) {
+      if (seg.type === 'anchor') {
+        anchorCount++;
+        finalOrder.push(seg.item);
+        continue;
+      }
+      const block = seg.items;
+      const withCoords = block.filter((s) => hasValidCoords(s));
+      const withoutCoords = block.filter((s) => !hasValidCoords(s));
+      if (withCoords.length < 2) {
+        block.forEach((s) => finalOrder.push(s));
+        continue;
+      }
+
+      const prevPlaced = [...finalOrder].reverse().find((s) => hasValidCoords(s));
+      let startSpot = hasValidCoords(block[0]) ? block[0] : withCoords[0];
+      if (startMode === 'custom' && customStartId) {
+        const customHit = withCoords.find((s) => s.id === customStartId);
+        if (customHit) startSpot = customHit;
+      } else if (startMode === 'hotel') {
+        const hotelHit = withCoords.find((s) => s.hotelRole || s.category === '住宿');
+        if (hotelHit) startSpot = hotelHit;
+      } else if (startMode === 'auto' && prevPlaced) {
+        let bestDist = Infinity;
+        for (const cand of withCoords) {
+          const d = haversineKm(prevPlaced.lat, prevPlaced.lon, cand.lat, cand.lon);
+          if (d < bestDist) {
+            bestDist = d;
+            startSpot = cand;
+          }
+        }
+      }
+
+      const remaining = withCoords.filter((s) => s.id !== startSpot.id);
+      const ordered = [startSpot];
+      while (remaining.length > 0) {
+        const current = ordered[ordered.length - 1];
+        let bestIdx = 0;
+        let bestDist = Infinity;
+        for (let i = 0; i < remaining.length; i++) {
+          const d = haversineKm(current.lat, current.lon, remaining[i].lat, remaining[i].lon);
+          if (d < bestDist) {
+            bestDist = d;
+            bestIdx = i;
+          }
+        }
+        totalKm += bestDist;
+        ordered.push(remaining.splice(bestIdx, 1)[0]);
+      }
+      [...ordered, ...withoutCoords].forEach((s) => finalOrder.push(s));
+    }
+
+    recalculateDayTimeline(finalOrder, trip);
+
+    const conflicts = [];
+    for (const s of finalOrder) {
+      const startM = parseTimeToMinutes(s.time);
+      if (startM === null) continue;
+      const stayM = parseStayMinutes(s);
+      const openM = parseTimeToMinutes(s.openTime);
+      const closeM = parseTimeToMinutes(s.closeTime);
+      if (openM !== null && startM < openM) {
+        conflicts.push(`「${s.name}」預計 ${s.time} 抵達，早於開始營業時間 ${s.openTime}`);
+      }
+      if (closeM !== null && startM + stayM > closeM) {
+        conflicts.push(`「${s.name}」預計停留至 ${formatExactMinutesToTime(startM + stayM)}，晚於打烊時間 ${s.closeTime}`);
+      }
+    }
+
+    return { finalOrder, totalKm, anchorCount, conflicts };
+  }
+
+  function renderOptimizeConfirmPreview() {
+    const trip = getActiveTrip();
+    const daySpots = getSortedDaySpots(uiState.activeDay, trip);
+    const startModeEl = document.getElementById('optimize-start-mode');
+    const customWrap = document.getElementById('optimize-custom-start-wrap');
+    const customSpotEl = document.getElementById('optimize-custom-start-spot');
+    const summaryEl = document.getElementById('optimize-summary-bar');
+    const conflictsEl = document.getElementById('optimize-conflicts-box');
+    const metaEl = document.getElementById('optimize-preview-meta');
+    const listEl = document.getElementById('optimize-preview-list');
+
+    const startMode = startModeEl?.value || 'auto';
+    if (customWrap) {
+      const isCustom = startMode === 'custom';
+      customWrap.classList.toggle('hidden', !isCustom);
+      customWrap.classList.toggle('flex', isCustom);
+    }
+    const customStartId = customSpotEl?.value || '';
+
+    const { finalOrder, totalKm, anchorCount, conflicts } = buildOptimizeRoutePreview(
+      daySpots,
+      startMode,
+      customStartId,
+      trip
+    );
+
+    if (summaryEl) {
+      summaryEl.innerHTML = `
+        <div class="rounded-2xl bg-cream-100 border border-cream-300/80 px-2.5 py-2">
+          <div class="text-[10px] text-ink-muted">行程站點</div>
+          <div class="font-serif text-sm font-semibold text-ink mt-0.5">${finalOrder.length} 站</div>
+        </div>
+        <div class="rounded-2xl bg-cream-100 border border-cream-300/80 px-2.5 py-2">
+          <div class="text-[10px] text-ink-muted">保護錨點</div>
+          <div class="font-serif text-sm font-semibold text-ink mt-0.5">${anchorCount} 個</div>
+        </div>
+        <div class="rounded-2xl bg-forest-sage-soft/75 border border-forest-sage/25 px-2.5 py-2">
+          <div class="text-[10px] text-forest-sage-dark">市內直線參考</div>
+          <div class="font-serif text-sm font-semibold text-forest-sage-dark mt-0.5">${totalKm.toFixed(1)} km</div>
+        </div>
+      `;
+    }
+
+    if (conflictsEl) {
+      if (conflicts.length > 0) {
+        conflictsEl.innerHTML = `
+          <div class="rounded-2xl bg-forest-ochre-soft/85 border border-forest-ochre/35 px-3.5 py-2.5 text-xs text-forest-ochre-dark space-y-1">
+            <div class="font-semibold">⚠️ 偵測到 ${conflicts.length} 項營業時間衝突提醒</div>
+            <ul class="list-disc pl-4 space-y-0.5 text-[11px]">
+              ${conflicts.map((c) => `<li>${escapeHtml(c)}</li>`).join('')}
+            </ul>
+          </div>
+        `;
+      } else {
+        conflictsEl.innerHTML = `
+          <div class="rounded-2xl bg-forest-sage-soft/65 border border-forest-sage/25 px-3.5 py-2 text-[11px] font-medium text-forest-sage-dark">
+            ✓ 未偵測到與固定錨點或營業時間之衝突
+          </div>
+        `;
+      }
+    }
+
+    if (metaEl) {
+      metaEl.textContent = `Day ${uiState.activeDay} · 共 ${finalOrder.length} 站`;
+    }
+
+    if (listEl) {
+      listEl.innerHTML = finalOrder
+        .map((s, idx) => {
+          const locked = isFixedTimeAnchor(s);
+          return `
+            <div class="px-3 py-2 flex items-center justify-between gap-2 text-xs">
+              <div class="flex items-center gap-2 min-w-0">
+                <span class="w-5 h-5 rounded-full bg-cream-200 text-ink-muted text-[10px] font-semibold inline-flex items-center justify-center shrink-0">${idx + 1}</span>
+                <span class="font-mono font-semibold text-forest-sage-dark shrink-0">${escapeHtml(s.time || '--:--')}</span>
+                <span class="font-medium text-ink truncate">${escapeHtml(s.name)}</span>
+              </div>
+              <span class="text-[10px] px-2 py-0.5 rounded-full shrink-0 ${
+                locked ? 'bg-cream-200 text-ink-muted' : 'bg-forest-sage-soft text-forest-sage-dark'
+              }">${locked ? '🔒 固定' : escapeHtml(s.category || '景點')}</span>
+            </div>
+          `;
+        })
+        .join('');
+    }
+  }
+
   function openOptimizeConfirmModal() {
     const modal = document.getElementById('optimize-confirm-modal');
     if (!modal) return;
+    const trip = getActiveTrip();
+    const daySpots = getSortedDaySpots(uiState.activeDay, trip);
     const descEl = document.getElementById('optimize-confirm-desc');
     if (descEl) {
-      descEl.textContent = `您已手動調整過 Day ${uiState.activeDay} 的行程順序，執行「自動排順路」將以第一個景點為起點重新計算最短路徑並覆蓋目前的排列順序。`;
+      descEl.textContent = `您已手動調整過 Day ${uiState.activeDay} 的行程順序，確認預覽無誤後才會套用至時間軸（航班與固定錨點將保持原時段）。`;
     }
+    const customSpotEl = document.getElementById('optimize-custom-start-spot');
+    if (customSpotEl) {
+      customSpotEl.innerHTML = daySpots
+        .filter((s) => !isFlightOrIntercitySpot(s) && spotNeedsLocation(s))
+        .map((s) => `<option value="${escapeHtml(s.id)}">${escapeHtml(`${s.time || '--:--'} ${s.name}`)}</option>`)
+        .join('');
+    }
+    const startModeEl = document.getElementById('optimize-start-mode');
+    if (startModeEl) startModeEl.value = 'auto';
+
+    renderOptimizeConfirmPreview();
     modal.classList.remove('hidden');
     modal.classList.add('flex');
   }
@@ -5190,6 +5335,7 @@
     if (targetTab === 'explore') {
       window.TravelMapUI?.onExploreTabShown?.();
     } else if (targetTab === 'journal') {
+      ensureJournalExtraFontsLoaded();
       renderJournalPreview();
     }
   }
@@ -5514,9 +5660,6 @@
       if (wrap && !wrap.contains(e.target)) closeSmartScheduleMenu();
     });
 
-    document.addEventListener('keydown', (e) => {
-      if (e.key === 'Escape') closeSmartScheduleMenu();
-    });
 
     // Clickable Day Progress Pill: Toggle All / Incomplete Only
     document.getElementById('current-day-count')?.addEventListener('click', () => {
@@ -5589,10 +5732,14 @@
       }
     });
 
+    document.getElementById('optimize-start-mode')?.addEventListener('change', renderOptimizeConfirmPreview);
+    document.getElementById('optimize-custom-start-spot')?.addEventListener('change', renderOptimizeConfirmPreview);
     document.getElementById('btn-cancel-optimize-confirm')?.addEventListener('click', closeOptimizeConfirmModal);
     document.getElementById('btn-confirm-optimize-route')?.addEventListener('click', () => {
+      const startMode = document.getElementById('optimize-start-mode')?.value || 'auto';
+      const customStartId = document.getElementById('optimize-custom-start-spot')?.value || '';
       closeOptimizeConfirmModal();
-      optimizeActiveDayRoute();
+      optimizeActiveDayRoute({ startMode, customStartId });
     });
 
     setupItineraryDragAndDrop();
@@ -5601,14 +5748,18 @@
     document.getElementById('btn-cancel-spot-modal').addEventListener('click', closeSpotModal);
 
     document.addEventListener('keydown', (e) => {
-      if (e.key === 'Escape') {
-        closeSmartScheduleMenu();
-        closeSpotModal();
-        closeTripModal();
-        closeDeleteTripModal();
-        closeOptimizeConfirmModal();
-        closeHotelScheduleModal();
-      }
+      if (e.key !== 'Escape') return;
+      closeSmartScheduleMenu();
+      const isOpen = (id) => {
+        const el = document.getElementById(id);
+        return Boolean(el && !el.classList.contains('hidden'));
+      };
+      if (isOpen('spot-modal')) closeSpotModal();
+      if (isOpen('trip-modal')) closeTripModal();
+      if (isOpen('delete-trip-modal')) closeDeleteTripModal();
+      if (isOpen('optimize-confirm-modal')) closeOptimizeConfirmModal();
+      if (isOpen('hotel-schedule-modal')) closeHotelScheduleModal();
+      if (isOpen('transit-leg-modal')) closeTransitLegModal();
     });
 
     // Spot Category Select & Inline Custom Category Manager (Global Across All Trips)
@@ -6026,7 +6177,7 @@
       nameInput.value = '';
       document.getElementById('packing-item-qty').value = '1';
       saveState();
-      renderAll();
+      renderPacking();
       showToast('已加入行李清單', 'success');
     });
 
@@ -6057,7 +6208,7 @@
       const trip = getActiveTrip();
       trip.packing = trip.packing.filter((i) => i.id !== delBtn.dataset.deletePack);
       saveState();
-      renderAll();
+      renderPacking();
       showToast('已移除行李項目', 'info');
     });
 
@@ -6065,7 +6216,7 @@
       const trip = getActiveTrip();
       trip.packing.forEach((i) => (i.checked = false));
       saveState();
-      renderAll();
+      renderPacking();
       showToast('已重設所有行李勾選狀態', 'info');
     });
 
@@ -6078,7 +6229,7 @@
         return;
       }
       saveState();
-      renderAll();
+      renderPacking();
       showToast('已清除所有已勾選的行李項目', 'info');
     });
 
@@ -6187,7 +6338,7 @@
       }
 
       saveState();
-      renderAll();
+      renderExpenses();
     });
 
     document.getElementById('btn-cancel-expense-edit').addEventListener('click', resetExpenseForm);
@@ -6244,7 +6395,7 @@
           resetExpenseForm();
         }
         saveState();
-        renderAll();
+        renderExpenses();
         showToast('已刪除該筆旅費紀錄', 'info');
       }
     });
@@ -6263,7 +6414,7 @@
     const formTitleEl = document.getElementById('expense-form-title');
     if (formTitleEl) formTitleEl.textContent = '新增一筆旅費';
     const submitBtn = document.getElementById('btn-submit-expense');
-    if (submitBtn) submitBtn.textContent = '記帳';
+    if (submitBtn) submitBtn.textContent = '＋ 記帳';
     document.getElementById('btn-cancel-expense-edit')?.classList.add('hidden');
     updateExpenseFormPreview();
   }
@@ -6634,8 +6785,34 @@
     });
   }
 
-  // ==================== HANDWRITING FONT SELECTOR (DEFAULT + 5 GOOGLE FONTS STACKS) ====================
+  // ==================== HANDWRITING FONT SELECTOR (4 FULL TRADITIONAL CHINESE STACKS + ON-DEMAND LOADING) ====================
   const JOURNAL_HANDWRITING_STORAGE_KEY = 'journal_handwriting_font';
+  const JOURNAL_EXTRA_FONTS_HREF =
+    'https://fonts.googleapis.com/css2?family=Caveat:wght@500;600;700&family=Huninn&family=LXGW+WenKai+TC:wght@400;700&display=swap';
+  let journalExtraFontsPromise = null;
+
+  function ensureJournalExtraFontsLoaded() {
+    if (document.getElementById('journal-extra-fonts-css')) {
+      return journalExtraFontsPromise || Promise.resolve(true);
+    }
+    if (journalExtraFontsPromise) return journalExtraFontsPromise;
+    journalExtraFontsPromise = new Promise((resolve) => {
+      const link = document.createElement('link');
+      link.id = 'journal-extra-fonts-css';
+      link.rel = 'stylesheet';
+      link.href = JOURNAL_EXTRA_FONTS_HREF;
+      link.onload = () => resolve(true);
+      link.onerror = () => resolve(false);
+      document.head.appendChild(link);
+    });
+    return journalExtraFontsPromise;
+  }
+
+  const JOURNAL_LEGACY_FONT_FALLBACK = {
+    pen: 'wenkai',
+    sketch: 'wenkai',
+  };
+
   const JOURNAL_HANDWRITING_FONTS = {
     default: {
       label: '清秀標準體',
@@ -6644,14 +6821,6 @@
       stack: "'Plus Jakarta Sans', 'Noto Sans TC', system-ui, sans-serif",
       lineHeight: '1.6',
     },
-    pen: {
-      label: '硬筆鋼筆體',
-      latinNum: "'Klee One'",
-      cjk: "'Klee One'",
-      stack: "'Klee One', 'LXGW WenKai TC', sans-serif",
-      lineHeight: '1.62',
-      letterSpacing: '0.01em',
-    },
     wenkai: {
       label: '文楷隨筆體',
       latinNum: "'Caveat'",
@@ -6659,29 +6828,24 @@
       stack: "'Caveat', 'LXGW WenKai TC', 'Noto Serif TC', cursive, serif",
       lineHeight: '1.62',
       letterSpacing: 'normal',
+      needsExtraFonts: true,
     },
     cute: {
       label: '圓潤可愛體',
-      latinNum: "'Mali'",
-      cjk: "'Zen Maru Gothic'",
-      stack: "'Mali', 'Zen Maru Gothic', 'LXGW WenKai TC', sans-serif",
+      latinNum: "'Huninn'",
+      cjk: "'Huninn'",
+      stack: "'Huninn', 'LXGW WenKai TC', 'Noto Sans TC', sans-serif",
       lineHeight: '1.6',
       letterSpacing: 'normal',
+      needsExtraFonts: true,
     },
     ink: {
       label: '復古墨水體',
       latinNum: "'Cormorant Garamond'",
-      cjk: "'Shippori Mincho'",
-      stack: "'Cormorant Garamond', 'Shippori Mincho', 'LXGW WenKai TC', serif",
+      cjk: "'Noto Serif TC'",
+      stack: "'Cormorant Garamond', 'Noto Serif TC', serif",
       lineHeight: '1.64',
       letterSpacing: '0.03em',
-    },
-    sketch: {
-      label: '旅行速寫體',
-      latinNum: "'Architects Daughter'",
-      cjk: "'Hachi Maru Pop'",
-      stack: "'Architects Daughter', 'Hachi Maru Pop', 'Klee One', 'LXGW WenKai TC', sans-serif",
-      lineHeight: '1.6',
     },
   };
 
@@ -6694,9 +6858,22 @@
     }
   }
 
+  function normalizeJournalFontId(fontId) {
+    if (JOURNAL_HANDWRITING_FONTS[fontId]) return fontId;
+    if (JOURNAL_LEGACY_FONT_FALLBACK[fontId]) return JOURNAL_LEGACY_FONT_FALLBACK[fontId];
+    return 'default';
+  }
+
   function applyHandwritingFont(fontId, { persist = true, rerender = false } = {}) {
-    const resolvedId = JOURNAL_HANDWRITING_FONTS[fontId] ? fontId : 'default';
+    const resolvedId = normalizeJournalFontId(fontId);
     const spec = JOURNAL_HANDWRITING_FONTS[resolvedId];
+    if (spec.needsExtraFonts) {
+      ensureJournalExtraFontsLoaded().then(() => {
+        if (uiState.mainTab === 'journal') {
+          window.TravelJournal?.render?.();
+        }
+      });
+    }
     const rootStyle = document.documentElement.style;
     rootStyle.setProperty('--handwriting-latin-num', spec.latinNum);
     rootStyle.setProperty('--handwriting-cjk', spec.cjk);
@@ -6738,12 +6915,12 @@
     let savedFontId = 'default';
     try {
       const stored = localStorage.getItem(JOURNAL_HANDWRITING_STORAGE_KEY);
-      if (stored && JOURNAL_HANDWRITING_FONTS[stored]) {
-        savedFontId = stored;
+      if (stored) {
+        savedFontId = normalizeJournalFontId(stored);
       } else {
         const tripFont = getActiveTrip()?.journal?.font;
-        if (tripFont && JOURNAL_HANDWRITING_FONTS[tripFont]) {
-          savedFontId = tripFont;
+        if (tripFont) {
+          savedFontId = normalizeJournalFontId(tripFont);
         }
       }
     } catch {}
@@ -7015,9 +7192,6 @@
   async function init() {
     const trip = getActiveTrip();
     document.getElementById('expense-date').value = trip.startDate || formatDateInput(new Date());
-    ensureSpotMealFieldsInModal();
-    ensureHotelScheduleBreakfastOption();
-    ensureVoucherHotelBreakfastOption();
     initJournalFontSelector();
     bindEvents();
     renderAll();

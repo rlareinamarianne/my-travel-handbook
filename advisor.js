@@ -156,17 +156,29 @@
 
   // ==================== KEYLESS APIs: NOMINATIM + OVERPASS + WIKIPEDIA ====================
   async function geocodeWithNominatim(query) {
-    const url = `https://nominatim.openstreetmap.org/search?format=json&limit=1&accept-language=zh-TW,zh,en&q=${encodeURIComponent(query)}`;
-    const res = await fetch(url, { headers: { Accept: 'application/json' } });
-    if (!res.ok) return null;
-    const data = await res.json();
-    if (!Array.isArray(data) || data.length === 0) return null;
-    const hit = data[0];
-    return {
-      lat: Number(hit.lat),
-      lon: Number(hit.lon),
-      displayName: hit.display_name || query,
-    };
+    if (typeof window.TravelMapCore?.geocodeNominatim === 'function') {
+      return window.TravelMapCore.geocodeNominatim(query, { timeoutMs: 7000 });
+    }
+    const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
+    const timer = controller ? setTimeout(() => controller.abort(), 7000) : null;
+    try {
+      const url = `https://nominatim.openstreetmap.org/search?format=json&limit=1&accept-language=zh-TW,zh,en&q=${encodeURIComponent(query)}`;
+      const res = await fetch(url, {
+        headers: { Accept: 'application/json' },
+        signal: controller ? controller.signal : undefined,
+      });
+      if (!res.ok) return null;
+      const data = await res.json();
+      if (!Array.isArray(data) || data.length === 0) return null;
+      const hit = data[0];
+      return {
+        lat: Number(hit.lat),
+        lon: Number(hit.lon),
+        displayName: hit.display_name || query,
+      };
+    } finally {
+      if (timer) clearTimeout(timer);
+    }
   }
 
   async function fetchOverpassPois(lat, lon, radius = searchRadiusMeters) {
@@ -207,29 +219,41 @@ out center 60;`;
   }
 
   async function fetchWikiGeoWithImages(lat, lon, radius = searchRadiusMeters) {
-    const url =
-      `https://zh.wikipedia.org/w/api.php?action=query&generator=geosearch` +
-      `&ggscoord=${lat}|${lon}&ggsradius=${radius}&ggslimit=16` +
-      `&prop=extracts|pageimages|coordinates|info&inprop=url&pithumbsize=320` +
-      `&exintro=1&explaintext=1&exsentences=2&format=json&origin=*`;
-    const res = await fetch(url);
-    if (!res.ok) return [];
-    const data = await res.json();
-    const pages = data?.query?.pages ? Object.values(data.query.pages) : [];
-    return pages.filter((p) => p && p.title && !p.title.includes('消歧義'));
+    const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
+    const timer = controller ? setTimeout(() => controller.abort(), 8000) : null;
+    try {
+      const url =
+        `https://zh.wikipedia.org/w/api.php?action=query&generator=geosearch` +
+        `&ggscoord=${lat}|${lon}&ggsradius=${radius}&ggslimit=16` +
+        `&prop=extracts|pageimages|coordinates|info&inprop=url&pithumbsize=320` +
+        `&exintro=1&explaintext=1&exsentences=2&format=json&origin=*`;
+      const res = await fetch(url, { signal: controller ? controller.signal : undefined });
+      if (!res.ok) return [];
+      const data = await res.json();
+      const pages = data?.query?.pages ? Object.values(data.query.pages) : [];
+      return pages.filter((p) => p && p.title && !p.title.includes('消歧義'));
+    } finally {
+      if (timer) clearTimeout(timer);
+    }
   }
 
   async function fetchWikiTextSearch(query) {
-    const url =
-      `https://zh.wikipedia.org/w/api.php?action=query&generator=search` +
-      `&gsrsearch=${encodeURIComponent(query + ' 景點')}&gsrlimit=8` +
-      `&prop=extracts|pageimages|coordinates|info&inprop=url&pithumbsize=320` +
-      `&exintro=1&explaintext=1&exsentences=2&format=json&origin=*`;
-    const res = await fetch(url);
-    if (!res.ok) return [];
-    const data = await res.json();
-    const pages = data?.query?.pages ? Object.values(data.query.pages) : [];
-    return pages.filter((p) => p && p.title && !p.title.includes('消歧義'));
+    const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
+    const timer = controller ? setTimeout(() => controller.abort(), 8000) : null;
+    try {
+      const url =
+        `https://zh.wikipedia.org/w/api.php?action=query&generator=search` +
+        `&gsrsearch=${encodeURIComponent(query + ' 景點')}&gsrlimit=8` +
+        `&prop=extracts|pageimages|coordinates|info&inprop=url&pithumbsize=320` +
+        `&exintro=1&explaintext=1&exsentences=2&format=json&origin=*`;
+      const res = await fetch(url, { signal: controller ? controller.signal : undefined });
+      if (!res.ok) return [];
+      const data = await res.json();
+      const pages = data?.query?.pages ? Object.values(data.query.pages) : [];
+      return pages.filter((p) => p && p.title && !p.title.includes('消歧義'));
+    } finally {
+      if (timer) clearTimeout(timer);
+    }
   }
 
   async function searchNearby3Km(query, presetCoord = null) {
@@ -511,7 +535,8 @@ out center 60;`;
 
     section.classList.remove('hidden');
     if (filters) filters.innerHTML = '';
-    meta.textContent = `🗺️ 正在搜尋「${query}」周邊 3 公里內的景點、美食咖啡與公園地標...`;
+    const radiusKmLabel = Math.max(1, Math.round(searchRadiusMeters / 1000));
+    meta.textContent = `🗺️ 正在搜尋「${query}」周邊 ${radiusKmLabel} 公里內的景點、美食咖啡與公園地標...`;
 
     grid.innerHTML = Array.from({ length: 4 })
       .map(
@@ -541,7 +566,8 @@ out center 60;`;
       .filter(({ item }) => activeFilterGroup === 'all' || item.group === activeFilterGroup);
 
     if (allRecommendations.length === 0) {
-      meta.textContent = `查無「${lastQuery}」周邊 3 公里內的景點資料`;
+      const emptyRadiusKm = Math.max(1, Math.round(searchRadiusMeters / 1000));
+      meta.textContent = `查無「${lastQuery}」周邊 ${emptyRadiusKm} 公里內的景點資料`;
       grid.innerHTML = `
         <div class="md:col-span-2 rounded-2xl bg-cream-100 border border-dashed border-cream-300 p-6 text-center text-xs text-ink-muted">
           找不到相關周邊地點，建議改輸入知名城市或地標名稱（例如：京都清水寺、首爾弘大、台北大稻埕、澳門大三巴）。
@@ -647,7 +673,8 @@ out center 60;`;
     lastCenterCoord = presetCoord;
     activeFilterGroup = 'all';
 
-    const cacheKey = `${cleaned}|${presetCoord ? `${presetCoord.lat.toFixed(4)},${presetCoord.lon.toFixed(4)}` : ''}|${searchRadiusMeters}`;
+    const preferAmap = shouldUseAmapForSearch(cleaned);
+    const cacheKey = `${cleaned}|${presetCoord ? `${presetCoord.lat.toFixed(4)},${presetCoord.lon.toFixed(4)}` : ''}|${searchRadiusMeters}|${preferAmap ? 'amap' : 'osm'}`;
     if (searchCache.has(cacheKey)) {
       const cached = searchCache.get(cacheKey);
       lastAreaLabel = cached.areaLabel;
@@ -664,7 +691,6 @@ out center 60;`;
 
     try {
       let result = null;
-      const preferAmap = shouldUseAmapForSearch(cleaned);
 
       if (preferAmap) {
         try {
@@ -977,7 +1003,9 @@ out center 60;`;
     });
 
     document.addEventListener('keydown', (e) => {
-      if (e.key === 'Escape') closeAiImportModal();
+      if (e.key !== 'Escape') return;
+      const modal = document.getElementById('ai-import-modal');
+      if (modal && !modal.classList.contains('hidden')) closeAiImportModal();
     });
   }
 

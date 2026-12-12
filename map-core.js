@@ -102,7 +102,11 @@
       link.rel = 'stylesheet';
       link.href = href;
       link.onload = () => resolve(true);
-      link.onerror = () => resolve(false);
+      link.onerror = () => {
+        styleLoadPromises.delete(id);
+        link.remove();
+        resolve(false);
+      };
       document.head.appendChild(link);
     });
     styleLoadPromises.set(id, promise);
@@ -401,9 +405,22 @@
 
   // ==================== ROUTE CACHE, THROTTLING & HAVERSINE FALLBACK ====================
   const memRouteCache = new Map();
+  let routeStoreMem = null;
   let activeRouteRequests = 0;
   const MAX_CONCURRENT_ROUTES = 2;
   const routeQueue = [];
+
+  function loadRouteStoreMem() {
+    if (routeStoreMem && typeof routeStoreMem === 'object') return routeStoreMem;
+    try {
+      const raw = localStorage.getItem(ROUTE_CACHE_KEY);
+      const parsed = raw ? JSON.parse(raw) : {};
+      routeStoreMem = parsed && typeof parsed === 'object' ? parsed : {};
+    } catch {
+      routeStoreMem = {};
+    }
+    return routeStoreMem;
+  }
 
   function makeRouteCacheKey(engineName, fromWgs84, toWgs84, mode) {
     return `${engineName}|${mode}|${Number(fromWgs84.lat).toFixed(4)},${Number(fromWgs84.lon).toFixed(4)}->${Number(toWgs84.lat).toFixed(4)},${Number(toWgs84.lon).toFixed(4)}`;
@@ -414,16 +431,12 @@
     const memHit = memRouteCache.get(key);
     if (memHit && now - memHit.ts < ROUTE_CACHE_TTL_MS) return memHit.value;
 
-    try {
-      const raw = localStorage.getItem(ROUTE_CACHE_KEY);
-      if (!raw) return null;
-      const store = JSON.parse(raw);
-      const hit = store[key];
-      if (hit && now - hit.ts < ROUTE_CACHE_TTL_MS) {
-        memRouteCache.set(key, hit);
-        return hit.value;
-      }
-    } catch {}
+    const store = loadRouteStoreMem();
+    const hit = store[key];
+    if (hit && now - hit.ts < ROUTE_CACHE_TTL_MS) {
+      memRouteCache.set(key, hit);
+      return hit.value;
+    }
     return null;
   }
 
@@ -431,8 +444,7 @@
     const entry = { ts: Date.now(), value };
     memRouteCache.set(key, entry);
     try {
-      const raw = localStorage.getItem(ROUTE_CACHE_KEY);
-      const store = raw ? JSON.parse(raw) : {};
+      const store = loadRouteStoreMem();
       store[key] = entry;
       const keys = Object.keys(store);
       if (keys.length > ROUTE_CACHE_MAX_ITEMS) {
@@ -843,6 +855,86 @@
     return { pairs, stats };
   }
 
+
+  // ==================== SHARED NOMINATIM GEOCODER (CACHE + TIMEOUT + 1s THROTTLE) ====================
+  const nominatimCache = new Map();
+  const nominatimInFlight = new Map();
+  const NOMINATIM_CACHE_MAX = 200;
+  let nominatimQueueTail = Promise.resolve();
+  let lastNominatimCallTs = 0;
+
+  function sleepMsLocal(ms) {
+    return new Promise((resolve) => setTimeout(resolve, ms));
+  }
+
+  async function geocodeNominatim(query, options = {}) {
+    const cleaned = String(query || '').trim();
+    if (!cleaned) return null;
+
+    const cacheKey = cleaned.toLowerCase();
+    if (nominatimCache.has(cacheKey)) {
+      return nominatimCache.get(cacheKey);
+    }
+    if (nominatimInFlight.has(cacheKey)) {
+      return nominatimInFlight.get(cacheKey);
+    }
+
+    const timeoutMs = Number(options.timeoutMs) > 0 ? Number(options.timeoutMs) : 7000;
+    const minIntervalMs = Number(options.minIntervalMs) >= 0 ? Number(options.minIntervalMs) : 1050;
+
+    const runTask = async () => {
+      const waitMs = Math.max(0, minIntervalMs - (Date.now() - lastNominatimCallTs));
+      if (waitMs > 0) await sleepMsLocal(waitMs);
+      lastNominatimCallTs = Date.now();
+
+      const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
+      const timer = controller ? setTimeout(() => controller.abort(), timeoutMs) : null;
+      try {
+        const url = `https://nominatim.openstreetmap.org/search?format=json&limit=1&accept-language=zh-TW,zh,en&q=${encodeURIComponent(cleaned)}`;
+        const res = await fetch(url, {
+          headers: { Accept: 'application/json' },
+          signal: controller ? controller.signal : undefined,
+        });
+        if (!res.ok) return null;
+        const data = await res.json();
+        if (!Array.isArray(data) || data.length === 0) {
+          return null;
+        }
+        const lat = Number(data[0].lat);
+        const lon = Number(data[0].lon);
+        if (!Number.isFinite(lat) || !Number.isFinite(lon)) return null;
+        const hit = {
+          lat,
+          lon,
+          displayName: data[0].display_name || cleaned,
+          source: 'osm',
+        };
+        if (nominatimCache.size >= NOMINATIM_CACHE_MAX) {
+          const oldestKey = nominatimCache.keys().next().value;
+          if (oldestKey !== undefined) nominatimCache.delete(oldestKey);
+        }
+        nominatimCache.set(cacheKey, hit);
+        return hit;
+      } catch {
+        return null;
+      } finally {
+        if (timer) clearTimeout(timer);
+      }
+    };
+
+    const queued = nominatimQueueTail.then(runTask, runTask);
+    nominatimQueueTail = queued.then(
+      () => undefined,
+      () => undefined
+    );
+    nominatimInFlight.set(cacheKey, queued);
+    try {
+      return await queued;
+    } finally {
+      nominatimInFlight.delete(cacheKey);
+    }
+  }
+
   window.TravelMapCore = {
     registerEngine,
     getRegisteredEngines,
@@ -857,11 +949,15 @@
     planRoute,
     getCachedRoute,
     geocode,
+    geocodeNominatim,
     estimateHaversineRoute,
     isOnlineRoutingEnabled,
     setOnlineRoutingEnabled,
     getTravelMatrix,
     getRoutingEngineStatus,
+    isRoutingCircuitOpen,
+    recordRoutingSuccess,
+    recordRoutingFailure,
     clearMatrixPairCache,
     loadScriptOnce,
     loadStylesheetOnce,

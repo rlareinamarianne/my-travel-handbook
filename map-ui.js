@@ -71,16 +71,6 @@
     } catch {}
   }
 
-  function readTripExpandedPref(tripId) {
-    try {
-      const raw = localStorage.getItem(EXPANDED_STORAGE_KEY);
-      const map = raw ? JSON.parse(raw) : {};
-      return Boolean(map[tripId]);
-    } catch {
-      return false;
-    }
-  }
-
   function writeTripExpandedPref(tripId, expanded) {
     if (!tripId) return;
     try {
@@ -440,6 +430,9 @@
     }
 
     canvas.classList.remove('map-canvas-empty');
+    if (!core().getActiveInstance()) {
+      canvas.innerHTML = '';
+    }
 
     try {
       const centerWgs84 = { lat: validSpots[0].lat, lon: validSpots[0].lon };
@@ -682,6 +675,9 @@
   }
 
   async function nominatimGeocodeWgs84(query) {
+    if (typeof core()?.geocodeNominatim === 'function') {
+      return core().geocodeNominatim(query, { timeoutMs: 7000, minIntervalMs: 1050 });
+    }
     const cleaned = String(query || '').trim();
     if (!cleaned) return null;
     const controller = new AbortController();
@@ -806,16 +802,18 @@
           spot.lat = hit.lat;
           spot.lon = hit.lon;
           resolvedCount++;
-          app().saveState();
-          app().renderItinerary?.();
-          updateHeaderAndSummary();
-          if (isExplorePanelVisible()) {
-            await syncMapView();
-          }
         }
       }
 
       showMapStatusBanner('');
+      if (resolvedCount > 0 && app().getState()?.id === targetTripId) {
+        app().saveState();
+        app().renderItinerary?.();
+        updateHeaderAndSummary();
+        if (isExplorePanelVisible()) {
+          await syncMapView();
+        }
+      }
       if (resolvedCount > 0) {
         app().showToast(`✓ 已成功補齊 ${resolvedCount} / ${missingSpots.length} 個景點座標`, 'success');
       } else {
@@ -1010,7 +1008,9 @@
     });
 
     document.addEventListener('keydown', (e) => {
-      if (e.key === 'Escape') closeMapSettingsModal();
+      if (e.key !== 'Escape') return;
+      const modal = document.getElementById('map-settings-modal');
+      if (modal && !modal.classList.contains('hidden')) closeMapSettingsModal();
     });
   }
 

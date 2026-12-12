@@ -213,6 +213,19 @@
     urlCache.delete(key);
   }
 
+  function revokeUrlsByTrip(tripId) {
+    if (!tripId) return;
+    const prefix = `${String(tripId)}__`;
+    for (const [key, url] of urlCache.entries()) {
+      if (key.startsWith(prefix)) {
+        try {
+          URL.revokeObjectURL(url);
+        } catch {}
+        urlCache.delete(key);
+      }
+    }
+  }
+
   function revokeAllUrls() {
     for (const url of urlCache.values()) {
       try {
@@ -492,6 +505,7 @@
     getImageBlob,
     getImageUrl,
     revokeImageUrl,
+    revokeUrlsByTrip,
     revokeAllUrls,
     deleteImage,
     deleteImagesByTrip,
