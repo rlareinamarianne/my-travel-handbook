@@ -1022,11 +1022,36 @@
     return pages;
   }
 
+  function isJournalCoverEnabled() {
+    const state = app()?.getState?.();
+    return state?.journal?.showCover !== false;
+  }
+
+  function getJournalCoverMotto() {
+    const state = app()?.getState?.();
+    const raw = typeof state?.journal?.coverMotto === 'string' ? state.journal.coverMotto.trim() : '';
+    return raw || 'keep optimistic';
+  }
+
   function buildJournalBookPages() {
     const state = app().getState();
     const { theme } = getJournalAppearance();
     const totalDays = app().getTripDays();
     const pages = [];
+
+    if (isJournalCoverEnabled()) {
+      pages.push({
+        globalPage: 1,
+        totalBookPages: 0,
+        dayNum: 0,
+        isCover: true,
+        subPageIndex: 0,
+        subPageCount: 1,
+        spots: [],
+        showPolaroids: false,
+        showMeta: false,
+      });
+    }
 
     for (let d = 1; d <= totalDays; d++) {
       const dayData = ensureDayJournalData(d);
@@ -1074,7 +1099,7 @@
   function getActiveBookPage(bookPages) {
     const dayPages = bookPages.filter((p) => p.dayNum === activeJournalDay);
     if (dayPages.length === 0) {
-      activeJournalDay = 1;
+      activeJournalDay = bookPages[0]?.dayNum ?? 1;
       activeSubPageIndex = 0;
       return bookPages[0];
     }
@@ -1119,8 +1144,9 @@
     });
 
     if (indicatorTop) {
-      const subTag =
-        currentPage.subPageCount > 1
+      const subTag = currentPage.isCover
+        ? '（封面頁）'
+        : currentPage.subPageCount > 1
           ? `（Day ${currentPage.dayNum} 第 ${currentPage.subPageIndex + 1}/${currentPage.subPageCount} 頁）`
           : `（Day ${currentPage.dayNum}）`;
       indicatorTop.textContent = `第 ${idx} / ${total} 頁 ${subTag}`;
@@ -1130,8 +1156,9 @@
       pillsBottom.innerHTML = bookPages
         .map((p) => {
           const isAct = p.globalPage === idx;
-          const tip =
-            p.subPageCount > 1
+          const tip = p.isCover
+            ? '封面頁'
+            : p.subPageCount > 1
               ? `Day ${p.dayNum}（第 ${p.subPageIndex + 1}/${p.subPageCount} 頁）`
               : `Day ${p.dayNum}`;
           return `
@@ -1219,6 +1246,15 @@
     if (summaryInput && document.activeElement !== summaryInput) {
       summaryInput.value = dayData.summary || '';
     }
+    const coverToggle = document.getElementById('journal-show-cover-toggle');
+    if (coverToggle) {
+      coverToggle.checked = isJournalCoverEnabled();
+    }
+    const mottoInput = document.getElementById('journal-cover-motto-input');
+    if (mottoInput && document.activeElement !== mottoInput) {
+      const st = app()?.getState?.();
+      mottoInput.value = st?.journal?.coverMotto ?? '';
+    }
   }
 
   function renderThemeButtons() {
@@ -1254,6 +1290,22 @@
     const totalDays = app().getTripDays();
     const state = app().getState();
     let html = '';
+    if (isJournalCoverEnabled()) {
+      const isCovAct = activeJournalDay === 0;
+      html += `
+        <button
+          type="button"
+          data-journal-day="0"
+          class="px-2 py-1 rounded-lg text-[11px] font-medium border transition-all whitespace-nowrap flex items-center gap-1 ${
+            isCovAct
+              ? 'bg-forest-sage text-white border-forest-sage shadow-xs'
+              : 'bg-cream-100 text-ink-muted border-cream-300/80 hover:bg-cream-200 hover:text-ink'
+          }"
+        >
+          <span>📖 封面</span>
+        </button>
+      `;
+    }
 
     for (let d = 1; d <= totalDays; d++) {
       const isActive = d === activeJournalDay;
@@ -1497,7 +1549,115 @@
     `;
   }
 
+  function getWeekdayIndexForDay(dayNum) {
+    const state = app()?.getState?.();
+    if (!state?.startDate || dayNum < 1) return -1;
+    const parts = String(state.startDate).split('-').map(Number);
+    if (parts.length !== 3 || parts.some((n) => !Number.isFinite(n))) return -1;
+    const d = new Date(parts[0], parts[1] - 1, parts[2] + (dayNum - 1));
+    return d.getDay(); // 0 = Sun, 1 = Mon ... 6 = Sat
+  }
+
+  function buildWeekdayHighlightStripHtml(dayNum, theme = 'japanese') {
+    const activeDay = getWeekdayIndexForDay(dayNum);
+    if (activeDay < 0) return '';
+    // Order: MON TUE WED THU FRI SAT SUN (JS getDay: 1,2,3,4,5,6,0)
+    const days = [
+      { idx: 1, short: 'MON', mini: 'M' },
+      { idx: 2, short: 'TUE', mini: 'T' },
+      { idx: 3, short: 'WED', mini: 'W' },
+      { idx: 4, short: 'THU', mini: 'T' },
+      { idx: 5, short: 'FRI', mini: 'F' },
+      { idx: 6, short: 'SAT', mini: 'S' },
+      { idx: 0, short: 'SUN', mini: 'S' },
+    ];
+    const pills = days
+      .map((item) => {
+        const isOn = item.idx === activeDay;
+        const label = theme === 'magazine' ? item.mini : item.short;
+        return `<span class="inline-flex items-center justify-center px-1.5 py-0.5 rounded-full text-[9px] font-mono tracking-wider ${
+          isOn ? 'font-bold' : 'opacity-40'
+        }" style="${
+          isOn
+            ? 'background-color: var(--j-primary); color: #ffffff;'
+            : 'color: var(--j-muted);'
+        }">${label}</span>`;
+      })
+      .join('');
+    return `<div class="mt-1.5 flex flex-wrap items-center gap-1">${pills}</div>`;
+  }
+
+  function renderJournalCoverPage(theme) {
+    const state = app().getState();
+    const tripTitle = state.title || state.trip?.title || '我的旅行手帳';
+    const dest = [state.destinationCity, state.country].filter(Boolean).join(' · ');
+    const dateRange = [state.startDate, state.endDate].filter(Boolean).join(' — ');
+    const totalDays = app().getTripDays();
+    const motto = getJournalCoverMotto();
+    const t = state.travelers;
+    const tTotal = (Number(t?.adults) || 1) + (Number(t?.students) || 0) + (Number(t?.children) || 0);
+    const travelersText = tTotal > 1 ? ` · ${tTotal}位同行` : '';
+
+    if (theme === 'vintage') {
+      return `
+        <div class="journal-page-inner flex flex-col justify-between items-center text-center py-8 px-6 relative">
+          <span class="washi-tape washi-tape-ochre absolute top-3 left-10 w-24 h-5 -rotate-6"></span>
+          <span class="washi-tape washi-tape-sage absolute bottom-4 right-10 w-24 h-5 rotate-6"></span>
+          <div class="text-[11px] font-mono tracking-[0.3em] uppercase" style="color: var(--j-secondary);">TRAVEL ARCHIVE · ${totalDays} DAYS${travelersText}</div>
+          <div class="vintage-scrap-card px-8 py-10 max-w-md w-full space-y-4">
+            ${dest ? `<div class="text-xs tracking-[0.2em] uppercase" style="color: var(--j-muted);">⌖ ${app().escapeHtml(dest)}</div>` : ''}
+            <h2 class="font-serif text-3xl sm:text-4xl font-bold tracking-wide leading-snug" style="color: var(--j-ink);">${app().escapeHtml(tripTitle)}</h2>
+            ${dateRange ? `<div class="font-mono text-xs pt-1" style="color: var(--j-secondary);">${app().escapeHtml(dateRange)}</div>` : ''}
+            <div class="pt-4 border-t border-dashed" style="border-color: var(--j-divider);">
+              <p class="journal-hand-accent text-xl italic" style="color: var(--j-primary);">“ ${app().escapeHtml(motto)} ”</p>
+            </div>
+          </div>
+          <div class="text-[10px] font-mono tracking-widest uppercase" style="color: var(--j-muted);">旅途拾光 · PERSONAL TRAVELOGUE</div>
+        </div>
+      `;
+    }
+
+    if (theme === 'magazine') {
+      return `
+        <div class="journal-page-inner flex flex-col justify-between py-8 px-6">
+          <div class="flex items-center justify-between text-[10px] tracking-[0.28em] uppercase border-b pb-3" style="border-color: var(--j-primary); color: var(--j-muted);">
+            <span>VOYAGE EDITORIAL</span>
+            <span>${totalDays} DAYS${travelersText}</span>
+          </div>
+          <div class="my-auto space-y-5 py-8">
+            ${dest ? `<div class="text-xs tracking-[0.25em] uppercase font-medium" style="color: var(--j-secondary);">${app().escapeHtml(dest)}</div>` : ''}
+            <h2 class="font-serif text-4xl sm:text-5xl font-bold tracking-tight leading-tight" style="color: var(--j-ink);">${app().escapeHtml(tripTitle)}</h2>
+            <p class="font-display italic text-2xl sm:text-3xl pt-2" style="color: var(--j-primary);">${app().escapeHtml(motto)}</p>
+          </div>
+          <div class="flex items-center justify-between text-xs border-t pt-3" style="border-color: var(--j-surface-border); color: var(--j-muted);">
+            <span class="font-mono">${app().escapeHtml(dateRange || 'TRAVEL JOURNAL')}</span>
+            <span class="tracking-widest uppercase text-[10px]">COVER PAGE</span>
+          </div>
+        </div>
+      `;
+    }
+
+    // Default: japanese
+    return `
+      <span class="washi-tape washi-tape-sage absolute -top-2 -left-6 w-28 h-6 -rotate-[28deg] pointer-events-none"></span>
+      <span class="washi-tape washi-tape-rose absolute -top-2 -right-6 w-28 h-6 rotate-[28deg] pointer-events-none"></span>
+      <div class="journal-page-inner flex flex-col justify-between items-center text-center py-8 px-6">
+        <div class="text-xs tracking-[0.25em] uppercase" style="color: var(--j-secondary);">Travel Journal · ${totalDays} Days${travelersText}</div>
+        <div class="my-auto max-w-md w-full rounded-3xl border-2 border-dashed p-8 space-y-4" style="border-color: var(--j-divider); background-color: var(--j-surface);">
+          ${dest ? `<div class="inline-flex items-center gap-1 px-3 py-1 rounded-full text-xs" style="background-color: var(--j-soft); color: var(--j-soft-text);">📍 ${app().escapeHtml(dest)}</div>` : ''}
+          <h2 class="text-3xl sm:text-4xl font-bold tracking-wide leading-snug" style="color: var(--j-ink);">${app().escapeHtml(tripTitle)}</h2>
+          ${dateRange ? `<div class="text-xs font-mono" style="color: var(--j-muted);">${app().escapeHtml(dateRange)}</div>` : ''}
+          <div class="pt-4 border-t border-dashed" style="border-color: var(--j-divider);">
+            <p class="journal-hand-accent text-2xl" style="color: var(--j-primary);">${app().escapeHtml(motto)}</p>
+          </div>
+        </div>
+        <div class="text-[11px]" style="color: var(--j-muted);">旅途拾光 · 專屬旅行手帳</div>
+      </div>
+    `;
+  }
+
   function buildJournalPageInnerHtml(pageEntry, theme) {
+    if (pageEntry?.isCover) return renderJournalCoverPage(theme);
     const state = app().getState();
     const dayNum = pageEntry.dayNum;
     const dayData = ensureDayJournalData(dayNum);
@@ -1515,6 +1675,7 @@
     const summaryText = pageEntry.showMeta ? (dayData.summary || '').trim() : '';
 
     const payload = {
+      dayNum,
       tripTitle,
       dayNumPadded,
       pageNumPadded,
@@ -1620,6 +1781,16 @@
         `<span class="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-medium border" style="border-color: var(--j-secondary); color: var(--j-secondary);">⏰ ${app().escapeHtml(spot.cutoffAlert)}</span>`
       );
     }
+    if (spot.isPlanB) {
+      pills.push(
+        `<span class="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-medium border border-dashed" style="border-color: var(--j-divider); color: var(--j-muted);">🔄 備案 Plan B</span>`
+      );
+    }
+    if (spot.alertNote) {
+      pills.push(
+        `<span class="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-medium" style="background-color: var(--j-soft); color: var(--j-secondary);">※ ${app().escapeHtml(spot.alertNote)}</span>`
+      );
+    }
     if (spot.parkingInfo) {
       pills.push(
         `<span class="inline-flex items-center px-2 py-0.5 rounded-full text-[10px]" style="background-color: var(--j-soft); color: var(--j-soft-text);">🅿️ ${app().escapeHtml(spot.parkingInfo)}</span>`
@@ -1642,7 +1813,13 @@
     const planBHtml = spot.planB
       ? `<div class="mt-1.5 text-[11px] leading-snug px-2.5 py-1 rounded-lg border border-dashed" style="border-color: var(--j-divider); color: var(--j-muted);"><strong style="color: var(--j-ink);">🔄 Plan B：</strong>${app().escapeHtml(spot.planB)}</div>`
       : '';
-    return pillsHtml + transitHtml + planBHtml;
+    const refImgHtml =
+      spot.includeRefInJournal && spot.refImageRef
+        ? `<div class="mt-2 w-28 h-20 rounded-xl overflow-hidden border bg-cream-100 animate-pulse" style="border-color: var(--j-divider);">
+            <img data-idb-ref="${app().escapeHtml(spot.refImageRef)}" data-fallback-src="${app().escapeHtml(spot.refImageFallback || '')}" alt="景點參考圖" class="w-full h-full object-cover opacity-0 transition-opacity duration-200" />
+          </div>`
+        : '';
+    return pillsHtml + transitHtml + planBHtml + refImgHtml;
   }
 
   // -------------------- LAYOUT A (Default): 森林棉紙手繪風 --------------------
@@ -1700,6 +1877,7 @@
               ${dateLabel ? `<span class="text-xs px-2.5 py-0.5 rounded-full" style="background-color: var(--j-soft); color: var(--j-soft-text);">${app().escapeHtml(dateLabel)}</span>` : ''}
             </div>
             <h3 class="text-xl sm:text-2xl font-bold mt-1 tracking-wide" style="color: var(--j-ink);">${app().escapeHtml(tripTitle)}</h3>
+            ${buildWeekdayHighlightStripHtml(payload.dayNum, 'japanese')}
           </div>
           <div class="text-right shrink-0">
             <span class="journal-hand-accent text-sm block" style="color: var(--j-secondary);">Travel Journal</span>
@@ -1789,6 +1967,7 @@
           <h3 class="font-serif text-xl sm:text-2xl font-bold mt-1 tracking-wide" style="color: var(--j-ink);">
             ${app().escapeHtml(tripTitle)}
           </h3>
+          ${buildWeekdayHighlightStripHtml(payload.dayNum, 'vintage')}
         </header>
 
         <!-- Body -->
@@ -1873,6 +2052,7 @@
               <h3 class="font-serif text-lg sm:text-xl font-semibold tracking-wider pt-1" style="color: var(--j-ink);">
                 ${app().escapeHtml(tripTitle)}
               </h3>
+              ${buildWeekdayHighlightStripHtml(payload.dayNum, 'magazine')}
             </div>
             ${
               dateLabel
@@ -2204,6 +2384,31 @@
     });
 
     // Transit Leg Display Toggle in Journal Generator
+    document.getElementById('journal-show-cover-toggle')?.addEventListener('change', (e) => {
+      const state = app().getState();
+      if (!state.journal) state.journal = { days: {} };
+      state.journal.showCover = Boolean(e.target.checked);
+      if (!state.journal.showCover && activeJournalDay === 0) {
+        activeJournalDay = 1;
+        activeSubPageIndex = 0;
+      } else if (state.journal.showCover) {
+        activeJournalDay = 0;
+        activeSubPageIndex = 0;
+      }
+      app().saveState();
+      render();
+    });
+
+    document.getElementById('journal-cover-motto-input')?.addEventListener('input', (e) => {
+      const state = app().getState();
+      if (!state.journal) state.journal = { days: {} };
+      state.journal.coverMotto = e.target.value;
+      app().saveState();
+      if (isJournalCoverEnabled() && activeJournalDay === 0) {
+        scheduleDebouncedJournalPageRender(180);
+      }
+    });
+
     const showTransitToggle = document.getElementById('journal-show-transit-toggle');
     if (showTransitToggle) {
       showTransitToggle.checked = shouldShowTransitInJournal();

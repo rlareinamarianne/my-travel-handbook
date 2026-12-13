@@ -324,6 +324,30 @@
         }
       };
 
+      // 3b. Pass 周遊券到期前 2 小時提醒（若有尚未兌換項目）
+      for (const voucher of trip.vouchers) {
+        if (voucher.type !== 'pass' || !voucher.date) continue;
+        const startTime = voucher.startTime || '09:00';
+        const hours = Math.max(1, Number(voucher.passHours) || 48);
+        const startMs = Date.parse(`${voucher.date}T${startTime}:00`);
+        if (!Number.isFinite(startMs)) continue;
+        const expiryMs = startMs + hours * 3600 * 1000;
+        const remainingMs = expiryMs - nowMs;
+        const unusedCount = Array.isArray(voucher.passItems) ? voucher.passItems.filter((i) => !i.used).length : 0;
+        if (remainingMs > 0 && remainingMs <= 2 * 3600 * 1000 && unusedCount > 0) {
+          const minsLeft = Math.max(1, Math.round(remainingMs / 60000));
+          upsertInAppAlert({
+            id: `pass_exp_${voucher.id}`,
+            icon: '🎫',
+            title: `「${voucher.passTitle || '周遊券'}」將於 ${minsLeft} 分鐘後到期`,
+            body: `尚有 ${unusedCount} 項體驗尚未兌換，記得於期限前完成換票。`,
+            actionLabel: '查看憑證 →',
+            actionTab: 'vouchers',
+            tone: 'urgent',
+          });
+        }
+      }
+
       for (const voucher of trip.vouchers) {
         if (voucher.type !== 'flight' && voucher.type !== 'train') continue;
         scheduleLeg(voucher);

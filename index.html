@@ -264,6 +264,9 @@
               <span id="trip-destination-pill" class="hidden items-center gap-1 text-xs text-ink-muted">
                 📍 目的地
               </span>
+              <span id="trip-travelers-pill" class="hidden items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-medium bg-cream-200 text-ink-muted">
+                👥 1人
+              </span>
             </div>
 
             <div class="flex flex-wrap items-center gap-2.5">
@@ -1020,6 +1023,48 @@
               </div>
             </div>
 
+            <!-- Collapsible Multi-Traveler Fare Calculator (Visible when travelers > 1) -->
+            <div id="expense-traveler-calc-wrap" class="hidden pt-1">
+              <div class="flex flex-wrap items-center gap-2">
+                <button
+                  id="btn-toggle-expense-fare-calc"
+                  type="button"
+                  aria-expanded="false"
+                  class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-xl text-[11px] font-medium bg-forest-ochre-soft/75 hover:bg-forest-ochre-soft text-forest-ochre-dark border border-forest-ochre/25 transition-colors"
+                >
+                  <span>👥 按人數試算票價</span>
+                  <span id="expense-fare-calc-summary" class="text-[10px] opacity-80"></span>
+                </button>
+              </div>
+              <div id="expense-fare-calc-panel" class="hidden mt-2 rounded-2xl bg-cream-100 border border-cream-300 p-3 space-y-2.5 text-xs">
+                <div class="flex flex-wrap items-center justify-between gap-2">
+                  <span class="font-medium text-ink">輸入成人單價，自動算出全團合計</span>
+                  <div class="inline-flex items-center gap-1 bg-cream-50 p-0.5 rounded-lg border border-cream-300 text-[11px]">
+                    <button type="button" data-fare-mode="same" class="px-2 py-0.5 rounded-md font-medium bg-forest-sage text-white transition-colors">全員同價</button>
+                    <button type="button" data-fare-mode="tiered" class="px-2 py-0.5 rounded-md font-medium text-ink-muted hover:text-ink transition-colors">分齡試算</button>
+                  </div>
+                </div>
+                <div class="grid grid-cols-1 sm:grid-cols-4 gap-2 items-end">
+                  <div>
+                    <label for="fare-calc-adult" class="block text-[11px] text-ink-muted mb-1">成人單價 (<span id="fare-calc-adult-count">1</span>位)</label>
+                    <input id="fare-calc-adult" type="number" min="0" step="any" placeholder="0" class="num-display w-full px-2.5 py-1.5 rounded-xl bg-white border border-cream-300 text-xs text-ink focus:outline-none focus:border-forest-sage" />
+                  </div>
+                  <div id="fare-calc-student-wrap" class="hidden">
+                    <label for="fare-calc-student" class="block text-[11px] text-ink-muted mb-1">學生單價 (<span id="fare-calc-student-count">0</span>位)</label>
+                    <input id="fare-calc-student" type="number" min="0" step="any" placeholder="預設8折" class="num-display w-full px-2.5 py-1.5 rounded-xl bg-white border border-cream-300 text-xs text-ink focus:outline-none focus:border-forest-sage" />
+                  </div>
+                  <div id="fare-calc-child-wrap" class="hidden">
+                    <label for="fare-calc-child" class="block text-[11px] text-ink-muted mb-1">兒童單價 (<span id="fare-calc-child-count">0</span>位)</label>
+                    <input id="fare-calc-child" type="number" min="0" step="any" placeholder="預設5折" class="num-display w-full px-2.5 py-1.5 rounded-xl bg-white border border-cream-300 text-xs text-ink focus:outline-none focus:border-forest-sage" />
+                  </div>
+                  <div class="flex items-center justify-between sm:justify-end gap-2">
+                    <span id="fare-calc-total-preview" class="num-display text-xs font-semibold text-forest-sage-dark">合計：0</span>
+                    <button id="btn-apply-fare-calc" type="button" class="px-3 py-1.5 rounded-xl bg-forest-sage hover:bg-forest-sage-dark text-white text-xs font-medium transition-colors shrink-0">代入金額</button>
+                  </div>
+                </div>
+              </div>
+            </div>
+
             <!-- Secondary Row: Quick Currency Switch + Prefilled Date, Category & Payment Method -->
             <div class="flex flex-wrap items-center gap-2 sm:gap-3 pt-2 border-t border-cream-200/80 text-xs text-ink-muted">
               <div id="expense-quick-currency-pills" class="inline-flex items-center gap-1 flex-wrap">
@@ -1579,6 +1624,26 @@
                 class="w-3.5 h-3.5 rounded border-cream-300 text-forest-sage focus:ring-forest-sage accent-[#6B8E78]"
               />
             </label>
+            <label class="flex items-center justify-between gap-2 pt-1 text-[11px] text-ink-muted cursor-pointer select-none">
+              <span class="inline-flex items-center gap-1.5">
+                <span>📖</span>
+                <span>顯示手帳封面頁（第 1 頁）</span>
+              </span>
+              <input
+                id="journal-show-cover-toggle"
+                type="checkbox"
+                checked
+                class="w-3.5 h-3.5 rounded border-cream-300 text-forest-sage focus:ring-forest-sage accent-[#6B8E78]"
+              />
+            </label>
+            <input
+              id="journal-cover-motto-input"
+              type="text"
+              maxlength="48"
+              aria-label="手帳封面座右銘"
+              placeholder="封面座右銘（例如：keep optimistic）"
+              class="w-full px-3 py-1.5 rounded-xl bg-cream-100 border border-cream-300 text-xs text-ink placeholder:text-ink-light focus:outline-none focus:border-forest-sage focus:bg-white transition-colors"
+            />
           </div>
 
           <!-- Section 2: Compact Polaroid Photo Uploader -->
@@ -1897,26 +1962,45 @@
           </div>
         </div>
 
-        <!-- Cutoff / Reservation Alert & Plan B -->
+        <!-- Cutoff / Reservation Alert & ※ Warning & Plan B -->
         <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
           <div class="min-w-0">
-            <label for="spot-cutoff-alert" class="block text-xs font-medium text-ink-muted mb-1">⏰ 截止 / 預約 / 營業提醒（選填）</label>
+            <label for="spot-cutoff-alert" class="block text-xs font-medium text-ink-muted mb-1">⏰ 截止 / 最後入場 / 營業提醒（選填）</label>
             <input
               id="spot-cutoff-alert"
               type="text"
-              placeholder="例如：最後入場 16:30 · 週三公休"
+              placeholder="例如：最後入場 17:00 · 週日 22:30 休"
               class="safari-field w-full min-h-[42px] px-3 py-2 rounded-xl bg-cream-100 border border-cream-300 text-xs sm:text-sm text-ink placeholder:text-ink-light focus:outline-none focus:border-forest-sage focus:bg-white"
             />
           </div>
           <div class="min-w-0">
-            <label for="spot-plan-b" class="block text-xs font-medium text-ink-muted mb-1">🔄 備選方案 Plan B（選填）</label>
+            <label for="spot-alert-note" class="block text-xs font-medium text-ink-muted mb-1">⚠️ 重點防踩雷提醒 ※（選填）</label>
             <input
-              id="spot-plan-b"
+              id="spot-alert-note"
               type="text"
-              placeholder="例如：下雨改去錦市場／沒位改吃拉麵"
+              placeholder="例如：站內不可儲值 · 同一站不可重複上車"
               class="safari-field w-full min-h-[42px] px-3 py-2 rounded-xl bg-cream-100 border border-cream-300 text-xs sm:text-sm text-ink placeholder:text-ink-light focus:outline-none focus:border-forest-sage focus:bg-white"
             />
           </div>
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5 items-center">
+          <div class="min-w-0">
+            <label for="spot-plan-b" class="block text-xs font-medium text-ink-muted mb-1">🔄 備選方案筆記（選填）</label>
+            <input
+              id="spot-plan-b"
+              type="text"
+              placeholder="例如：若未肚餓先去 Skyline Luge"
+              class="safari-field w-full min-h-[42px] px-3 py-2 rounded-xl bg-cream-100 border border-cream-300 text-xs sm:text-sm text-ink placeholder:text-ink-light focus:outline-none focus:border-forest-sage focus:bg-white"
+            />
+          </div>
+          <label class="flex items-start gap-2 cursor-pointer rounded-xl bg-cream-100/90 border border-cream-300/80 px-3 py-2.5 text-xs text-ink">
+            <input type="checkbox" id="spot-is-plan-b" class="forest-checkbox mt-0.5" />
+            <span>
+              <span class="font-medium block">🔄 標記為彈性備案（Plan B）</span>
+              <span class="text-[10px] text-ink-muted">不計入主線路線優化與時間順推</span>
+            </span>
+          </label>
         </div>
 
         <div id="spot-meal-fields-wrap" class="rounded-2xl bg-forest-ochre-soft/35 border border-forest-ochre/25 p-3 space-y-2.5">
@@ -2020,6 +2104,38 @@
             </div>
           </div>
         </details>
+
+        <!-- Optional Per-Spot Reference Image (Stored locally in IndexedDB) -->
+        <div class="rounded-2xl border border-cream-300/80 bg-cream-100/60 p-3 space-y-2">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <span class="text-xs font-medium text-ink-muted">📷 景點參考圖／乘車截圖（選填，僅存本機）</span>
+            <label
+              for="spot-ref-image-input"
+              class="inline-flex items-center gap-1 px-2.5 py-1 rounded-xl text-[11px] font-medium bg-cream-50 hover:bg-forest-sage-soft text-forest-sage-dark border border-cream-300 cursor-pointer transition-colors"
+            >
+              <span>選擇圖片</span>
+            </label>
+            <input id="spot-ref-image-input" type="file" accept="image/*" class="hidden" />
+          </div>
+          <div id="spot-ref-image-preview-wrap" class="hidden flex items-center gap-3 pt-1">
+            <img id="spot-ref-image-preview" src="" alt="參考圖預覽" class="w-16 h-16 rounded-xl object-cover border border-cream-300 bg-white shrink-0" />
+            <div class="flex-1 min-w-0 space-y-1.5">
+              <label class="inline-flex items-center gap-1.5 text-[11px] text-ink cursor-pointer">
+                <input id="spot-include-ref-in-journal" type="checkbox" class="forest-checkbox" />
+                <span>同步收入當日手帳頁</span>
+              </label>
+              <div>
+                <button
+                  id="btn-remove-spot-ref-image"
+                  type="button"
+                  class="text-[11px] text-forest-rose-dark hover:underline"
+                >
+                  移除參考圖
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
 
         <div class="flex items-center justify-end gap-2.5 pt-2">
           <button
@@ -2142,6 +2258,48 @@
               required
               class="w-full px-3 py-2.5 rounded-xl bg-cream-100 border border-cream-300 text-sm text-ink focus:outline-none focus:border-forest-sage focus:bg-white"
             />
+          </div>
+        </div>
+
+        <!-- Travelers Composition (Steppers + 1-Tap Presets) -->
+        <div class="rounded-2xl bg-cream-100/80 border border-cream-300/80 p-3 space-y-2.5">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <span class="text-xs font-semibold text-ink">👥 同行人數（自動計算票價與證件提醒）</span>
+            <div class="flex flex-wrap items-center gap-1" id="trip-traveler-presets">
+              <button type="button" data-traveler-preset="1,0,0" class="px-2 py-0.5 rounded-lg text-[10px] font-medium bg-cream-50 border border-cream-300 hover:border-forest-sage text-ink-muted hover:text-ink transition-colors">👤 獨旅</button>
+              <button type="button" data-traveler-preset="2,0,0" class="px-2 py-0.5 rounded-lg text-[10px] font-medium bg-cream-50 border border-cream-300 hover:border-forest-sage text-ink-muted hover:text-ink transition-colors">👫 雙人</button>
+              <button type="button" data-traveler-preset="2,0,1" class="px-2 py-0.5 rounded-lg text-[10px] font-medium bg-cream-50 border border-cream-300 hover:border-forest-sage text-ink-muted hover:text-ink transition-colors">👨‍👩‍👧 2大1小</button>
+              <button type="button" data-traveler-preset="2,1,1" class="px-2 py-0.5 rounded-lg text-[10px] font-medium bg-cream-50 border border-cream-300 hover:border-forest-sage text-ink-muted hover:text-ink transition-colors">👨‍👩‍👧‍👦 2大1青1小</button>
+            </div>
+          </div>
+          <div class="grid grid-cols-3 gap-2 text-center">
+            <div class="rounded-xl bg-cream-50 border border-cream-300/80 px-2 py-1.5">
+              <div class="text-[10px] text-ink-muted mb-1">成人</div>
+              <div class="inline-flex items-center gap-1.5">
+                <button type="button" data-traveler-step="adults:-1" class="w-6 h-6 rounded-lg bg-cream-100 hover:bg-cream-200 text-xs font-bold text-ink">-</button>
+                <span id="trip-traveler-adults-val" class="num-display text-xs font-semibold text-ink w-4">1</span>
+                <button type="button" data-traveler-step="adults:1" class="w-6 h-6 rounded-lg bg-cream-100 hover:bg-cream-200 text-xs font-bold text-ink">+</button>
+              </div>
+              <input type="hidden" id="trip-traveler-adults" value="1" />
+            </div>
+            <div class="rounded-xl bg-cream-50 border border-cream-300/80 px-2 py-1.5">
+              <div class="text-[10px] text-ink-muted mb-1">學生／青年</div>
+              <div class="inline-flex items-center gap-1.5">
+                <button type="button" data-traveler-step="students:-1" class="w-6 h-6 rounded-lg bg-cream-100 hover:bg-cream-200 text-xs font-bold text-ink">-</button>
+                <span id="trip-traveler-students-val" class="num-display text-xs font-semibold text-ink w-4">0</span>
+                <button type="button" data-traveler-step="students:1" class="w-6 h-6 rounded-lg bg-cream-100 hover:bg-cream-200 text-xs font-bold text-ink">+</button>
+              </div>
+              <input type="hidden" id="trip-traveler-students" value="0" />
+            </div>
+            <div class="rounded-xl bg-cream-50 border border-cream-300/80 px-2 py-1.5">
+              <div class="text-[10px] text-ink-muted mb-1">兒童</div>
+              <div class="inline-flex items-center gap-1.5">
+                <button type="button" data-traveler-step="children:-1" class="w-6 h-6 rounded-lg bg-cream-100 hover:bg-cream-200 text-xs font-bold text-ink">-</button>
+                <span id="trip-traveler-children-val" class="num-display text-xs font-semibold text-ink w-4">0</span>
+                <button type="button" data-traveler-step="children:1" class="w-6 h-6 rounded-lg bg-cream-100 hover:bg-cream-200 text-xs font-bold text-ink">+</button>
+              </div>
+              <input type="hidden" id="trip-traveler-children" value="0" />
+            </div>
           </div>
         </div>
 
@@ -2433,12 +2591,13 @@
         <!-- Voucher Type Selector -->
         <div>
           <label class="block text-xs font-medium text-ink-muted mb-1.5">憑證類型</label>
-          <div id="voucher-type-selector" class="grid grid-cols-2 sm:grid-cols-5 gap-2">
+          <div id="voucher-type-selector" class="grid grid-cols-2 sm:grid-cols-6 gap-2">
             <button type="button" data-voucher-type="flight" class="voucher-type-btn px-2.5 py-2 rounded-xl text-xs font-medium border transition-all">✈️ 機票</button>
             <button type="button" data-voucher-type="train" class="voucher-type-btn px-2.5 py-2 rounded-xl text-xs font-medium border transition-all">🚂 高鐵/火車</button>
             <button type="button" data-voucher-type="car" class="voucher-type-btn px-2.5 py-2 rounded-xl text-xs font-medium border transition-all">🚗 租車</button>
             <button type="button" data-voucher-type="hotel" class="voucher-type-btn px-2.5 py-2 rounded-xl text-xs font-medium border transition-all">🏨 酒店住宿</button>
             <button type="button" data-voucher-type="ticket" class="voucher-type-btn px-2.5 py-2 rounded-xl text-xs font-medium border transition-all">🎟️ 門票/其他</button>
+            <button type="button" data-voucher-type="pass" class="voucher-type-btn px-2.5 py-2 rounded-xl text-xs font-medium border transition-all">🎫 周遊券/Pass</button>
           </div>
           <input type="hidden" id="voucher-type-input" value="flight" />
         </div>
@@ -2511,6 +2670,24 @@
         <div id="voucher-fields-ticket" class="hidden">
           <label for="voucher-ticket-title" class="block text-xs font-medium text-ink-muted mb-1">門票 / 憑證名稱 *</label>
           <input id="voucher-ticket-title" type="text" placeholder="例如：日本環球影城快速通關 / teamLab" class="w-full px-3 py-2 rounded-xl bg-cream-100 border border-cream-300 text-sm text-ink placeholder:text-ink-light focus:outline-none focus:border-forest-sage focus:bg-white" />
+        </div>
+
+        <!-- Core Pass Fields (Multi-day / Hour-based Pass Countdown & Checklist) -->
+        <div id="voucher-fields-pass" class="hidden space-y-2.5">
+          <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+            <div class="sm:col-span-2">
+              <label for="voucher-pass-title" class="block text-xs font-medium text-ink-muted mb-1">周遊券 / Pass 名稱 *</label>
+              <input id="voucher-pass-title" type="text" placeholder="例如：Visit Busan Pass 48H / 大阪周遊卡" class="w-full px-3 py-2 rounded-xl bg-cream-100 border border-cream-300 text-sm text-ink placeholder:text-ink-light focus:outline-none focus:border-forest-sage focus:bg-white" />
+            </div>
+            <div>
+              <label for="voucher-pass-hours" class="block text-xs font-medium text-ink-muted mb-1">有效時數（小時）</label>
+              <input id="voucher-pass-hours" type="number" min="1" max="720" step="1" value="48" placeholder="例如：24 / 48 / 72" class="num-display w-full px-3 py-2 rounded-xl bg-cream-100 border border-cream-300 text-sm text-ink focus:outline-none focus:border-forest-sage focus:bg-white" />
+            </div>
+          </div>
+          <div>
+            <label for="voucher-pass-items-text" class="block text-xs font-medium text-ink-muted mb-1">待兌換／免費項目清單（每行一項，可附最後入場時間）</label>
+            <textarea id="voucher-pass-items-text" rows="3" placeholder="松島海上纜車&#10;Busan X the Sky&#10;樂天世界（截止前兌換）" class="w-full px-3 py-2 rounded-xl bg-cream-100 border border-cream-300 text-xs text-ink placeholder:text-ink-light focus:outline-none focus:border-forest-sage focus:bg-white resize-none leading-relaxed"></textarea>
+          </div>
         </div>
 
         <!-- Core Date & Time -->
@@ -3541,6 +3718,44 @@
         <p class="text-[11px] text-ink-light leading-relaxed">
           • 中轉站留空即顯示「直達」；若有填步行或乘車分鐘數，儲存後將自動加總並順延後續行程時間。
         </p>
+
+        <!-- Simplified Practical Transit Memo: Memo + Elevator + Single Fare -->
+        <div class="rounded-2xl bg-cream-100/85 border border-cream-300/80 p-3 space-y-2.5">
+          <div>
+            <label for="transit-leg-memo" class="block text-[11px] font-medium text-ink-muted mb-1">📝 乘車備忘（選填：路線、站數、出口、末班車）</label>
+            <input
+              id="transit-leg-memo"
+              type="text"
+              placeholder="例如：5個站 · 19號出口 · 末班 18:30"
+              class="w-full px-3 py-2 rounded-xl bg-white border border-cream-300 text-xs text-ink placeholder:text-ink-light focus:outline-none focus:border-forest-sage"
+            />
+          </div>
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-2 items-center">
+            <label class="flex items-center gap-2 cursor-pointer px-2.5 py-2 rounded-xl bg-white border border-cream-300 text-xs text-ink">
+              <input id="transit-leg-has-elevator" type="checkbox" class="forest-checkbox" />
+              <span>🛗 出口有電梯／無障礙</span>
+            </label>
+            <div class="flex items-center gap-1.5">
+              <label for="transit-leg-fare" class="text-[11px] text-ink-muted shrink-0">單程車資</label>
+              <input
+                id="transit-leg-fare"
+                type="number"
+                min="0"
+                step="any"
+                placeholder="當地幣別"
+                class="num-display w-full min-w-0 px-2.5 py-1.5 rounded-xl bg-white border border-cream-300 text-xs text-ink focus:outline-none focus:border-forest-sage"
+              />
+              <button
+                id="btn-transit-to-expense"
+                type="button"
+                title="將此段車資帶入旅費記帳本"
+                class="hidden px-2 py-1.5 rounded-xl bg-forest-ochre-soft hover:bg-forest-ochre text-forest-ochre-dark hover:text-white text-[11px] font-medium transition-colors shrink-0"
+              >
+                💰記帳
+              </button>
+            </div>
+          </div>
+        </div>
 
         <div class="flex items-center justify-between gap-2 pt-2 border-t border-cream-200">
           <button

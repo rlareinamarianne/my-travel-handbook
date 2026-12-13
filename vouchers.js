@@ -1118,6 +1118,71 @@
     `;
   }
 
+  function computePassExpiryText(v) {
+    if (!v.date) return '--';
+    const startTime = v.startTime || '09:00';
+    const hours = Math.max(1, Number(v.passHours) || 48);
+    const startMs = Date.parse(`${v.date}T${startTime}:00`);
+    if (!Number.isFinite(startMs)) return '--';
+    const exp = new Date(startMs + hours * 3600 * 1000);
+    const pad = (n) => String(n).padStart(2, '0');
+    return `${exp.getFullYear()}-${pad(exp.getMonth() + 1)}-${pad(exp.getDate())} ${pad(exp.getHours())}:${pad(exp.getMinutes())}`;
+  }
+
+  function buildPassCardHtml(v) {
+    const items = Array.isArray(v.passItems) ? v.passItems : [];
+    const doneCount = items.filter((it) => it.used).length;
+    const expiryText = computePassExpiryText(v);
+    const itemsHtml =
+      items.length > 0
+        ? `<div class="space-y-1.5 pt-1">
+            <div class="flex items-center justify-between text-[11px] text-ink-muted">
+              <span>兌換項目清單</span>
+              <span class="num-display font-semibold text-forest-sage-dark">${doneCount} / ${items.length} 已用</span>
+            </div>
+            <div class="space-y-1">
+              ${items
+                .map(
+                  (it, idx) => `
+                  <label class="flex items-center gap-2 px-2.5 py-1.5 rounded-xl bg-cream-100/80 border border-cream-200 text-xs cursor-pointer hover:border-forest-sage/40 transition-colors">
+                    <input type="checkbox" data-toggle-pass-item="${v.id}:${idx}" ${it.used ? 'checked' : ''} class="forest-checkbox shrink-0" />
+                    <span class="${it.used ? 'line-through text-ink-muted' : 'text-ink'}">${app().escapeHtml(it.label || '')}</span>
+                  </label>`
+                )
+                .join('')}
+            </div>
+          </div>`
+        : '';
+
+    return `
+      <article class="bg-cream-50 rounded-3xl border border-cream-300/90 shadow-card overflow-hidden flex flex-col justify-between min-w-0">
+        <div class="bg-forest-ochre px-4 py-2 flex items-center justify-between gap-2 text-white">
+          <span class="text-xs font-medium tracking-wide">🎫 周遊券 / Pass</span>
+          <span class="num-display text-xs font-semibold px-2 py-0.5 rounded-lg bg-white/20">${Number(v.passHours) || 48} 小時制</span>
+        </div>
+        <div class="p-4 flex-1 flex flex-col justify-between">
+          <div class="space-y-2.5">
+            <h3 class="font-serif text-base sm:text-lg font-bold text-ink leading-snug">${app().escapeHtml(v.passTitle || v.ticketTitle || '旅遊周遊券')}</h3>
+            <div class="grid grid-cols-2 gap-2 rounded-2xl bg-cream-100/90 border border-cream-200 p-2.5 text-xs">
+              <div>
+                <div class="text-[10px] text-ink-light">啟用時間</div>
+                <div class="font-mono font-semibold text-ink mt-0.5">${app().escapeHtml(v.date || '--')} ${app().escapeHtml(v.startTime || '09:00')}</div>
+              </div>
+              <div class="border-l border-cream-300 pl-3">
+                <div class="text-[10px] text-ink-light">有效期限至</div>
+                <div class="font-mono font-semibold text-forest-rose-dark mt-0.5">${app().escapeHtml(expiryText)}</div>
+              </div>
+            </div>
+            ${itemsHtml}
+            ${v.notes ? `<p class="text-xs text-ink-muted bg-cream-100/80 rounded-xl px-3 py-2 border border-cream-200 leading-relaxed">${app().escapeHtml(v.notes)}</p>` : ''}
+            ${buildImagesStripHtml(v)}
+          </div>
+          ${buildCardFooterHtml(v)}
+        </div>
+      </article>
+    `;
+  }
+
   function buildTicketCardHtml(v) {
     const mapQuery = [v.ticketTitle, v.venue].filter(Boolean).join(' ');
     const dualMapHtml = v.venue
@@ -1205,6 +1270,7 @@
         if (v.type === 'car') return buildCarCardHtml(v);
         if (v.type === 'hotel') return buildHotelCardHtml(v);
         if (v.type === 'ticket') return buildTicketCardHtml(v);
+        if (v.type === 'pass') return buildPassCardHtml(v);
         return buildTransportCardHtml(v);
       })
       .join('');
@@ -1319,7 +1385,7 @@
   }
 
   function setModalVoucherType(type) {
-    const valid = ['flight', 'train', 'car', 'hotel', 'ticket'].includes(type) ? type : 'flight';
+    const valid = ['flight', 'train', 'car', 'hotel', 'ticket', 'pass'].includes(type) ? type : 'flight';
     document.getElementById('voucher-type-input').value = valid;
 
     document.querySelectorAll('#voucher-type-selector [data-voucher-type]').forEach((btn) => {
@@ -1333,6 +1399,7 @@
     const isAirOrRail = isFlight || isTrain;
     const isHotel = valid === 'hotel';
     const isTicket = valid === 'ticket';
+    const isPass = valid === 'pass';
 
     document.getElementById('voucher-trip-mode-wrap')?.classList.toggle('hidden', !isAirOrRail);
     document.getElementById('voucher-fields-transport')?.classList.toggle('hidden', !isAirOrRail);
@@ -1344,11 +1411,12 @@
     document.getElementById('voucher-fields-car')?.classList.toggle('hidden', !isCar);
     document.getElementById('voucher-fields-hotel')?.classList.toggle('hidden', !isHotel);
     document.getElementById('voucher-fields-ticket')?.classList.toggle('hidden', !isTicket);
+    document.getElementById('voucher-fields-pass')?.classList.toggle('hidden', !isPass);
     document.getElementById('voucher-details-transport')?.classList.toggle('hidden', !isAirOrRail);
     document.getElementById('voucher-details-hotel')?.classList.toggle('hidden', !isHotel);
     document.getElementById('voucher-details-ticket')?.classList.toggle('hidden', !isTicket);
     document.getElementById('voucher-end-date-wrap')?.classList.toggle('hidden', !(isHotel || isCar));
-    document.getElementById('voucher-end-time-wrap')?.classList.toggle('hidden', isTicket);
+    document.getElementById('voucher-end-time-wrap')?.classList.toggle('hidden', isTicket || isPass);
 
     const dateLabel = document.getElementById('voucher-date-label');
     const startTimeLabel = document.getElementById('voucher-start-time-label');
@@ -1532,6 +1600,16 @@
       if (vchBfEl) vchBfEl.checked = Boolean(voucher.includesBreakfast);
 
       document.getElementById('voucher-ticket-title').value = voucher.ticketTitle || '';
+      const passTitleEl = document.getElementById('voucher-pass-title');
+      const passHoursEl = document.getElementById('voucher-pass-hours');
+      const passItemsEl = document.getElementById('voucher-pass-items-text');
+      if (passTitleEl) passTitleEl.value = voucher.passTitle || '';
+      if (passHoursEl) passHoursEl.value = String(Number(voucher.passHours) || 48);
+      if (passItemsEl) {
+        passItemsEl.value = Array.isArray(voucher.passItems)
+          ? voucher.passItems.map((it) => it.label || '').filter(Boolean).join('\n')
+          : '';
+      }
       document.getElementById('voucher-venue').value = voucher.venue || '';
 
       document.getElementById('voucher-date').value = voucher.date || trip.startDate || '';
@@ -1597,6 +1675,8 @@
         'voucher-room-type',
         'voucher-address',
         'voucher-ticket-title',
+        'voucher-pass-title',
+        'voucher-pass-items-text',
         'voucher-venue',
         'voucher-start-time',
         'voucher-end-time',
@@ -1609,6 +1689,8 @@
         if (el) el.value = '';
       });
 
+      const passHoursInitEl = document.getElementById('voucher-pass-hours');
+      if (passHoursInitEl) passHoursInitEl.value = '48';
       const refuelInitEl = document.getElementById('voucher-car-fuel-full');
       if (refuelInitEl) refuelInitEl.checked = true;
       const etcInitEl = document.getElementById('voucher-car-etc');
@@ -2080,6 +2162,19 @@
         address: document.getElementById('voucher-address').value.trim(),
         includesBreakfast: type === 'hotel' && Boolean(document.getElementById('voucher-hotel-breakfast')?.checked),
         ticketTitle: document.getElementById('voucher-ticket-title').value.trim(),
+        passTitle: document.getElementById('voucher-pass-title')?.value.trim() || '',
+        passHours: Math.max(1, Number(document.getElementById('voucher-pass-hours')?.value) || 48),
+        passItems: (() => {
+          const lines = (document.getElementById('voucher-pass-items-text')?.value || '')
+            .split('\n')
+            .map((s) => s.trim())
+            .filter(Boolean);
+          const prevItems = editId ? (vouchers.find((x) => x.id === editId)?.passItems || []) : [];
+          return lines.map((label) => {
+            const old = prevItems.find((p) => p.label === label);
+            return { label, used: Boolean(old?.used) };
+          });
+        })(),
         venue: document.getElementById('voucher-venue').value.trim(),
         date: document.getElementById('voucher-date').value,
         endDate: document.getElementById('voucher-end-date').value,
@@ -2115,6 +2210,10 @@
       }
       if (type === 'ticket' && !payload.ticketTitle) {
         app().showToast('請填寫門票或憑證名稱', 'error');
+        return;
+      }
+      if (type === 'pass' && !payload.passTitle) {
+        app().showToast('請填寫周遊券或 Pass 名稱', 'error');
         return;
       }
 
@@ -2330,6 +2429,20 @@
   }
 
   // ==================== INIT ====================
+  document.getElementById('voucher-list')?.addEventListener('change', (e) => {
+    const chk = e.target.closest('[data-toggle-pass-item]');
+    if (!chk) return;
+    const [vId, idxStr] = String(chk.dataset.togglePassItem || '').split(':');
+    const idx = Number(idxStr);
+    const vouchers = ensureVouchersArray();
+    const target = vouchers.find((v) => v.id === vId);
+    if (target && Array.isArray(target.passItems) && target.passItems[idx]) {
+      target.passItems[idx].used = Boolean(chk.checked);
+      app().saveState();
+      render();
+    }
+  });
+
   window.TravelVouchers = { render, resetForTrip, openVoucherLightbox };
 
   document.addEventListener('DOMContentLoaded', () => {

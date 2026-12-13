@@ -416,7 +416,7 @@
     const trip = app().getState();
     const allScopeSpots = getSpotsForCurrentScope();
     // 空中航班絕不作為地面地圖標記或 Polyline 節點（地面路線從「抵達機場」開始、至「出發機場」結束）
-    const validSpots = allScopeSpots.filter((s) => !isExcludedFromMap(s) && hasValidWgs84(s));
+    const validSpots = allScopeSpots.filter((s) => !isExcludedFromMap(s) && hasValidWgs84(s) && !s.isPlanB);
 
     if (validSpots.length === 0) {
       core().destroyActiveMap();
@@ -571,10 +571,15 @@
           const totalCustomMins = customRideMins + customWalkMins;
           const textSpan = el.querySelector('[data-leg-text]');
           if (textSpan) {
+            const extraBits = [];
+            if (customLeg?.memo) extraBits.push(customLeg.memo);
+            if (customLeg?.hasElevator) extraBits.push('🛗有電梯');
+            if (customLeg?.fare) extraBits.push(`車資 ${Number(customLeg.fare).toLocaleString()}`);
+            const suffix = extraBits.length > 0 ? ` ｜ ${extraBits.join(' · ')}` : '';
             textSpan.textContent =
-              customWalkMins > 0
+              (customWalkMins > 0
                 ? `🚇 地鐵／軌道約 ${totalCustomMins} 分鐘（乘車 ${customRideMins} 分＋步行 ${customWalkMins} 分）`
-                : `🚇 地鐵／軌道約 ${totalCustomMins} 分鐘（自訂站點耗時）`;
+                : `🚇 地鐵／軌道約 ${totalCustomMins} 分鐘（自訂站點耗時）`) + suffix;
           }
           resolvedLegs.set(`${fromSpot.id}->${toSpot.id}`, {
             durationMins: totalCustomMins,
