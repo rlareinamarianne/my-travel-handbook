@@ -1,4 +1,4 @@
-const CACHE_NAME = 'voyage-journal-shell-v1';
+const CACHE_NAME = 'voyage-journal-shell-v2';
 
 const APP_SHELL_ASSETS = [
   './',
