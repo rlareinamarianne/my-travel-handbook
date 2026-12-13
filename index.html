@@ -1044,24 +1044,37 @@
                     <button type="button" data-fare-mode="tiered" class="px-2 py-0.5 rounded-md font-medium text-ink-muted hover:text-ink transition-colors">分齡試算</button>
                   </div>
                 </div>
+                <div id="fare-calc-rule-row" class="hidden flex flex-wrap items-center justify-between gap-2 pt-1 border-t border-cream-300/60">
+                  <span class="text-[11px] text-ink-muted">計費規則（依已填年齡自動分組）：</span>
+                  <div class="inline-flex flex-wrap items-center gap-1 text-[11px]">
+                    <button type="button" data-fare-rule="general" class="px-2 py-0.5 rounded-lg font-medium bg-forest-sage text-white transition-colors">🏛️ 一般／景區</button>
+                    <button type="button" data-fare-rule="flight" class="px-2 py-0.5 rounded-lg font-medium bg-cream-50 border border-cream-300 text-ink-muted hover:text-ink transition-colors">✈️ 機票</button>
+                    <button type="button" data-fare-rule="rail" class="px-2 py-0.5 rounded-lg font-medium bg-cream-50 border border-cream-300 text-ink-muted hover:text-ink transition-colors">🚄 高鐵／鐵道</button>
+                  </div>
+                </div>
                 <div class="grid grid-cols-1 sm:grid-cols-4 gap-2 items-end">
                   <div>
-                    <label for="fare-calc-adult" class="block text-[11px] text-ink-muted mb-1">成人單價 (<span id="fare-calc-adult-count">1</span>位)</label>
+                    <label for="fare-calc-adult" class="block text-[11px] text-ink-muted mb-1">成人單價 (<span id="fare-calc-adult-count">1</span>位<span id="fare-calc-adult-ages" class="text-forest-ochre-dark font-medium"></span>)</label>
                     <input id="fare-calc-adult" type="number" min="0" step="any" placeholder="0" class="num-display w-full px-2.5 py-1.5 rounded-xl bg-white border border-cream-300 text-xs text-ink focus:outline-none focus:border-forest-sage" />
                   </div>
                   <div id="fare-calc-student-wrap" class="hidden">
-                    <label for="fare-calc-student" class="block text-[11px] text-ink-muted mb-1">學生單價 (<span id="fare-calc-student-count">0</span>位)</label>
-                    <input id="fare-calc-student" type="number" min="0" step="any" placeholder="預設8折" class="num-display w-full px-2.5 py-1.5 rounded-xl bg-white border border-cream-300 text-xs text-ink focus:outline-none focus:border-forest-sage" />
+                    <label for="fare-calc-student" class="block text-[11px] text-ink-muted mb-1"><span id="fare-calc-student-label">學生單價</span> (<span id="fare-calc-student-count">0</span>位<span id="fare-calc-student-ages" class="text-forest-ochre-dark font-medium"></span>)</label>
+                    <input id="fare-calc-student" type="number" min="0" step="any" placeholder="預設8折 · 免費填0" class="num-display w-full px-2.5 py-1.5 rounded-xl bg-white border border-cream-300 text-xs text-ink focus:outline-none focus:border-forest-sage" />
                   </div>
                   <div id="fare-calc-child-wrap" class="hidden">
-                    <label for="fare-calc-child" class="block text-[11px] text-ink-muted mb-1">兒童單價 (<span id="fare-calc-child-count">0</span>位)</label>
-                    <input id="fare-calc-child" type="number" min="0" step="any" placeholder="預設5折" class="num-display w-full px-2.5 py-1.5 rounded-xl bg-white border border-cream-300 text-xs text-ink focus:outline-none focus:border-forest-sage" />
+                    <label for="fare-calc-child" class="block text-[11px] text-ink-muted mb-1"><span id="fare-calc-child-label">兒童單價</span> (<span id="fare-calc-child-count">0</span>位<span id="fare-calc-child-ages" class="text-forest-ochre-dark font-medium"></span>)</label>
+                    <input id="fare-calc-child" type="number" min="0" step="any" placeholder="預設5折 · 免費填0" class="num-display w-full px-2.5 py-1.5 rounded-xl bg-white border border-cream-300 text-xs text-ink focus:outline-none focus:border-forest-sage" />
+                  </div>
+                  <div id="fare-calc-free-wrap" class="hidden">
+                    <label for="fare-calc-free" class="block text-[11px] text-ink-muted mb-1"><span id="fare-calc-free-label">免票／嬰兒</span> (<span id="fare-calc-free-count">0</span>位<span id="fare-calc-free-ages" class="text-forest-ochre-dark font-medium"></span>)</label>
+                    <input id="fare-calc-free" type="number" min="0" step="any" placeholder="預設0" class="num-display w-full px-2.5 py-1.5 rounded-xl bg-white border border-cream-300 text-xs text-ink focus:outline-none focus:border-forest-sage" />
                   </div>
                   <div class="flex items-center justify-between sm:justify-end gap-2">
                     <span id="fare-calc-total-preview" class="num-display text-xs font-semibold text-forest-sage-dark">合計：0</span>
                     <button id="btn-apply-fare-calc" type="button" class="px-3 py-1.5 rounded-xl bg-forest-sage hover:bg-forest-sage-dark text-white text-xs font-medium transition-colors shrink-0">代入金額</button>
                   </div>
                 </div>
+                <p id="fare-calc-age-hint" class="hidden text-[10px] text-ink-muted leading-snug pt-1.5 border-t border-cream-300/70"></p>
               </div>
             </div>
 
@@ -2346,6 +2359,15 @@
               </div>
               <input type="hidden" id="trip-traveler-children" value="0" />
             </div>
+          </div>
+
+          <!-- Optional Age Tags (auto-shown when students + children > 0) -->
+          <div id="trip-traveler-ages-wrap" class="hidden pt-2 border-t border-cream-300/70 space-y-1.5">
+            <div class="flex items-center justify-between gap-2">
+              <span class="text-[11px] font-medium text-ink-muted">🎂 學生／兒童年齡（選填，不填也可儲存）</span>
+            </div>
+            <div id="trip-traveler-ages-list" class="flex flex-wrap gap-1.5"></div>
+            <p id="trip-traveler-age-hint" class="text-[10px] text-ink-muted leading-snug"></p>
           </div>
         </div>
 

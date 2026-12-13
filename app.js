@@ -2855,12 +2855,31 @@
     renderJournalPreview();
   }
 
+  function normalizeAgeList(rawList, targetLen, allowAdultStudent = false) {
+    const arr = Array.isArray(rawList) ? rawList : [];
+    const out = [];
+    for (let i = 0; i < targetLen; i++) {
+      const v = arr[i];
+      if (allowAdultStudent && v === '18+') {
+        out.push('18+');
+      } else if (v !== null && v !== undefined && v !== '' && Number.isFinite(Number(v))) {
+        const n = Math.max(0, Math.min(17, Math.round(Number(v))));
+        out.push(String(n));
+      } else {
+        out.push('');
+      }
+    }
+    return out;
+  }
+
   function normalizeTripTravelers(trip) {
     const raw = trip?.travelers;
     const adults = Math.max(1, Math.min(20, Math.round(Number(raw?.adults ?? 1)) || 1));
     const students = Math.max(0, Math.min(20, Math.round(Number(raw?.students ?? 0)) || 0));
     const children = Math.max(0, Math.min(20, Math.round(Number(raw?.children ?? 0)) || 0));
-    return { adults, students, children, total: adults + students + children };
+    const studentAges = normalizeAgeList(raw?.studentAges, students, true);
+    const childAges = normalizeAgeList(raw?.childAges, children, false);
+    return { adults, students, children, studentAges, childAges, total: adults + students + children };
   }
 
   function formatTravelersSummary(t) {
@@ -4195,16 +4214,16 @@
     if (calcWrap) {
       calcWrap.classList.toggle('hidden', travelers.total <= 1);
       if (travelers.total > 1) {
+        const stuTags = (travelers.studentAges || []).map(formatTravelerAgeTag).filter(Boolean);
+        const chiTags = (travelers.childAges || []).map(formatTravelerAgeTag).filter(Boolean);
+        const allAgeTags = [...stuTags, ...chiTags];
         const sumEl = document.getElementById('expense-fare-calc-summary');
-        if (sumEl) sumEl.textContent = `(${formatTravelersSummary(travelers)})`;
-        const aCountEl = document.getElementById('fare-calc-adult-count');
-        const sCountEl = document.getElementById('fare-calc-student-count');
-        const cCountEl = document.getElementById('fare-calc-child-count');
-        if (aCountEl) aCountEl.textContent = String(travelers.adults);
-        if (sCountEl) sCountEl.textContent = String(travelers.students);
-        if (cCountEl) cCountEl.textContent = String(travelers.children);
-        document.getElementById('fare-calc-student-wrap')?.classList.toggle('hidden', travelers.students <= 0);
-        document.getElementById('fare-calc-child-wrap')?.classList.toggle('hidden', travelers.children <= 0);
+        if (sumEl) {
+          sumEl.textContent = allAgeTags.length
+            ? `(${formatTravelersSummary(travelers)} · ${allAgeTags.join(', ')})`
+            : `(${formatTravelersSummary(travelers)})`;
+        }
+        updateExpenseFareCalcPreview();
       }
     }
 
@@ -4893,6 +4912,8 @@
     if (currencySel && cityObj.currency && CURRENCIES[cityObj.currency]) {
       currencySel.value = cityObj.currency;
     }
+    const curTrav = readTripModalTravelers();
+    updateTripTravelerAgeHint(curTrav.studentAges, curTrav.childAges);
     hideCitySuggestions();
   }
 
@@ -7387,6 +7408,118 @@
   });
 
   // Expose shared bridge for journal.js, advisor.js, vouchers.js, reminders.js, map-ui.js & cloud-sync.js
+  function buildAgeOptionsHtml(selectedVal, allowAdultStudent) {
+    let opts = `<option value="">未指定</option>`;
+    if (allowAdultStudent) {
+      opts += `<option value="18+"${selectedVal === '18+' ? ' selected' : ''}>18+ 在學</option>`;
+    }
+    for (let age = 0; age <= 17; age++) {
+      const valStr = String(age);
+      const label = age === 0 ? '0 歲（嬰兒）' : `${age} 歲`;
+      opts += `<option value="${valStr}"${selectedVal === valStr ? ' selected' : ''}>${label}</option>`;
+    }
+    return opts;
+  }
+
+  function updateTripTravelerAgeHint(studentAges, childAges) {
+    const hintEl = document.getElementById('trip-traveler-age-hint');
+    if (!hintEl) return;
+    const country = document.getElementById('trip-modal-country')?.value || '';
+    const filledNums = [...studentAges, ...childAges]
+      .filter((v) => v !== '' && v !== '18+' && Number.isFinite(Number(v)))
+      .map(Number);
+    const has18Plus = studentAges.includes('18+');
+
+    if (filledNums.length === 0 && !has18Plus) {
+      hintEl.textContent = '💡 依主要購票身分分組即可；選填歲數可自動提示當地交通與門票分界。';
+      return;
+    }
+
+    const notes = [];
+    if (country === '中國內地') {
+      if (filledNums.some((a) => a < 2)) notes.push('未滿 2 歲屬嬰兒機票');
+      if (filledNums.some((a) => a >= 2 && a < 12)) notes.push('2–11 歲多為機票兒童票');
+      if (filledNums.some((a) => a >= 6 && a < 14)) notes.push('6–13 歲可買內地高鐵兒童票');
+      if (filledNums.some((a) => a >= 12 && a < 18)) notes.push('12+ 機票／14+ 高鐵多算成人票，景區仍享未成年半價');
+      if (has18Plus) notes.push('18+ 在學建議帶學生證備查');
+    } else if (country === '日本') {
+      if (filledNums.some((a) => a < 6)) notes.push('未滿 6 歲多數鐵道免票（不佔座）');
+      if (filledNums.some((a) => a >= 6 && a < 12)) notes.push('6–11 歲（小學生）多為兒童半價');
+      if (filledNums.some((a) => a >= 12 && a < 18)) notes.push('12 歲以上中學生起鐵道多算大人運賃，部分景點有中／高生票');
+      if (has18Plus) notes.push('大學生部分美術館／設施需出示學生證');
+    } else if (country === '韓國') {
+      if (filledNums.some((a) => a < 6)) notes.push('未滿 6 歲多數大眾交通免費');
+      if (filledNums.some((a) => a >= 6 && a < 13)) notes.push('6–12 歲多適用兒童票價');
+      if (filledNums.some((a) => a >= 13 && a < 19)) notes.push('13–18 歲青少年交通卡／景區可享青少年優惠');
+      if (has18Plus) notes.push('18+ 在學依各景點規定出示學生證');
+    } else {
+      if (filledNums.some((a) => a < 2)) notes.push('未滿 2 歲屬嬰兒機票');
+      if (filledNums.some((a) => a >= 2 && a < 12)) notes.push('2–11 歲多適用航空與景區兒童票');
+      if (filledNums.some((a) => a >= 12 && a < 18)) notes.push('12–17 歲多數機票算成人，景區可留意青少年／學生優惠');
+      if (has18Plus) notes.push('18+ 在學建議隨身攜帶學生證');
+    }
+
+    hintEl.textContent = notes.length > 0
+      ? `💡 ${country ? `${country}參考：` : '參考：'}${notes.join('；')}。`
+      : '💡 各地區交通與景區年齡認定不同，建議行前再核對官網規定。';
+  }
+
+  function renderTripModalTravelerAges(students, children, studentAges = [], childAges = []) {
+    const wrapEl = document.getElementById('trip-traveler-ages-wrap');
+    const listEl = document.getElementById('trip-traveler-ages-list');
+    if (!wrapEl || !listEl) return;
+
+    const totalMinorOrStudent = students + children;
+    if (totalMinorOrStudent <= 0) {
+      wrapEl.classList.add('hidden');
+      listEl.innerHTML = '';
+      return;
+    }
+
+    wrapEl.classList.remove('hidden');
+    const normStu = normalizeAgeList(studentAges, students, true);
+    const normChi = normalizeAgeList(childAges, children, false);
+    const chips = [];
+
+    for (let i = 0; i < students; i++) {
+      chips.push(`
+        <label class="inline-flex items-center gap-1 px-2 py-1 rounded-xl bg-cream-50 border border-cream-300 text-[11px] text-ink">
+          <span class="text-ink-muted font-medium">青${i + 1}</span>
+          <select data-traveler-age-role="student" data-traveler-age-idx="${i}" class="bg-transparent text-[11px] font-medium text-ink focus:outline-none cursor-pointer">
+            ${buildAgeOptionsHtml(normStu[i], true)}
+          </select>
+        </label>
+      `);
+    }
+    for (let i = 0; i < children; i++) {
+      chips.push(`
+        <label class="inline-flex items-center gap-1 px-2 py-1 rounded-xl bg-cream-50 border border-cream-300 text-[11px] text-ink">
+          <span class="text-ink-muted font-medium">童${i + 1}</span>
+          <select data-traveler-age-role="child" data-traveler-age-idx="${i}" class="bg-transparent text-[11px] font-medium text-ink focus:outline-none cursor-pointer">
+            ${buildAgeOptionsHtml(normChi[i], false)}
+          </select>
+        </label>
+      `);
+    }
+    listEl.innerHTML = chips.join('');
+    updateTripTravelerAgeHint(normStu, normChi);
+  }
+
+  function readTripModalTravelerAges(students, children) {
+    const studentAges = Array(students).fill('');
+    const childAges = Array(children).fill('');
+    document.querySelectorAll('#trip-traveler-ages-list [data-traveler-age-role]').forEach((sel) => {
+      const role = sel.dataset.travelerAgeRole;
+      const idx = Number(sel.dataset.travelerAgeIdx);
+      if (role === 'student' && idx >= 0 && idx < students) {
+        studentAges[idx] = sel.value || '';
+      } else if (role === 'child' && idx >= 0 && idx < children) {
+        childAges[idx] = sel.value || '';
+      }
+    });
+    return { studentAges, childAges };
+  }
+
   function setTripModalTravelers(t) {
     const safe = {
       adults: Math.max(1, Math.min(20, Number(t?.adults ?? 1) || 1)),
@@ -7399,20 +7532,41 @@
       if (inp) inp.value = String(safe[k]);
       if (valEl) valEl.textContent = String(safe[k]);
     });
+    renderTripModalTravelerAges(
+      safe.students,
+      safe.children,
+      t?.studentAges || [],
+      t?.childAges || []
+    );
   }
 
   function readTripModalTravelers() {
     const adults = Math.max(1, Number(document.getElementById('trip-traveler-adults')?.value) || 1);
     const students = Math.max(0, Number(document.getElementById('trip-traveler-students')?.value) || 0);
     const children = Math.max(0, Number(document.getElementById('trip-traveler-children')?.value) || 0);
-    return { adults, students, children };
+    const { studentAges, childAges } = readTripModalTravelerAges(students, children);
+    return { adults, students, children, studentAges, childAges };
   }
+
+  document.getElementById('trip-modal')?.addEventListener('change', (e) => {
+    if (e.target.matches('[data-traveler-age-role]') || e.target.id === 'trip-modal-country') {
+      const cur = readTripModalTravelers();
+      updateTripTravelerAgeHint(cur.studentAges, cur.childAges);
+    }
+  });
 
   document.getElementById('trip-modal')?.addEventListener('click', (e) => {
     const presetBtn = e.target.closest('[data-traveler-preset]');
     if (presetBtn) {
       const [a, s, c] = String(presetBtn.dataset.travelerPreset || '1,0,0').split(',').map(Number);
-      setTripModalTravelers({ adults: a, students: s, children: c });
+      const prev = readTripModalTravelers();
+      setTripModalTravelers({
+        adults: a,
+        students: s,
+        children: c,
+        studentAges: prev.studentAges,
+        childAges: prev.childAges,
+      });
       return;
     }
     const stepBtn = e.target.closest('[data-traveler-step]');
@@ -7427,27 +7581,234 @@
     }
   });
 
-  // Expense Fare Calculator (for multi-traveler trips)
+  // Expense Fare Calculator (for multi-traveler trips with optional age-based rule switching)
+  function formatTravelerAgeTag(v) {
+    if (v === '18+') return '18+在學';
+    if (v === '0') return '0歲嬰兒';
+    if (v !== '' && v !== null && v !== undefined && Number.isFinite(Number(v))) return `${v}歲`;
+    return '';
+  }
+
   let expenseFareCalcMode = 'same';
+  let expenseFareCalcRule = 'general';
+
+  function computeExpenseFareBuckets(trip, t, rule) {
+    const country = trip?.country || '';
+    const stuAges = t.studentAges || [];
+    const chiAges = t.childAges || [];
+    const stuTags = stuAges.map(formatTravelerAgeTag).filter(Boolean);
+    const chiTags = chiAges.map(formatTravelerAgeTag).filter(Boolean);
+
+    if (rule === 'general') {
+      const hasAnyAge = stuTags.length > 0 || chiTags.length > 0;
+      const hint = hasAnyAge
+        ? `💡 目前依旅程分組計算（${[...stuTags, ...chiTags].join('、')}）。若購買機票或高鐵，可切換上方「計費規則」自動重分。`
+        : '';
+      return {
+        adultCount: t.adults,
+        adultAges: [],
+        midLabel: '學生單價',
+        midCount: t.students,
+        midAges: stuTags,
+        midFactor: 0.8,
+        midPlaceholder: '預設8折 · 免費填0',
+        lowLabel: '兒童單價',
+        lowCount: t.children,
+        lowAges: chiTags,
+        lowFactor: 0.5,
+        lowPlaceholder: '預設5折 · 免費填0',
+        freeLabel: '免票',
+        freeCount: 0,
+        freeAges: [],
+        freeFactor: 0,
+        freePlaceholder: '預設0',
+        hint,
+      };
+    }
+
+    const adultAges = [];
+    const midAges = [];
+    const lowAges = [];
+    const freeAges = [];
+    let adultCount = t.adults;
+    let midCount = 0;
+    let lowCount = 0;
+    let freeCount = 0;
+    let hasUnfilled = false;
+
+    const classify = (rawAge, fallbackBucket) => {
+      if (rawAge === '' || rawAge === null || rawAge === undefined) {
+        hasUnfilled = true;
+        if (fallbackBucket === 'mid') midCount += 1;
+        else lowCount += 1;
+        return;
+      }
+      if (rawAge === '18+') {
+        adultCount += 1;
+        adultAges.push('18+在學');
+        return;
+      }
+      const age = Number(rawAge);
+      if (rule === 'flight') {
+        if (age >= 12) {
+          adultCount += 1;
+          adultAges.push(`${age}歲`);
+        } else if (age >= 2) {
+          lowCount += 1;
+          lowAges.push(`${age}歲`);
+        } else {
+          freeCount += 1;
+          freeAges.push(formatTravelerAgeTag(rawAge));
+        }
+      } else {
+        // rail rule
+        if (country === '中國內地') {
+          if (age >= 14) {
+            adultCount += 1;
+            adultAges.push(`${age}歲`);
+          } else if (age >= 6) {
+            lowCount += 1;
+            lowAges.push(`${age}歲`);
+          } else {
+            freeCount += 1;
+            freeAges.push(formatTravelerAgeTag(rawAge));
+          }
+        } else if (country === '日本') {
+          if (age >= 12) {
+            adultCount += 1;
+            adultAges.push(`${age}歲`);
+          } else if (age >= 6) {
+            lowCount += 1;
+            lowAges.push(`${age}歲`);
+          } else {
+            freeCount += 1;
+            freeAges.push(formatTravelerAgeTag(rawAge));
+          }
+        } else {
+          if (age >= 19) {
+            adultCount += 1;
+            adultAges.push(`${age}歲`);
+          } else if (age >= 13) {
+            midCount += 1;
+            midAges.push(`${age}歲`);
+          } else if (age >= 6) {
+            lowCount += 1;
+            lowAges.push(`${age}歲`);
+          } else {
+            freeCount += 1;
+            freeAges.push(formatTravelerAgeTag(rawAge));
+          }
+        }
+      }
+    };
+
+    for (let i = 0; i < t.students; i++) classify(stuAges[i], 'mid');
+    for (let i = 0; i < t.children; i++) classify(chiAges[i], 'low');
+
+    let hint = '';
+    if (rule === 'flight') {
+      hint = '✈️ 機票規則：12 歲以上計入成人票、2–11 歲計為兒童票（預設75折）、0–1 歲計為嬰兒票（預設1折）。';
+    } else if (country === '中國內地') {
+      hint = '🚄 內地高鐵規則：14 歲以上成人票、6–13 歲兒童票（5折）、未滿 6 歲免票（不佔座預設 0）。';
+    } else if (country === '日本') {
+      hint = '🚄 日本鐵道規則：12 歲以上大人運賃、6–11 歲兒童半價、未滿 6 歲免票（預設 0）。';
+    } else {
+      hint = '🚄 鐵道通用規則：依各年齡層分組試算，免票兒童可直接填 0。';
+    }
+    if (hasUnfilled) hint += '（未填歲數的成員暫依原分組計算）';
+
+    return {
+      adultCount,
+      adultAges,
+      midLabel: rule === 'flight' ? '青年／未指定' : '青少年票',
+      midCount,
+      midAges,
+      midFactor: rule === 'flight' ? 1 : 0.8,
+      midPlaceholder: rule === 'flight' ? '未填歲數' : '預設8折',
+      lowLabel: rule === 'flight' ? '兒童機票' : '兒童票',
+      lowCount,
+      lowAges,
+      lowFactor: rule === 'flight' ? 0.75 : 0.5,
+      lowPlaceholder: rule === 'flight' ? '預設75折 · 可自訂' : '預設5折 · 免費填0',
+      freeLabel: rule === 'flight' ? '嬰兒票' : '免票兒童',
+      freeCount,
+      freeAges,
+      freeFactor: rule === 'flight' ? 0.1 : 0,
+      freePlaceholder: rule === 'flight' ? '預設1折 · 可填0' : '預設0',
+      hint,
+    };
+  }
+
   function updateExpenseFareCalcPreview() {
     const trip = getActiveTrip();
     const t = normalizeTripTravelers(trip);
     const adultPrice = Math.max(0, Number(document.getElementById('fare-calc-adult')?.value) || 0);
     const stuInput = document.getElementById('fare-calc-student');
     const chiInput = document.getElementById('fare-calc-child');
+    const freeInput = document.getElementById('fare-calc-free');
+    const ruleRow = document.getElementById('fare-calc-rule-row');
+    const hintEl = document.getElementById('fare-calc-age-hint');
+
+    const activeRule = expenseFareCalcMode === 'tiered' ? expenseFareCalcRule : 'general';
+    const b = computeExpenseFareBuckets(trip, t, activeRule);
+
+    if (ruleRow) {
+      ruleRow.classList.toggle('hidden', expenseFareCalcMode !== 'tiered' || (t.students + t.children <= 0));
+    }
+
+    const setElText = (id, text) => {
+      const el = document.getElementById(id);
+      if (el) el.textContent = text;
+    };
+    setElText('fare-calc-adult-count', String(expenseFareCalcMode === 'same' ? t.total : b.adultCount));
+    setElText('fare-calc-adult-ages', expenseFareCalcMode === 'tiered' && b.adultAges.length ? ` · 含${b.adultAges.join(', ')}` : '');
+
+    setElText('fare-calc-student-label', b.midLabel);
+    setElText('fare-calc-student-count', String(b.midCount));
+    setElText('fare-calc-student-ages', b.midAges.length ? ` · ${b.midAges.join(', ')}` : '');
+    if (stuInput) stuInput.placeholder = b.midPlaceholder;
+
+    setElText('fare-calc-child-label', b.lowLabel);
+    setElText('fare-calc-child-count', String(b.lowCount));
+    setElText('fare-calc-child-ages', b.lowAges.length ? ` · ${b.lowAges.join(', ')}` : '');
+    if (chiInput) chiInput.placeholder = b.lowPlaceholder;
+
+    setElText('fare-calc-free-label', b.freeLabel);
+    setElText('fare-calc-free-count', String(b.freeCount));
+    setElText('fare-calc-free-ages', b.freeAges.length ? ` · ${b.freeAges.join(', ')}` : '');
+    if (freeInput) freeInput.placeholder = b.freePlaceholder;
+
+    document.getElementById('fare-calc-student-wrap')?.classList.toggle('hidden', b.midCount <= 0);
+    document.getElementById('fare-calc-child-wrap')?.classList.toggle('hidden', b.lowCount <= 0);
+    document.getElementById('fare-calc-free-wrap')?.classList.toggle('hidden', expenseFareCalcMode !== 'tiered' || b.freeCount <= 0);
+
+    if (hintEl) {
+      if (expenseFareCalcMode === 'tiered' && b.hint) {
+        hintEl.textContent = b.hint;
+        hintEl.classList.remove('hidden');
+      } else {
+        hintEl.textContent = '';
+        hintEl.classList.add('hidden');
+      }
+    }
+
     let total = 0;
     if (expenseFareCalcMode === 'same') {
       total = adultPrice * t.total;
       if (stuInput) stuInput.disabled = true;
       if (chiInput) chiInput.disabled = true;
+      if (freeInput) freeInput.disabled = true;
     } else {
       if (stuInput) stuInput.disabled = false;
       if (chiInput) chiInput.disabled = false;
-      const stuPrice =
-        stuInput && stuInput.value !== '' ? Math.max(0, Number(stuInput.value) || 0) : Math.round(adultPrice * 0.8);
-      const chiPrice =
-        chiInput && chiInput.value !== '' ? Math.max(0, Number(chiInput.value) || 0) : Math.round(adultPrice * 0.5);
-      total = adultPrice * t.adults + stuPrice * t.students + chiPrice * t.children;
+      if (freeInput) freeInput.disabled = false;
+      const midPrice =
+        stuInput && stuInput.value !== '' ? Math.max(0, Number(stuInput.value) || 0) : Math.round(adultPrice * b.midFactor);
+      const lowPrice =
+        chiInput && chiInput.value !== '' ? Math.max(0, Number(chiInput.value) || 0) : Math.round(adultPrice * b.lowFactor);
+      const freePrice =
+        freeInput && freeInput.value !== '' ? Math.max(0, Number(freeInput.value) || 0) : Math.round(adultPrice * b.freeFactor);
+      total = adultPrice * b.adultCount + midPrice * b.midCount + lowPrice * b.lowCount + freePrice * b.freeCount;
     }
     const previewEl = document.getElementById('fare-calc-total-preview');
     const rounded = Math.round(total * 100) / 100;
@@ -7467,15 +7828,32 @@
 
   document.getElementById('expense-fare-calc-panel')?.addEventListener('click', (e) => {
     const modeBtn = e.target.closest('[data-fare-mode]');
-    if (!modeBtn) return;
-    expenseFareCalcMode = modeBtn.dataset.fareMode === 'tiered' ? 'tiered' : 'same';
-    document.querySelectorAll('#expense-fare-calc-panel [data-fare-mode]').forEach((b) => {
-      const act = b.dataset.fareMode === expenseFareCalcMode;
-      b.classList.toggle('bg-forest-sage', act);
-      b.classList.toggle('text-white', act);
-      b.classList.toggle('text-ink-muted', !act);
-    });
-    updateExpenseFareCalcPreview();
+    if (modeBtn) {
+      expenseFareCalcMode = modeBtn.dataset.fareMode === 'tiered' ? 'tiered' : 'same';
+      document.querySelectorAll('#expense-fare-calc-panel [data-fare-mode]').forEach((b) => {
+        const act = b.dataset.fareMode === expenseFareCalcMode;
+        b.classList.toggle('bg-forest-sage', act);
+        b.classList.toggle('text-white', act);
+        b.classList.toggle('text-ink-muted', !act);
+      });
+      updateExpenseFareCalcPreview();
+      return;
+    }
+    const ruleBtn = e.target.closest('[data-fare-rule]');
+    if (ruleBtn) {
+      const nextRule = ruleBtn.dataset.fareRule;
+      expenseFareCalcRule = nextRule === 'flight' || nextRule === 'rail' ? nextRule : 'general';
+      document.querySelectorAll('#expense-fare-calc-panel [data-fare-rule]').forEach((b) => {
+        const act = b.dataset.fareRule === expenseFareCalcRule;
+        b.classList.toggle('bg-forest-sage', act);
+        b.classList.toggle('text-white', act);
+        b.classList.toggle('bg-cream-50', !act);
+        b.classList.toggle('border', !act);
+        b.classList.toggle('border-cream-300', !act);
+        b.classList.toggle('text-ink-muted', !act);
+      });
+      updateExpenseFareCalcPreview();
+    }
   });
 
   document.getElementById('expense-fare-calc-panel')?.addEventListener('input', updateExpenseFareCalcPreview);
