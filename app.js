@@ -1642,11 +1642,11 @@
         const banner = document.getElementById('storage-warning-banner');
         const textEl = document.getElementById('storage-warning-text');
         if (textEl) {
-          textEl.textContent = '瀏覽器儲存空間已滿（寫入失敗），請立即匯出 JSON 備份以免資料遺失！';
+          textEl.textContent = '瀏覽器儲存空間已滿（寫入失敗），建議先同步至雲端並清理舊照片以釋放空間。';
         }
         if (banner) banner.classList.remove('hidden');
       }
-      showToast('瀏覽器儲存空間不足，請先匯出 JSON 備份', 'error');
+      showToast('瀏覽器儲存空間不足，請先同步至雲端並清理舊照片', 'error');
     }
   }
 
@@ -1661,159 +1661,11 @@
       const pct = Math.round(info.usageRatio * 100);
       const usedStr = window.TravelStorage.formatBytes(info.usageBytes);
       const quotaStr = window.TravelStorage.formatBytes(info.quotaBytes);
-      textEl.textContent = `瀏覽器儲存空間已使用 ${pct}%（${usedStr} / ${quotaStr}），接近配額上限，建議立即匯出 JSON 備份！`;
+      textEl.textContent = `瀏覽器儲存空間已使用 ${pct}%（${usedStr} / ${quotaStr}），建議先同步至雲端並清理舊照片以釋放空間。`;
       banner.classList.remove('hidden');
     } else {
       banner.classList.add('hidden');
     }
-  }
-
-  // ==================== EXPORT / IMPORT JSON (WITH INDEXEDDB IMAGE BUNDLING) ====================
-  async function embedImagesForExport(storeSnapshot) {
-    if (!window.TravelStorage || window.TravelStorage.isFallbackMode()) return storeSnapshot;
-    const cloned = JSON.parse(JSON.stringify(storeSnapshot));
-
-    for (const trip of cloned.trips || []) {
-      // 1. Embed Journal Polaroid photos from IndexedDB
-      const days = trip.journal?.days;
-      if (days && typeof days === 'object') {
-        for (const dayKey of Object.keys(days)) {
-          const photos = days[dayKey]?.photos;
-          if (!Array.isArray(photos)) continue;
-          for (const photo of photos) {
-            if (photo && photo.imageRef && !photo.dataUrl) {
-              const blob = await window.TravelStorage.getImageBlob(photo.imageRef);
-              if (blob) {
-                photo.dataUrl = await window.TravelStorage.blobToDataUrl(blob);
-              }
-            }
-          }
-        }
-      }
-
-      // 2. Embed Voucher screenshots / QR codes from IndexedDB (outbound & returnLeg)
-      if (Array.isArray(trip.vouchers)) {
-        const embedImageArray = async (imgArr) => {
-          if (!Array.isArray(imgArr)) return;
-          for (let i = 0; i < imgArr.length; i++) {
-            const entry = imgArr[i];
-            if (entry && typeof entry === 'object' && entry.imageRef && !entry.dataUrl) {
-              const blob = await window.TravelStorage.getImageBlob(entry.imageRef);
-              if (blob) {
-                entry.dataUrl = await window.TravelStorage.blobToDataUrl(blob);
-              }
-            }
-          }
-        };
-        for (const voucher of trip.vouchers) {
-          await embedImageArray(voucher.images);
-          if (voucher.returnLeg && Array.isArray(voucher.returnLeg.images)) {
-            await embedImageArray(voucher.returnLeg.images);
-          }
-        }
-      }
-
-      // 3. Embed Itinerary Spot reference screenshots from IndexedDB
-      if (Array.isArray(trip.itinerary)) {
-        for (const spot of trip.itinerary) {
-          if (spot && spot.refImageRef && !spot.refImageFallback) {
-            const blob = await window.TravelStorage.getImageBlob(spot.refImageRef);
-            if (blob) {
-              spot.refImageFallback = await window.TravelStorage.blobToDataUrl(blob);
-            }
-          }
-        }
-      }
-    }
-
-    return cloned;
-  }
-
-  async function exportBackupJson() {
-    const dateStamp = formatDateInput(new Date()).replace(/-/g, '');
-    const count = store.trips.length;
-    const filename = `旅途拾光備份_${count}趟旅程_${dateStamp}.json`;
-
-    try {
-      showToast('正在打包旅程資料與圖片備份...', 'info');
-      const exportPayload = await embedImagesForExport(store);
-      const blob = new Blob([JSON.stringify(exportPayload, null, 2)], { type: 'application/json;charset=utf-8' });
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement('a');
-      a.href = url;
-      a.download = filename;
-      document.body.appendChild(a);
-      a.click();
-      a.remove();
-      setTimeout(() => URL.revokeObjectURL(url), 10000);
-
-      showToast(`已匯出全部 ${count} 趟旅程的完整 JSON 備份`, 'success');
-    } catch (err) {
-      console.error('匯出 JSON 備份失敗：', err);
-      showToast('匯出備份失敗，請稍後再試', 'error');
-    }
-  }
-
-  function handleImportJson(event) {
-    const file = event.target.files?.[0];
-    if (!file) return;
-
-    const MAX_IMPORT_BYTES = 50 * 1024 * 1024;
-    if (file.size > MAX_IMPORT_BYTES) {
-      showToast('匯入檔案過大（超過 50 MB），請分批備份後再試', 'error');
-      event.target.value = '';
-      return;
-    }
-
-    const reader = new FileReader();
-    reader.onerror = () => {
-      console.error('讀取備份檔案失敗：', reader.error);
-      showToast('無法讀取備份檔案，請重新選擇再試', 'error');
-      event.target.value = '';
-    };
-    reader.onload = async (e) => {
-      try {
-        const parsed = JSON.parse(e.target.result);
-        if (!parsed || typeof parsed !== 'object') {
-          throw new Error('格式不符');
-        }
-
-        if (Array.isArray(parsed.trips)) {
-          const { store: importedStore } = normalizeStore(parsed);
-          // 先完成圖片遷移再替換記憶體中的 store，確保失敗時不會留下半殘狀態
-          if (window.TravelStorage) {
-            await window.TravelStorage.migrateLegacyBase64Images(importedStore);
-          }
-          store = importedStore;
-          switchActiveTrip(store.activeTripId, { silentSave: true });
-          saveState();
-          renderAll();
-          refreshStorageWarning();
-          showToast(`備份匯入成功，已還原 ${store.trips.length} 趟旅程與所有圖片！`, 'success');
-        } else if (parsed.trip && typeof parsed.trip === 'object') {
-          // Legacy v1 single-trip JSON -> import as a new trip without losing existing trips
-          const migrated = migrateLegacySingleTrip(parsed);
-          const tempStore = { trips: [migrated] };
-          if (window.TravelStorage) {
-            await window.TravelStorage.migrateLegacyBase64Images(tempStore);
-          }
-          store.trips.push(migrated);
-          switchActiveTrip(migrated.id, { silentSave: true });
-          saveState();
-          renderAll();
-          refreshStorageWarning();
-          showToast(`已將舊版單一旅程匯入為「${migrated.title}」！`, 'success');
-        } else {
-          throw new Error('格式不符');
-        }
-      } catch (err) {
-        console.error('匯入失敗：', err);
-        showToast('匯入失敗：請確認檔案為有效的旅行管家 JSON 備份', 'error');
-      } finally {
-        event.target.value = '';
-      }
-    };
-    reader.readAsText(file);
   }
 
   // ==================== MULTI-TRIP SWITCHER & CRUD ====================
@@ -2234,12 +2086,10 @@
       document.getElementById('storage-warning-banner')?.classList.add('hidden');
     });
 
-    // Export / Import JSON (Desktop & Mobile compact trigger)
-    document.getElementById('btn-export-json').addEventListener('click', exportBackupJson);
-    document.querySelectorAll('[data-trigger-export]').forEach((btn) => {
-      btn.addEventListener('click', exportBackupJson);
+    // Storage warning banner: open Cloud Sync modal
+    document.getElementById('btn-storage-warning-cloud')?.addEventListener('click', () => {
+      window.TravelCloudSync?.openModal?.();
     });
-    document.getElementById('input-import-json').addEventListener('change', handleImportJson);
 
     // Trip Switcher & Multi-Trip Modals
     document.getElementById('trip-switcher-select')?.addEventListener('change', (e) => {

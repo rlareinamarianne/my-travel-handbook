@@ -825,29 +825,6 @@
       }
     }
 
-    const overtimePill = document.getElementById('itinerary-day-overtime-pill');
-    if (overtimePill) {
-      let totalStayMins = 0;
-      let latestEndMins = 0;
-      for (const s of spots) {
-        const dur = normalizeDurationMins(s.durationMins) || 0;
-        totalStayMins += dur;
-        const st = parseTimeToMinutes(s.time);
-        if (st !== null) {
-          latestEndMins = Math.max(latestEndMins, st + dur);
-        }
-      }
-      const isOvertime = spots.length >= 3 && (latestEndMins >= 22 * 60 + 30 || totalStayMins >= 10 * 60);
-      overtimePill.classList.toggle('hidden', !isOvertime);
-      overtimePill.classList.toggle('inline-flex', isOvertime);
-      if (isOvertime) {
-        overtimePill.title =
-          latestEndMins >= 22 * 60 + 30
-            ? `當日最晚行程結束於 ${formatExactMinutesToTime(latestEndMins)}，建議適度精簡`
-            : `當日已安排停留總時長達 ${Math.round((totalStayMins / 60) * 10) / 10} 小時，行程較滿`;
-      }
-    }
-
     if (spots.length === 0) {
       timelineEl.className = 'relative';
       timelineEl.innerHTML = `
@@ -889,7 +866,7 @@
       return;
     }
 
-    timelineEl.className = 'relative space-y-5 timeline-rail';
+    timelineEl.className = 'relative space-y-4 timeline-rail';
     timelineEl.innerHTML = displaySpots
       .map((spot, idx) => {
         const meta = getSpotCategoryMeta(spot.category);
@@ -904,7 +881,7 @@
         const curStartMins = parseTimeToMinutes(spot.time);
         const timeRangeLabel =
           explicitDurationMins && curStartMins !== null
-            ? `${escapeHtml(spot.time)} - ${formatExactMinutesToTime(curStartMins + explicitDurationMins, true)}`
+            ? `${escapeHtml(spot.time)} – ${formatExactMinutesToTime(curStartMins + explicitDurationMins, true)}`
             : escapeHtml(spot.time || '--:--');
         const durationBadgeText = explicitDurationMins ? formatDurationBadgeText(explicitDurationMins) : '';
         let hasFixedConflict = false;
@@ -927,6 +904,24 @@
               : buildNoCoordTransitConnectorHtml(spot)
             : '';
 
+        const secondaryChipsHtml = [
+          buildBookingStatusBadgeHtml(spot.bookingStatus, spot.costSplitNote),
+          spot.cutoffAlert || spot.closingNote
+            ? `<span class="inline-flex items-center gap-1 text-[10px] px-2 py-0.5 rounded-full bg-forest-rose-soft text-forest-rose-dark border border-forest-rose/25" title="關門／截止提醒">⏳ ${escapeHtml(spot.cutoffAlert || spot.closingNote)}</span>`
+            : '',
+          spot.alertNote
+            ? `<span class="inline-flex items-center gap-1 text-[10px] px-2 py-0.5 rounded-full bg-forest-ochre-soft text-forest-ochre-dark border border-forest-ochre/30 font-medium" title="重點提醒">※ ${escapeHtml(spot.alertNote)}</span>`
+            : '',
+          spot.parkingInfo
+            ? `<span class="inline-flex items-center gap-1 text-[10px] px-2 py-0.5 rounded-full bg-forest-slate-soft text-forest-slate-dark border border-forest-slate/25" title="停車資訊">🅿️ ${escapeHtml(spot.parkingInfo)}</span>`
+            : '',
+          spot.tollInfo
+            ? `<span class="inline-flex items-center gap-1 text-[10px] px-2 py-0.5 rounded-full bg-forest-slate-soft text-forest-slate-dark border border-forest-slate/25" title="過路費／油費備忘">🛣️ ${escapeHtml(spot.tollInfo)}</span>`
+            : '',
+        ]
+          .filter(Boolean)
+          .join('');
+
         const safeSpotId = escapeHtml(spot.id);
         return `
           <article class="relative pl-9 sm:pl-12 group min-w-0 ${isPlanBSpot(spot) ? 'opacity-80' : ''}" data-spot-card="${safeSpotId}">
@@ -936,15 +931,16 @@
             </div>
 
             <!-- Card -->
-            <div class="rounded-2xl ${isCompleted ? 'bg-forest-sage-soft/35 border-forest-sage/30' : 'bg-cream-100/65 hover:bg-cream-100 border-cream-300/80'} border p-3.5 sm:p-5 transition-all">
-              <div class="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-2.5 sm:gap-2">
-                <div class="flex flex-wrap items-center gap-2 min-w-0 flex-1">
+            <div class="rounded-2xl ${isCompleted ? 'bg-forest-sage-soft/35 border-forest-sage/30' : 'bg-cream-100/65 hover:bg-cream-100 border-cream-300/80'} border p-3.5 sm:p-4 transition-all">
+              <!-- Tier 1: Compact Meta Row (Drag + Checkbox + Time + Category) & Actions -->
+              <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
+                <div class="flex flex-wrap items-center gap-1.5 min-w-0 flex-1">
                   <button
                     type="button"
                     data-spot-drag-handle="${safeSpotId}"
                     title="按住拖曳調整當日順序"
                     aria-label="拖曳調整「${escapeHtml(spot.name)}」順序"
-                    class="spot-drag-handle inline-flex items-center justify-center w-7 h-8 sm:w-6 sm:h-7 rounded-lg text-ink-light hover:text-forest-sage-dark hover:bg-forest-sage-soft/80 transition-colors shrink-0"
+                    class="spot-drag-handle inline-flex items-center justify-center w-6 h-7 rounded-lg text-ink-light hover:text-forest-sage-dark hover:bg-forest-sage-soft/80 transition-colors shrink-0"
                   >
                     <svg class="w-3.5 h-3.5" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">
                       <circle cx="5.5" cy="3.5" r="1.2" />
@@ -963,75 +959,31 @@
                     aria-label="標記「${escapeHtml(spot.name)}」為完成"
                     class="forest-checkbox shrink-0 cursor-pointer"
                   />
-                  <span class="font-mono text-xs font-semibold px-2.5 py-1 rounded-lg bg-cream-50 border border-cream-300 ${isCompleted ? 'text-ink-muted' : 'text-ink'}">
-                    ${timeRangeLabel}
+                  <span class="font-mono text-xs font-semibold px-2 py-0.5 rounded-lg bg-cream-50 border border-cream-300 ${isCompleted ? 'text-ink-muted' : 'text-ink'}">
+                    ${timeRangeLabel}${durationBadgeText ? `<span class="font-sans font-normal text-[10px] text-ink-muted ml-1">· ${escapeHtml(durationBadgeText)}</span>` : ''}
+                  </span>
+                  <span class="text-[11px] font-medium px-2 py-0.5 rounded-full ${meta.bg} ${meta.text}">
+                    ${escapeHtml(spot.category || '景點體驗')}
                   </span>
                   ${
-                    durationBadgeText
-                      ? `<span class="inline-flex items-center gap-0.5 text-[10px] px-2 py-0.5 rounded-full bg-forest-sage-soft/80 text-forest-sage-dark border border-forest-sage/25 font-medium">${isFlightOrTransitMoveCategory(spot.category) || isFlightOrIntercitySpot(spot) ? '✈️ 航程／移動 ' : '⏱️ '}${escapeHtml(durationBadgeText)}</span>`
+                    spot.mealType
+                      ? `<span class="text-[10px] font-medium px-2 py-0.5 rounded-full bg-forest-ochre-soft text-forest-ochre-dark border border-forest-ochre/25">🍽️ ${escapeHtml(spot.mealType)}</span>`
                       : ''
                   }
                   ${
                     spot.isFixed === true
-                      ? '<span class="inline-flex items-center gap-0.5 text-[10px] px-2 py-0.5 rounded-full bg-cream-200 text-ink-muted border border-cream-300 font-medium" title="固定時間錨點：自動順推與排順路時不移動">🔒 固定</span>'
-                      : ''
-                  }
-                  ${
-                    hasFixedConflict
-                      ? '<span class="inline-flex items-center gap-0.5 text-[10px] px-2 py-0.5 rounded-full bg-forest-rose-soft text-forest-rose-dark border border-forest-rose/30 font-medium" title="前一站離開加交通時間已晚於此固定行程開始時間">⚠️ 與前段時間重疊</span>'
-                      : ''
-                  }
-                  <span class="text-[11px] font-medium px-2.5 py-0.5 rounded-full ${meta.bg} ${meta.text}">
-                    ${escapeHtml(spot.category || '景點體驗')}${!needsLoc ? ' · 免定位' : ''}
-                  </span>
-                  ${
-                    spot.mealType
-                      ? `<span class="text-[11px] font-medium px-2 py-0.5 rounded-full bg-forest-ochre-soft text-forest-ochre-dark border border-forest-ochre/25">🍽️ ${escapeHtml(spot.mealType)}</span>`
-                      : ''
-                  }
-                  <h3 class="font-serif text-base sm:text-lg font-semibold ${isCompleted ? 'line-through text-ink-muted' : 'text-ink'} transition-colors">
-                    ${escapeHtml(spot.name)}
-                  </h3>
-                  ${
-                    isCompleted
-                      ? '<span class="inline-flex items-center gap-0.5 text-[10px] px-2 py-0.5 rounded-full bg-forest-sage-soft text-forest-sage-dark font-medium">✓ 完成</span>'
+                      ? '<span class="inline-flex items-center text-[10px] px-1.5 py-0.5 rounded-full bg-cream-200 text-ink-muted font-medium" title="固定時間：自動順推與排順路時不移動">🔒 固定</span>'
                       : ''
                   }
                   ${
                     isPlanBSpot(spot)
-                      ? '<span class="inline-flex items-center gap-1 text-[10px] px-2 py-0.5 rounded-full bg-cream-200 text-ink-muted border border-dashed border-ink-light font-medium" title="彈性備案：不計入主線路線優化與時間順推">🔄 備案 Plan B</span>'
-                      : ''
-                  }
-                  ${buildBookingStatusBadgeHtml(spot.bookingStatus, spot.costSplitNote)}
-                  ${
-                    spot.parkingInfo
-                      ? `<span class="inline-flex items-center gap-1 text-[10px] px-2 py-0.5 rounded-full bg-forest-slate-soft text-forest-slate-dark border border-forest-slate/25" title="停車資訊">🅿️ ${escapeHtml(spot.parkingInfo)}</span>`
-                      : ''
-                  }
-                  ${
-                    spot.tollInfo
-                      ? `<span class="inline-flex items-center gap-1 text-[10px] px-2 py-0.5 rounded-full bg-forest-slate-soft text-forest-slate-dark border border-forest-slate/25" title="過路費／油費備忘">🛣️ ${escapeHtml(spot.tollInfo)}</span>`
-                      : ''
-                  }
-                  ${
-                    spot.cutoffAlert || spot.closingNote
-                      ? `<span class="inline-flex items-center gap-1 text-[10px] px-2 py-0.5 rounded-full bg-forest-rose-soft text-forest-rose-dark border border-forest-rose/25" title="關門／截止提醒">⏳ ${escapeHtml(spot.cutoffAlert || spot.closingNote)}</span>`
-                      : ''
-                  }
-                  ${
-                    spot.alertNote
-                      ? `<span class="inline-flex items-center gap-1 text-[10px] px-2 py-0.5 rounded-full bg-forest-ochre-soft text-forest-ochre-dark border border-forest-ochre/30 font-medium" title="重點防踩雷提醒">※ ${escapeHtml(spot.alertNote)}</span>`
-                      : ''
-                  }
-                  ${
-                    hasTimeInversion
-                      ? '<span class="inline-flex items-center gap-1 text-[10px] px-2 py-0.5 rounded-full bg-forest-ochre-soft text-forest-ochre-dark border border-forest-ochre/25" title="此景點時間早於上一個景點，僅提示不自動改動時間">⏰ 時間順序與排列不一致</span>'
+                      ? '<span class="inline-flex items-center gap-0.5 text-[10px] px-2 py-0.5 rounded-full bg-cream-200 text-ink-muted border border-dashed border-ink-light font-medium" title="備案行程：不計入主線路線與順推">🔄 Plan B</span>'
                       : ''
                   }
                 </div>
 
-                <!-- Actions: Reorder Up/Down + Edit + Delete (Full-width touch-friendly row on mobile) -->
-                <div class="flex items-center gap-1.5 sm:gap-0.5 pt-2 sm:pt-0 border-t border-cream-200/80 sm:border-t-0 shrink-0 sm:opacity-80 sm:group-hover:opacity-100 transition-opacity">
+                <!-- Actions: Reorder Up/Down + Photo + Expense + Edit + Delete -->
+                <div class="flex items-center gap-1.5 sm:gap-0.5 pt-2 sm:pt-0 border-t border-cream-200/80 sm:border-t-0 shrink-0 sm:opacity-75 sm:group-hover:opacity-100 transition-opacity">
                   <button
                     type="button"
                     data-move-spot-up="${safeSpotId}"
@@ -1094,6 +1046,26 @@
                   </button>
                 </div>
               </div>
+
+              <!-- Tier 2: Unobstructed Spot Title & Critical Timing Warnings -->
+              <div class="mt-2 flex flex-wrap items-baseline gap-x-2 gap-y-1">
+                <h3 class="font-serif text-base sm:text-lg font-semibold leading-snug ${isCompleted ? 'line-through text-ink-muted' : 'text-ink'} transition-colors">
+                  ${escapeHtml(spot.name)}
+                </h3>
+                ${
+                  hasFixedConflict
+                    ? '<span class="inline-flex items-center gap-0.5 text-[10px] px-2 py-0.5 rounded-full bg-forest-rose-soft text-forest-rose-dark border border-forest-rose/30 font-medium" title="前一站離開加交通時間已晚於此固定行程開始時間">⚠️ 與前段時間重疊</span>'
+                    : ''
+                }
+                ${
+                  hasTimeInversion
+                    ? '<span class="inline-flex items-center gap-0.5 text-[10px] px-2 py-0.5 rounded-full bg-forest-ochre-soft text-forest-ochre-dark border border-forest-ochre/25" title="此景點時間早於上一個景點，僅提示不自動改動時間">⏰ 順序與時間不一致</span>'
+                    : ''
+                }
+              </div>
+
+              <!-- Tier 3: Optional Secondary Detail Chips (Booking / Cutoff / Alert / Parking / Toll) -->
+              ${secondaryChipsHtml ? `<div class="mt-1.5 flex flex-wrap items-center gap-1.5">${secondaryChipsHtml}</div>` : ''}
 
               ${
                 !needsLoc
