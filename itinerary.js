@@ -164,12 +164,15 @@
   function applyHotelScheduleForDay(trip, dayNum, totalDays, fallbackName, forceBreakfast = null) {
     const { checkInHotel, checkOutHotel, stayingHotel } = resolveDayHotelPlan(trip, dayNum, totalDays, fallbackName);
     if (!checkInHotel && !checkOutHotel && !stayingHotel) {
-      return { added: 0, updated: 0 };
+      return { added: 0, updated: 0, removed: 0 };
     }
 
     const daySpots = getSortedDaySpots(dayNum, trip);
+    const planBSpots = daySpots.filter((s) => isPlanBSpot(s));
+    const nextOrder = daySpots.filter((s) => !isPlanBSpot(s));
     let added = 0;
     let updated = 0;
+    let removed = 0;
 
     const mergeNotesUnique = (oldNotes, newNotes) => {
       const a = String(oldNotes || '').trim();
@@ -182,7 +185,7 @@
     };
 
     const upsertRoleSpot = (role, { name, location, notes, defaultTime }) => {
-      const existing = findExistingHotelRoleSpot(daySpots, role);
+      const existing = findExistingHotelRoleSpot(nextOrder, role);
       if (existing) {
         existing.hotelRole = role;
         // 若原卡片已由憑證同步建立，保留原名稱與備註重點，僅補齊缺漏資訊
@@ -209,9 +212,7 @@
       return { spot: created, isNew: true };
     };
 
-    const nextOrder = [...daySpots];
-
-    // 0. 早餐：僅當「酒店有提供早餐」時才於早晨標註含早；未提供則完全留空，待旅途中實際用餐再自行新增
+    // 0. 早餐：僅當「酒店有提供早餐」時才於早晨標註含早；取消勾選時自動清除舊有酒店早餐卡片
     const morningHotel = checkOutHotel || stayingHotel;
     const hasHotelBreakfast =
       morningHotel && (typeof forceBreakfast === 'boolean' ? forceBreakfast : Boolean(morningHotel.includesBreakfast));
@@ -227,6 +228,14 @@
       if (isNew) {
         const firstNonFlightIdx = nextOrder.findIndex((s) => !isFlightOrIntercitySpot(s));
         nextOrder.splice(firstNonFlightIdx === -1 ? 0 : firstNonFlightIdx, 0, spot);
+      }
+    } else if (forceBreakfast === false) {
+      const staleBreakfasts = nextOrder.filter((s) => s.hotelRole === 'breakfast');
+      for (const stale of staleBreakfasts) {
+        const rmIdx = nextOrder.findIndex((s) => s.id === stale.id);
+        if (rmIdx !== -1) nextOrder.splice(rmIdx, 1);
+        trip.itinerary = trip.itinerary.filter((s) => s.id !== stale.id);
+        removed++;
       }
     }
 
@@ -247,8 +256,8 @@
         defaultTime: '08:30',
       });
       if (isNew) {
-        const firstNonFlightIdx = nextOrder.findIndex((s) => !isFlightOrIntercitySpot(s));
-        nextOrder.splice(firstNonFlightIdx === -1 ? 0 : firstNonFlightIdx, 0, spot);
+        const afterBreakfastIdx = nextOrder.findIndex((s) => !isFlightOrIntercitySpot(s) && s.hotelRole !== 'breakfast');
+        nextOrder.splice(afterBreakfastIdx === -1 ? nextOrder.length : afterBreakfastIdx, 0, spot);
       }
     } else if (stayingHotel) {
       const firstSpotTime = parseTimeToMinutes(nextOrder[0]?.time);
@@ -262,7 +271,8 @@
         defaultTime: departDefault,
       });
       if (isNew) {
-        nextOrder.unshift(spot);
+        const afterBreakfastIdx = nextOrder.findIndex((s) => s.hotelRole !== 'breakfast');
+        nextOrder.splice(afterBreakfastIdx === -1 ? nextOrder.length : afterBreakfastIdx, 0, spot);
       }
     }
 
@@ -297,7 +307,7 @@
       }
     }
 
-    // 3. 晚間：返回酒店（當晚有住宿時）
+    // 3. 晚間：返回酒店（當晚有住宿時，一律排於主時間軸末端、Plan B 備案之前）
     const nightHotel = checkInHotel || stayingHotel;
     if (nightHotel) {
       const { spot, isNew } = upsertRoleSpot('return', {
@@ -313,17 +323,22 @@
       }
     }
 
-    // 3.4 合併清除當日多餘的重複同角色酒店卡片（保留主卡片並整合備註）
-    const primaryCheckin = findExistingHotelRoleSpot(nextOrder, 'checkin');
-    if (primaryCheckin) {
-      const dupCheckins = nextOrder.filter((s) => s.id !== primaryCheckin.id && isSpotMatchingHotelRole(s, 'checkin'));
-      for (const dup of dupCheckins) {
-        primaryCheckin.notes = mergeNotesUnique(primaryCheckin.notes, dup.notes);
-        if (!primaryCheckin.location && dup.location) primaryCheckin.location = dup.location;
-        if (!primaryCheckin.voucherId && dup.voucherId) primaryCheckin.voucherId = dup.voucherId;
+    // 3.4 合併清除當日所有角色多餘的重複酒店卡片（保留主卡片並整合備註）
+    const allHotelRoles = ['breakfast', 'checkout', 'depart', 'checkin', 'return'];
+    for (const role of allHotelRoles) {
+      const matches = nextOrder.filter((s) => isSpotMatchingHotelRole(s, role));
+      if (matches.length <= 1) continue;
+      const primary = matches.find((s) => s.voucherId) || matches.find((s) => s.hotelRole === role) || matches[0];
+      primary.hotelRole = role;
+      for (const dup of matches) {
+        if (dup.id === primary.id) continue;
+        primary.notes = mergeNotesUnique(primary.notes, dup.notes);
+        if (!primary.location && dup.location) primary.location = dup.location;
+        if (!primary.voucherId && dup.voucherId) primary.voucherId = dup.voucherId;
         const rmIdx = nextOrder.findIndex((s) => s.id === dup.id);
         if (rmIdx !== -1) nextOrder.splice(rmIdx, 1);
         trip.itinerary = trip.itinerary.filter((s) => s.id !== dup.id);
+        removed++;
       }
     }
 
@@ -347,13 +362,16 @@
       }
     }
 
-    // 4. 統一以共用引擎重算當日時間軸（包含辦理緩衝、往返車程與航班錨點保護）
+    // 4. 統一以共用引擎重算主時間軸（不含 Plan B），並將 Plan B 備案保持於主時間軸之後
     recalculateDayTimeline(nextOrder, trip);
     nextOrder.forEach((s, idx) => {
       s.order = idx;
     });
+    planBSpots.forEach((s, offset) => {
+      s.order = nextOrder.length + offset;
+    });
 
-    return { added, updated };
+    return { added, updated: updated + removed, removed };
   }
 
   function openHotelScheduleModal() {
@@ -384,7 +402,8 @@
     }
     const breakfastCb = document.getElementById('hotel-schedule-includes-breakfast');
     if (breakfastCb) {
-      breakfastCb.checked = hotelVouchers.some((v) => Boolean(v.includesBreakfast));
+      const hasExistingBreakfastSpot = (trip.itinerary || []).some((s) => s?.hotelRole === 'breakfast');
+      breakfastCb.checked = hasExistingBreakfastSpot || hotelVouchers.some((v) => Boolean(v.includesBreakfast));
     }
 
     const paceEl = document.getElementById('hotel-schedule-pace');

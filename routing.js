@@ -572,22 +572,115 @@
     return false;
   }
 
+  function collectTimelineDiagnostics(daySpots, trip = null, squeezedSpots = []) {
+    const deps = getDeps();
+    const prefs = getEffectiveSchedulePrefs(trip);
+    const paceMeta = getPacePresetMeta(prefs.pace);
+    const hoursConflicts = [];
+    let firstStartM = null;
+    let lastEndM = null;
+
+    for (const s of daySpots || []) {
+      const startM = deps?.parseTimeToMinutes(s.time) ?? null;
+      if (startM === null) continue;
+      const stayM = parseStayMinutes(s, trip);
+      if (firstStartM === null || startM < firstStartM) firstStartM = startM;
+      if (lastEndM === null || startM + stayM > lastEndM) lastEndM = startM + stayM;
+
+      const openM = deps?.parseTimeToMinutes(s.openTime) ?? null;
+      const closeM = deps?.parseTimeToMinutes(s.closeTime) ?? null;
+      const isOvernightVenue = openM !== null && closeM !== null && closeM <= openM;
+      const effectiveCloseM = isOvernightVenue ? closeM + 1440 : closeM;
+      const effectiveStartM = isOvernightVenue && startM < closeM ? startM + 1440 : startM;
+      if (openM !== null && effectiveStartM < openM) {
+        hoursConflicts.push(`「${s.name}」預計 ${s.time} 抵達，早於開始營業時間 ${s.openTime}`);
+      }
+      if (effectiveCloseM !== null && effectiveStartM + stayM > effectiveCloseM) {
+        hoursConflicts.push(`「${s.name}」預計停留至 ${formatExactMinutesToTime(effectiveStartM + stayM, true)}，晚於打烊時間 ${s.closeTime}`);
+      }
+    }
+
+    const totalSpanMins = firstStartM !== null && lastEndM !== null ? Math.max(0, lastEndM - firstStartM) : 0;
+    const overtimeMins = Math.max(0, totalSpanMins - paceMeta.maxHours * 60);
+    const allWarnings = [...hoursConflicts, ...squeezedSpots];
+    if (overtimeMins > 0) {
+      const spanHrs = (totalSpanMins / 60).toFixed(1);
+      allWarnings.push(`當日總跨距約 ${spanHrs} 小時，超過目前「${paceMeta.label}」上限（${paceMeta.maxHours} 小時）`);
+    }
+
+    return {
+      squeezedSpots,
+      hoursConflicts,
+      overtimeMins,
+      totalSpanMins,
+      paceMeta,
+      allWarnings,
+    };
+  }
+
+  /**
+   * 2-opt 局部路徑交換優化：固定起點 ordered[0]，並將下一錨點 nextAnchor 納入尾端距離考量，
+   * 消除貪婪演算法造成的頭尾折返與路徑交叉。
+   */
+  function optimizeSegment2Opt(ordered, nextAnchor, distFn) {
+    const n = ordered.length;
+    if (n < 3) return ordered;
+    const route = [...ordered];
+    let improved = true;
+    let passes = 0;
+
+    while (improved && passes < 50) {
+      improved = false;
+      passes++;
+      for (let i = 1; i < n - 1; i++) {
+        for (let j = i + 1; j < n; j++) {
+          const prevNode = route[i - 1];
+          const nodeI = route[i];
+          const nodeJ = route[j];
+          const afterNode = j < n - 1 ? route[j + 1] : nextAnchor;
+
+          const currentCost =
+            distFn(prevNode, nodeI) + (afterNode ? distFn(nodeJ, afterNode) : 0);
+          const swappedCost =
+            distFn(prevNode, nodeJ) + (afterNode ? distFn(nodeI, afterNode) : 0);
+
+          if (swappedCost + 1e-6 < currentCost) {
+            let l = i;
+            let r = j;
+            while (l < r) {
+              const tmp = route[l];
+              route[l] = route[r];
+              route[r] = tmp;
+              l++;
+              r--;
+            }
+            improved = true;
+          }
+        }
+      }
+    }
+    return route;
+  }
+
   /**
    * 全行程共用的單日時間推算核心（供自動排順路、AI 匯入與一鍵校準全旅程共用）：
    * 1. 固定時間錨點（航班、高鐵、憑證同步項目、明確預約時刻）絕不覆蓋原時間。
    * 2. 「前往機場／送機」依後方航班起飛時間減去「120 分鐘值機緩衝＋往機場車程」回推出發時間。
    * 3. 抵達航班（備註含「預計抵達：HH:MM」）以其抵達時間＋60 分鐘出關取行李作為下一站最早起算點。
    * 4. 一般市內景點依「上一站時間＋parseStayMinutes(上一站)＋兩站交通時間＋節奏緩衝」依序順推（整 5 分鐘），
-   *    確保上一站逛完才銜接下一站，且不超過後方最近固定錨點。
+   *    自動對齊開門時間（openTime），並偵測錨點擠壓、營業時間衝突與當日超時，回傳結構化診斷報告。
    */
   function recalculateDayTimeline(daySpots, trip = null, resolvedLegs = null) {
     const deps = getDeps();
-    if (!deps || !Array.isArray(daySpots) || daySpots.length === 0) return;
+    if (!deps || !Array.isArray(daySpots) || daySpots.length === 0) {
+      return collectTimelineDiagnostics([], trip, []);
+    }
 
     const prefs = getEffectiveSchedulePrefs(trip);
     const paceMeta = getPacePresetMeta(prefs.pace);
     const plannedMins = new Array(daySpots.length).fill(null);
     const lockedFlags = new Array(daySpots.length).fill(false);
+    const squeezedSpots = [];
 
     // 步驟 1：標記固定時間錨點（原時間不可改動）
     for (let i = 0; i < daySpots.length; i++) {
@@ -631,9 +724,11 @@
 
       // 往後找最近一個已鎖定錨點，作為本彈性景點的時間上限
       let nextBoundMins = null;
+      let nextBoundSpot = null;
       for (let j = i + 1; j < daySpots.length; j++) {
         if (lockedFlags[j] && plannedMins[j] !== null) {
           nextBoundMins = plannedMins[j];
+          nextBoundSpot = daySpots[j];
           break;
         }
       }
@@ -660,10 +755,31 @@
         }
       }
 
-      if (nextBoundMins !== null && targetMins >= nextBoundMins) {
-        const minFloor = i > 0 && plannedMins[i - 1] !== null ? plannedMins[i - 1] + 15 : 0;
-        const safeCeiling = Math.max(0, nextBoundMins - 15);
-        targetMins = roundToNearest5(Math.min(safeCeiling, Math.max(minFloor, nextBoundMins - 30)));
+      // 步驟 3.2：若景點設有開門時間（非跨夜營業）且預計過早抵達，自動對齊開門時間（不越過後方固定錨點）
+      const openM = deps.parseTimeToMinutes(s.openTime);
+      const closeM = deps.parseTimeToMinutes(s.closeTime);
+      const isOvernightVenue = openM !== null && closeM !== null && closeM <= openM;
+      if (openM !== null && !isOvernightVenue && targetMins < openM) {
+        if (nextBoundMins === null || openM < nextBoundMins) {
+          targetMins = roundToNearest5(openM);
+        }
+      }
+
+      // 步驟 3.5：檢查是否受後方固定錨點壓縮
+      if (nextBoundMins !== null) {
+        const ownStay = parseStayMinutes(s, trip);
+        if (targetMins >= nextBoundMins) {
+          squeezedSpots.push(
+            `「${s.name}」預計 ${formatMinutesToTime(targetMins)} 抵達，與後方固定行程「${nextBoundSpot?.name || '固定錨點'}（${formatMinutesToTime(nextBoundMins)}）」重疊而被壓縮`
+          );
+          const minFloor = i > 0 && plannedMins[i - 1] !== null ? plannedMins[i - 1] + 15 : 0;
+          const safeCeiling = Math.max(0, nextBoundMins - 15);
+          targetMins = roundToNearest5(Math.min(safeCeiling, Math.max(minFloor, nextBoundMins - 30)));
+        } else if (ownStay > 0 && targetMins + ownStay > nextBoundMins) {
+          squeezedSpots.push(
+            `「${s.name}」停留至 ${formatMinutesToTime(targetMins + ownStay)}，將壓縮後方固定行程「${nextBoundSpot?.name || '固定錨點'}（${formatMinutesToTime(nextBoundMins)}）」`
+          );
+        }
       }
 
       plannedMins[i] = targetMins;
@@ -675,6 +791,8 @@
         daySpots[i].time = formatMinutesToTime(plannedMins[i]);
       }
     }
+
+    return collectTimelineDiagnostics(daySpots, trip, squeezedSpots);
   }
 
   function recalculateActiveDayWithLegs(resolvedLegs, options = {}) {
@@ -743,14 +861,23 @@
     const prefs = getEffectiveSchedulePrefs(trip);
     const paceMeta = getPacePresetMeta(prefs.pace);
     let calibratedDays = 0;
+    const allTripWarnings = [];
 
     for (let dayIdx = 1; dayIdx <= totalDays; dayIdx++) {
-      const daySpots = deps.getSortedDaySpots(dayIdx, trip);
-      if (daySpots.length < 2) continue;
-      recalculateDayTimeline(daySpots, trip);
-      daySpots.forEach((spot, idx) => {
+      const allDaySpots = deps.getSortedDaySpots(dayIdx, trip);
+      const mainSpots = allDaySpots.filter((s) => !isPlanBSpot(s));
+      const planBSpots = allDaySpots.filter((s) => isPlanBSpot(s));
+      if (mainSpots.length < 2) continue;
+      const diag = recalculateDayTimeline(mainSpots, trip);
+      mainSpots.forEach((spot, idx) => {
         spot.order = idx;
       });
+      planBSpots.forEach((spot, offset) => {
+        spot.order = mainSpots.length + offset;
+      });
+      if (diag?.allWarnings?.length) {
+        diag.allWarnings.forEach((w) => allTripWarnings.push(`Day ${dayIdx}：${w}`));
+      }
       calibratedDays++;
     }
 
@@ -773,6 +900,14 @@
           }
         : {}
     );
+
+    if (allTripWarnings.length > 0) {
+      const sample = allTripWarnings[0];
+      const extra = allTripWarnings.length > 1 ? `（另有 ${allTripWarnings.length - 1} 項）` : '';
+      deps.showToast(`⚠️ 校準偵測到 ${allTripWarnings.length} 項提醒：${sample}${extra}`, 'warning', {
+        durationMs: 7000,
+      });
+    }
   }
 
   // ==================== UNIFIED ROUTE OPTIMIZER (SINGLE SOURCE FOR PREVIEW & APPLY) ====================
@@ -781,8 +916,6 @@
     const trip = options?.trip || deps?.getActiveTrip?.() || null;
     const startMode = options?.startMode || 'auto';
     const customStartId = options?.customStartId || '';
-    const prefs = getEffectiveSchedulePrefs(trip);
-    const paceMeta = getPacePresetMeta(prefs.pace);
 
     const safeInput = Array.isArray(daySpots) ? daySpots.filter((s) => !isPlanBSpot(s)) : [];
     const beforeById = new Map();
@@ -808,12 +941,14 @@
       segments.push({ type: 'flex', items: currentFlex });
     }
 
+    const distFn = (a, b) => deps.haversineKm(a.lat, a.lon, b.lat, b.lon);
     const finalOrder = [];
     let totalKm = 0;
     let anchorCount = 0;
     let optimizedBlocks = 0;
 
-    for (const seg of segments) {
+    for (let segIdx = 0; segIdx < segments.length; segIdx++) {
+      const seg = segments[segIdx];
       if (seg.type === 'anchor') {
         anchorCount++;
         finalOrder.push(seg.item);
@@ -830,6 +965,16 @@
 
       optimizedBlocks++;
       const prevPlaced = [...finalOrder].reverse().find((s) => deps?.hasValidCoords(s));
+
+      // 往前探查下一個具座標的錨點（例如返酒店／預約餐廳／前往機場），供 2-opt 優化尾段銜接
+      let nextAnchor = null;
+      for (let k = segIdx + 1; k < segments.length; k++) {
+        if (segments[k].type === 'anchor' && deps?.hasValidCoords(segments[k].item)) {
+          nextAnchor = segments[k].item;
+          break;
+        }
+      }
+
       let startSpot = deps?.hasValidCoords(block[0]) ? block[0] : withCoords[0];
 
       if (startMode === 'custom' && customStartId) {
@@ -844,7 +989,7 @@
         if (prevPlaced) {
           let bestDist = Infinity;
           for (const cand of withCoords) {
-            const dist = deps.haversineKm(prevPlaced.lat, prevPlaced.lon, cand.lat, cand.lon);
+            const dist = distFn(prevPlaced, cand);
             if (dist < bestDist) {
               bestDist = dist;
               startSpot = cand;
@@ -856,56 +1001,33 @@
         }
       }
 
+      // 1. 初始路徑：Nearest Neighbor
       const remaining = withCoords.filter((s) => s.id !== startSpot.id);
-      const ordered = [startSpot];
+      const greedyOrder = [startSpot];
       while (remaining.length > 0) {
-        const current = ordered[ordered.length - 1];
+        const current = greedyOrder[greedyOrder.length - 1];
         let bestIdx = 0;
         let bestDist = Infinity;
         for (let i = 0; i < remaining.length; i++) {
-          const dist = deps.haversineKm(current.lat, current.lon, remaining[i].lat, remaining[i].lon);
+          const dist = distFn(current, remaining[i]);
           if (dist < bestDist) {
             bestDist = dist;
             bestIdx = i;
           }
         }
-        totalKm += bestDist;
-        ordered.push(remaining.splice(bestIdx, 1)[0]);
+        greedyOrder.push(remaining.splice(bestIdx, 1)[0]);
       }
 
-      [...ordered, ...withoutCoords].forEach((s) => finalOrder.push(s));
-    }
-
-    recalculateDayTimeline(finalOrder, trip);
-
-    const conflicts = [];
-    let firstStartM = null;
-    let lastEndM = null;
-    for (const s of finalOrder) {
-      const startM = deps?.parseTimeToMinutes(s.time) ?? null;
-      if (startM === null) continue;
-      const stayM = parseStayMinutes(s, trip);
-      if (firstStartM === null || startM < firstStartM) firstStartM = startM;
-      if (lastEndM === null || startM + stayM > lastEndM) lastEndM = startM + stayM;
-
-      const openM = deps?.parseTimeToMinutes(s.openTime) ?? null;
-      const closeM = deps?.parseTimeToMinutes(s.closeTime) ?? null;
-      const isOvernightVenue = openM !== null && closeM !== null && closeM <= openM;
-      const effectiveCloseM = isOvernightVenue ? closeM + 1440 : closeM;
-      const effectiveStartM = isOvernightVenue && startM < closeM ? startM + 1440 : startM;
-      if (openM !== null && effectiveStartM < openM) {
-        conflicts.push(`「${s.name}」預計 ${s.time} 抵達，早於開始營業時間 ${s.openTime}`);
+      // 2. 2-opt 局部交換優化（固定起點，納入尾端錨點距離）
+      const optimizedOrder = optimizeSegment2Opt(greedyOrder, nextAnchor, distFn);
+      for (let i = 0; i < optimizedOrder.length - 1; i++) {
+        totalKm += distFn(optimizedOrder[i], optimizedOrder[i + 1]);
       }
-      if (effectiveCloseM !== null && effectiveStartM + stayM > effectiveCloseM) {
-        conflicts.push(`「${s.name}」預計停留至 ${formatExactMinutesToTime(effectiveStartM + stayM, true)}，晚於打烊時間 ${s.closeTime}`);
-      }
+
+      [...optimizedOrder, ...withoutCoords].forEach((s) => finalOrder.push(s));
     }
 
-    const totalSpanMins = firstStartM !== null && lastEndM !== null ? Math.max(0, lastEndM - firstStartM) : 0;
-    if (totalSpanMins > paceMeta.maxHours * 60) {
-      const spanHrs = (totalSpanMins / 60).toFixed(1);
-      conflicts.push(`當日總跨距約 ${spanHrs} 小時，超過目前「${paceMeta.label}」上限（${paceMeta.maxHours} 小時）`);
-    }
+    const diag = recalculateDayTimeline(finalOrder, trip);
 
     const missingCoordsCount = finalOrder.filter(
       (s) => deps?.spotNeedsLocation(s) && !deps?.hasValidCoords(s) && !isFlightOrIntercitySpot(s)
@@ -918,11 +1040,12 @@
       totalKm,
       anchorCount,
       optimizedBlocks,
-      conflicts,
+      conflicts: diag.allWarnings,
+      diagnostics: diag,
       missingCoordsCount,
       orderChanged,
-      totalSpanMins,
-      paceMeta,
+      totalSpanMins: diag.totalSpanMins,
+      paceMeta: diag.paceMeta,
       beforeById,
     };
   }
