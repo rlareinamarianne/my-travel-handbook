@@ -2875,628 +2875,73 @@
     }
   }
 
-  // ==================== MODAL: SPOT ADD / EDIT & GLOBAL CUSTOM CATEGORIES ====================
-  let editingCustomCategoryName = null;
-  let lastValidSpotCategory = '景點體驗';
-
+  // ==================== MODAL: SPOT ADD / EDIT & GLOBAL CUSTOM CATEGORIES (EXTRACTED TO spot-modal.js) ====================
   function populateSpotCategorySelect(selectedValue = '景點體驗') {
-    const selectEl = document.getElementById('spot-category');
-    if (!selectEl) return;
-
-    const customList = loadCustomSpotCategories();
-    const allKnown = [...DEFAULT_SPOT_CATEGORY_NAMES, ...customList];
-    const targetVal =
-      selectedValue && selectedValue !== ADD_CUSTOM_CATEGORY_SENTINEL ? String(selectedValue).trim() : '景點體驗';
-
-    let html = DEFAULT_SPOT_CATEGORY_NAMES.map(
-      (cat) => `<option value="${escapeHtml(cat)}">${escapeHtml(cat)}</option>`
-    ).join('');
-
-    if (customList.length > 0) {
-      html += `<optgroup label="自設類別（跨旅程共用）">${customList
-        .map((cat) => `<option value="${escapeHtml(cat)}">${escapeHtml(cat)}</option>`)
-        .join('')}</optgroup>`;
-    }
-
-    if (targetVal && !allKnown.includes(targetVal)) {
-      html += `<option value="${escapeHtml(targetVal)}">${escapeHtml(targetVal)}</option>`;
-    }
-
-    html += `<option value="${ADD_CUSTOM_CATEGORY_SENTINEL}">＋ 自設類別...</option>`;
-    selectEl.innerHTML = html;
-    selectEl.value = targetVal || '景點體驗';
-    lastValidSpotCategory = selectEl.value;
-    updateSpotLocationFieldState(selectEl.value);
+    return window.TravelSpotModal?.populateSpotCategorySelect(selectedValue);
   }
-
   function updateSpotLocationFieldState(categoryName) {
-    const needsLoc = categoryNeedsLocation(categoryName);
-    const hintEl = document.getElementById('spot-location-mode-hint');
-    const wrapEl = document.getElementById('spot-location-field-wrap');
-    const locInput = document.getElementById('spot-location');
-
-    if (hintEl) {
-      hintEl.textContent = needsLoc
-        ? '📍 此類別會納入地圖標記與順路排序'
-        : '🚫 免定位類別：僅顯示於時間軸與手帳，不計入地圖';
-      hintEl.className = needsLoc
-        ? 'mt-1 text-[11px] text-forest-sage-dark leading-snug'
-        : 'mt-1 text-[11px] text-ink-muted leading-snug';
-    }
-    if (wrapEl) {
-      wrapEl.classList.toggle('opacity-60', !needsLoc);
-    }
-    if (locInput) {
-      locInput.placeholder = needsLoc
-        ? '輸入地點名稱或詳細地址（選填）'
-        : '此類型無需地圖定位（可留空）';
-    }
+    return window.TravelSpotModal?.updateSpotLocationFieldState(categoryName);
   }
-
   function setCustomCategoryManagerOpen(open) {
-    const panel = document.getElementById('spot-category-manager-panel');
-    if (!panel) return;
-    panel.classList.toggle('hidden', !open);
-    if (open) {
-      renderCustomCategoryManagerList();
-    } else {
-      editingCustomCategoryName = null;
-    }
+    return window.TravelSpotModal?.setCustomCategoryManagerOpen(open);
   }
-
   function renderCustomCategoryManagerList() {
-    const listEl = document.getElementById('custom-category-list');
-    if (!listEl) return;
-
-    const customList = loadCustomSpotCategoryObjects();
-    if (customList.length === 0) {
-      listEl.innerHTML =
-        '<div class="text-[11px] text-ink-light py-1">尚未建立自設類別，輸入上方名稱並勾選是否需定位後點「＋ 新增」即可跨所有旅程共用。</div>';
-      return;
-    }
-
-    listEl.innerHTML = customList
-      .map((catObj) => {
-        const cat = catObj.name;
-        const needsLoc = catObj.needsLocation !== false;
-        if (editingCustomCategoryName === cat) {
-          return `
-            <div class="flex items-center gap-1.5 bg-white rounded-xl border border-forest-sage/50 px-2.5 py-1.5">
-              <input
-                type="text"
-                maxlength="12"
-                data-rename-input="${escapeHtml(cat)}"
-                value="${escapeHtml(cat)}"
-                aria-label="重新命名類別"
-                class="safari-field flex-1 min-w-0 min-h-[36px] px-2 py-1 rounded-lg bg-cream-100 border border-cream-300 text-xs sm:text-sm text-ink focus:outline-none focus:border-forest-sage"
-              />
-              <button
-                type="button"
-                data-confirm-rename-cat="${escapeHtml(cat)}"
-                class="min-h-[36px] px-2.5 py-1 rounded-lg text-xs font-medium bg-forest-sage hover:bg-forest-sage-dark text-white transition-colors shrink-0"
-              >
-                儲存
-              </button>
-              <button
-                type="button"
-                data-cancel-rename-cat
-                class="min-h-[36px] px-2 py-1 rounded-lg text-xs text-ink-muted hover:bg-cream-200 transition-colors shrink-0"
-              >
-                取消
-              </button>
-            </div>
-          `;
-        }
-        return `
-          <div class="flex flex-wrap items-center justify-between gap-2 bg-white rounded-xl border border-cream-300/80 px-3 py-1.5">
-            <span class="text-xs sm:text-sm font-medium text-ink truncate">${escapeHtml(cat)}</span>
-            <div class="flex items-center gap-1.5 shrink-0">
-              <button
-                type="button"
-                data-toggle-cat-loc="${escapeHtml(cat)}"
-                title="切換此類別是否需要地圖定位"
-                class="min-h-[34px] px-2 py-1 rounded-lg text-[11px] font-medium border transition-colors ${
-                  needsLoc
-                    ? 'bg-forest-sage-soft text-forest-sage-dark border-forest-sage/30 hover:bg-forest-sage hover:text-white'
-                    : 'bg-cream-100 text-ink-muted border-cream-300 hover:bg-cream-200'
-                }"
-              >
-                ${needsLoc ? '📍 需定位' : '🚫 免定位'}
-              </button>
-              <button
-                type="button"
-                data-start-rename-cat="${escapeHtml(cat)}"
-                class="min-h-[34px] px-2.5 py-1 rounded-lg text-xs font-medium bg-cream-100 hover:bg-forest-sage-soft text-ink-muted hover:text-forest-sage-dark border border-cream-300/80 transition-colors"
-              >
-                重新命名
-              </button>
-              <button
-                type="button"
-                data-delete-custom-cat="${escapeHtml(cat)}"
-                class="min-h-[34px] px-2.5 py-1 rounded-lg text-xs font-medium bg-cream-100 hover:bg-forest-rose-soft text-ink-muted hover:text-forest-rose-dark border border-cream-300/80 transition-colors"
-              >
-                刪除
-              </button>
-            </div>
-          </div>
-        `;
-      })
-      .join('');
+    return window.TravelSpotModal?.renderCustomCategoryManagerList();
   }
-
   function toggleCustomCategoryNeedsLocation(targetName) {
-    const list = loadCustomSpotCategoryObjects();
-    const item = list.find((c) => c.name === targetName);
-    if (!item) return;
-    item.needsLocation = !item.needsLocation;
-    saveCustomSpotCategoryObjects(list);
-
-    const selectEl = document.getElementById('spot-category');
-    if (selectEl && selectEl.value === targetName) {
-      updateSpotLocationFieldState(targetName);
-    }
-    renderCustomCategoryManagerList();
-    renderItinerary();
-    window.TravelMapUI?.refresh?.();
-    showToast(`「${targetName}」已設為${item.needsLocation ? '需要地圖定位' : '免定位（純時間軸）'}`, 'info');
+    return window.TravelSpotModal?.toggleCustomCategoryNeedsLocation(targetName);
   }
-
   function addCustomSpotCategory(rawName, needsLocation = true) {
-    const name = String(rawName || '').trim().slice(0, 12);
-    if (!name) {
-      showToast('請輸入自設類別名稱', 'info');
-      return false;
-    }
-    if (getAllSpotCategoryNames().includes(name)) {
-      populateSpotCategorySelect(name);
-      showToast(`「${name}」類別已存在，已為您選取`, 'info');
-      return true;
-    }
-    const next = [...loadCustomSpotCategoryObjects(), { name, needsLocation: needsLocation !== false }];
-    saveCustomSpotCategoryObjects(next);
-    populateSpotCategorySelect(name);
-    renderCustomCategoryManagerList();
-    showToast(`已新增自設類別「${name}」（${needsLocation !== false ? '需定位' : '免定位'}・全旅程共用）`, 'success');
-    return true;
+    return window.TravelSpotModal?.addCustomSpotCategory(rawName, needsLocation) ?? false;
   }
-
   function renameCustomSpotCategory(oldName, rawNewName) {
-    const newName = String(rawNewName || '').trim().slice(0, 12);
-    if (!newName) {
-      showToast('類別名稱不能為空', 'info');
-      return false;
-    }
-    if (newName === oldName) {
-      editingCustomCategoryName = null;
-      renderCustomCategoryManagerList();
-      return true;
-    }
-    if (getAllSpotCategoryNames().includes(newName)) {
-      showToast(`「${newName}」已存在，請使用其他名稱`, 'info');
-      return false;
-    }
-
-    const updatedList = loadCustomSpotCategoryObjects().map((c) =>
-      c.name === oldName ? { ...c, name: newName } : c
-    );
-    saveCustomSpotCategoryObjects(updatedList);
-
-    // Sync all spots across ALL trips that used the old category name
-    let updatedSpots = 0;
-    for (const trip of store.trips || []) {
-      for (const spot of trip.itinerary || []) {
-        if (spot.category === oldName) {
-          spot.category = newName;
-          updatedSpots++;
-        }
-      }
-    }
-
-    editingCustomCategoryName = null;
-    const selectEl = document.getElementById('spot-category');
-    const nextSelected = selectEl?.value === oldName ? newName : selectEl?.value || newName;
-    populateSpotCategorySelect(nextSelected);
-    renderCustomCategoryManagerList();
-    if (updatedSpots > 0) {
-      saveState();
-      renderAll();
-    }
-    showToast(
-      updatedSpots > 0
-        ? `已將「${oldName}」重新命名為「${newName}」，並同步更新 ${updatedSpots} 個行程標籤`
-        : `已將「${oldName}」重新命名為「${newName}」`,
-      'success'
-    );
-    return true;
+    return window.TravelSpotModal?.renameCustomSpotCategory(oldName, rawNewName) ?? false;
   }
-
   function deleteCustomSpotCategory(targetName) {
-    const nextList = loadCustomSpotCategoryObjects().filter((c) => c.name !== targetName);
-    saveCustomSpotCategoryObjects(nextList);
-
-    // Safe fallback for any existing spots across ALL trips using the deleted category
-    let affectedSpots = 0;
-    for (const trip of store.trips || []) {
-      for (const spot of trip.itinerary || []) {
-        if (spot.category === targetName) {
-          spot.category = '景點體驗';
-          affectedSpots++;
-        }
-      }
-    }
-
-    if (editingCustomCategoryName === targetName) editingCustomCategoryName = null;
-    const selectEl = document.getElementById('spot-category');
-    const nextSelected = selectEl?.value === targetName ? '景點體驗' : selectEl?.value || '景點體驗';
-    populateSpotCategorySelect(nextSelected);
-    renderCustomCategoryManagerList();
-    if (affectedSpots > 0) {
-      saveState();
-      renderAll();
-    }
-    showToast(
-      affectedSpots > 0
-        ? `已刪除「${targetName}」，${affectedSpots} 個原使用此類別的行程已安全回退為「景點體驗」`
-        : `已刪除自設類別「${targetName}」`,
-      'info'
-    );
+    return window.TravelSpotModal?.deleteCustomSpotCategory(targetName);
   }
-
-  // ==================== DYNAMIC FORM ENHANCEMENTS (MEALS & HOTEL BREAKFAST) ====================
   function syncDurationPresetPills(rawVal) {
-    const num = normalizeDurationMins(rawVal);
-    document.querySelectorAll('#spot-duration-presets [data-duration-preset]').forEach((btn) => {
-      const preset = btn.dataset.durationPreset;
-      if (preset === 'clear') return;
-      const isActive = num !== null && Number(preset) === num;
-      btn.classList.toggle('bg-forest-sage', isActive);
-      btn.classList.toggle('text-white', isActive);
-      btn.classList.toggle('border-forest-sage', isActive);
-      btn.classList.toggle('bg-cream-100', !isActive);
-      btn.classList.toggle('text-ink-muted', !isActive);
-      btn.classList.toggle('border-cream-300', !isActive);
-    });
+    return window.TravelSpotModal?.syncDurationPresetPills(rawVal);
   }
-
   function openSpotModal(spot = null) {
-    const modal = document.getElementById('spot-modal');
-    const totalDays = getTripDays();
-    const daySelect = document.getElementById('spot-day');
-
-    let optionsHtml = '';
-    for (let d = 1; d <= totalDays; d++) {
-      const dateStr = getDateForDay(d);
-      optionsHtml += `<option value="${d}">Day ${d}${dateStr ? ` (${dateStr})` : ''}</option>`;
-    }
-    daySelect.innerHTML = optionsHtml;
-    setCustomCategoryManagerOpen(false);
-
-    const durationEl = document.getElementById('spot-duration-mins');
-    const isFixedEl = document.getElementById('spot-is-fixed');
-    const openTimeEl = document.getElementById('spot-open-time');
-    const closeTimeEl = document.getElementById('spot-close-time');
-    const constraintsDetailsEl = document.getElementById('spot-constraints-details');
-    const planBEl = document.getElementById('spot-plan-b');
-    const closingEl = document.getElementById('spot-cutoff-alert');
-    const statusEl = document.getElementById('spot-booking-status');
-    const splitEl = document.getElementById('spot-cost-split');
-    const parkingEl = document.getElementById('spot-parking-info');
-    const tollEl = document.getElementById('spot-toll-info');
-    const mealTypeEl = document.getElementById('spot-meal-type');
-    const actualMealEl = document.getElementById('spot-actual-meal');
-    if (spot) {
-      document.getElementById('spot-modal-title').textContent = '編輯行程景點';
-      document.getElementById('spot-edit-id').value = spot.id;
-      daySelect.value = Math.min(Number(spot.day) || 1, totalDays);
-      document.getElementById('spot-time').value = spot.time || '09:30';
-      const durVal = normalizeDurationMins(spot.durationMins);
-      if (durationEl) durationEl.value = durVal ? String(durVal) : '';
-      if (isFixedEl) isFixedEl.checked = Boolean(spot.isFixed);
-      if (openTimeEl) openTimeEl.value = spot.openTime || '';
-      if (closeTimeEl) closeTimeEl.value = spot.closeTime || '';
-      if (constraintsDetailsEl) {
-        constraintsDetailsEl.open = Boolean(spot.isFixed || spot.openTime || spot.closeTime);
-      }
-      syncDurationPresetPills(durVal);
-      document.getElementById('spot-name').value = spot.name || '';
-      populateSpotCategorySelect(normalizeSpotCategory(spot.category || '景點體驗'));
-      document.getElementById('spot-location').value = spot.location || '';
-      if (planBEl) planBEl.value = spot.planB || '';
-      const alertNoteEl = document.getElementById('spot-alert-note');
-      const isPlanBEl = document.getElementById('spot-is-plan-b');
-      if (alertNoteEl) alertNoteEl.value = spot.alertNote || '';
-      if (isPlanBEl) isPlanBEl.checked = Boolean(spot.isPlanB);
-      loadSpotRefImagePreview(spot);
-      if (closingEl) closingEl.value = spot.cutoffAlert || spot.closingNote || '';
-      if (statusEl) statusEl.value = spot.bookingStatus || '';
-      if (parkingEl) parkingEl.value = spot.parkingInfo || '';
-      if (tollEl) tollEl.value = spot.tollInfo || '';
-      if (constraintsDetailsEl) {
-        constraintsDetailsEl.open = Boolean(spot.isFixed || spot.openTime || spot.closeTime || spot.parkingInfo || spot.tollInfo);
-      }
-      if (mealTypeEl) mealTypeEl.value = spot.mealType || '';
-      if (actualMealEl) actualMealEl.value = spot.actualMeal || '';
-      document.getElementById('spot-notes').value = spot.notes || '';
-      initSpotCostSplitUi(spot);
-      applySpotModalContextMode(normalizeSpotCategory(spot.category || '景點體驗'), {
-        isEdit: true,
-        spot,
-      });
-    } else {
-      document.getElementById('spot-modal-title').textContent = '新增行程景點';
-      document.getElementById('spot-edit-id').value = '';
-      daySelect.value = uiState.activeDay;
-      document.getElementById('spot-time').value = '10:00';
-      if (durationEl) durationEl.value = '';
-      if (isFixedEl) isFixedEl.checked = false;
-      if (openTimeEl) openTimeEl.value = '';
-      if (closeTimeEl) closeTimeEl.value = '';
-      if (constraintsDetailsEl) constraintsDetailsEl.open = false;
-      const alertNoteElNew = document.getElementById('spot-alert-note');
-      const isPlanBElNew = document.getElementById('spot-is-plan-b');
-      if (alertNoteElNew) alertNoteElNew.value = '';
-      if (isPlanBElNew) isPlanBElNew.checked = false;
-      resetSpotRefImageDraft();
-      syncDurationPresetPills(null);
-      document.getElementById('spot-name').value = '';
-      populateSpotCategorySelect('景點體驗');
-      document.getElementById('spot-location').value = '';
-      if (planBEl) planBEl.value = '';
-      if (closingEl) closingEl.value = '';
-      if (statusEl) statusEl.value = '';
-      if (parkingEl) parkingEl.value = '';
-      if (tollEl) tollEl.value = '';
-      if (mealTypeEl) mealTypeEl.value = '';
-      if (actualMealEl) actualMealEl.value = '';
-      const alsoChkNew = document.getElementById('spot-also-dining');
-      if (alsoChkNew) alsoChkNew.checked = false;
-      document.getElementById('spot-notes').value = '';
-      initSpotCostSplitUi(null);
-      applySpotModalContextMode('景點體驗', { isEdit: false });
-    }
-
-    modal.classList.remove('hidden');
-    modal.classList.add('flex');
-    setTimeout(() => document.getElementById('spot-name').focus(), 50);
+    return window.TravelSpotModal?.openSpotModal(spot);
   }
-
   function closeSpotModal() {
-    const modal = document.getElementById('spot-modal');
-    modal.classList.add('hidden');
-    modal.classList.remove('flex');
-    resetSpotRefImageDraft();
+    return window.TravelSpotModal?.closeSpotModal();
   }
 
-  // ==================== MODAL: TRIP CREATE / EDIT, CITY AUTOCOMPLETE & DELETE ====================
+  // ==================== MODAL: TRIP CREATE / EDIT, CITY AUTOCOMPLETE & DELETE (EXTRACTED TO trip-modal.js) ====================
   function populateTripModalSelects() {
-    const countrySel = document.getElementById('trip-modal-country');
-    const currencySel = document.getElementById('trip-modal-currency');
-
-    if (countrySel && countrySel.options.length === 0) {
-      const countries = window.TravelCities?.COUNTRY_OPTIONS || ['日本', '韓國', '中國內地', '澳門', '香港', '台灣', '其他地區'];
-      countrySel.innerHTML =
-        `<option value="">未指定國家／地區</option>` +
-        countries.map((c) => `<option value="${escapeHtml(c)}">${escapeHtml(c)}</option>`).join('');
-    }
-
-    if (currencySel && currencySel.options.length === 0) {
-      currencySel.innerHTML = Object.entries(CURRENCIES)
-        .map(([code, meta]) => `<option value="${code}">${code} ${meta.name} (${meta.symbol})</option>`)
-        .join('');
-    }
+    return window.TravelTripModal?.populateTripModalSelects();
   }
-
   function hideCitySuggestions() {
-    const box = document.getElementById('trip-city-suggestions');
-    if (box) box.classList.add('hidden');
+    return window.TravelTripModal?.hideCitySuggestions();
   }
-
   function applyCitySelection(cityObj) {
-    if (!cityObj) return;
-    const cityInput = document.getElementById('trip-modal-city');
-    const countrySel = document.getElementById('trip-modal-country');
-    const currencySel = document.getElementById('trip-modal-currency');
-
-    if (cityInput) cityInput.value = cityObj.city;
-    if (countrySel && cityObj.country) {
-      if (!Array.from(countrySel.options).some((o) => o.value === cityObj.country)) {
-        const opt = document.createElement('option');
-        opt.value = cityObj.country;
-        opt.textContent = cityObj.country;
-        countrySel.appendChild(opt);
-      }
-      countrySel.value = cityObj.country;
-    }
-    if (currencySel && cityObj.currency && CURRENCIES[cityObj.currency]) {
-      currencySel.value = cityObj.currency;
-    }
-    const curTrav = readTripModalTravelers();
-    updateTripTravelerAgeHint(curTrav.studentAges, curTrav.childAges);
-    hideCitySuggestions();
+    return window.TravelTripModal?.applyCitySelection(cityObj);
   }
-
   function renderCitySuggestions(query) {
-    const box = document.getElementById('trip-city-suggestions');
-    if (!box || !window.TravelCities) return;
-
-    const matches = window.TravelCities.searchCities(query, 8);
-    if (matches.length === 0) {
-      const cleanQ = String(query || '').trim();
-      if (!cleanQ) {
-        hideCitySuggestions();
-        return;
-      }
-      box.innerHTML = `
-        <div class="px-3.5 py-2.5 text-xs text-ink-muted">
-          找不到「${escapeHtml(cleanQ)}」，您可直接手動選擇下方國家與幣別，儲存後將自動記憶此城市 ✨
-        </div>
-      `;
-      box.classList.remove('hidden');
-      return;
-    }
-
-    box.innerHTML = matches
-      .map((item) => {
-        const curMeta = CURRENCIES[item.currency];
-        const sym = item.symbol || curMeta?.symbol || item.currency;
-        return `
-          <button
-            type="button"
-            role="option"
-            data-city-pick="${escapeHtml(item.city)}"
-            class="w-full text-left px-3.5 py-2.5 text-xs sm:text-sm hover:bg-forest-sage-soft/80 transition-colors flex items-center justify-between gap-2"
-          >
-            <span class="text-ink font-medium truncate">
-              ${escapeHtml(item.city)} <span class="text-ink-muted font-normal">· ${escapeHtml(item.country)}（${escapeHtml(item.currency)} ${escapeHtml(sym)}）</span>
-            </span>
-            ${
-              item.isCustom
-                ? '<span class="text-[10px] px-1.5 py-0.5 rounded-full bg-forest-sage-soft text-forest-sage-dark shrink-0">已記憶</span>'
-                : ''
-            }
-          </button>
-        `;
-      })
-      .join('');
-    box.classList.remove('hidden');
+    return window.TravelTripModal?.renderCitySuggestions(query);
   }
-
   function setTripModalColor(colorKey) {
-    const validColor = TRIP_COVER_COLORS[colorKey] ? colorKey : 'sage';
-    const hiddenInput = document.getElementById('trip-modal-color');
-    if (hiddenInput) hiddenInput.value = validColor;
-    document.querySelectorAll('#trip-color-picker [data-trip-color]').forEach((btn) => {
-      btn.classList.toggle('selected', btn.dataset.tripColor === validColor);
-    });
+    return window.TravelTripModal?.setTripModalColor(colorKey);
   }
-
   function updateTripModalRateHint() {
-    const hintEl = document.getElementById('trip-modal-rate-hint');
-    const currencySel = document.getElementById('trip-modal-currency');
-    if (!hintEl || !currencySel) return;
-
-    const mode = document.getElementById('trip-modal-mode')?.value || 'create';
-    const selectedCur = CURRENCIES[currencySel.value] ? currencySel.value : 'MOP';
-    const trip = getActiveTrip();
-    const homeCur = mode === 'edit' ? getHomeCurrency() : 'MOP';
-
-    if (mode === 'edit' && selectedCur === (trip.defaultCurrency || trip.localCurrency) && trip.rateSource === 'manual') {
-      hintEl.textContent = `保留已自訂匯率：1 ${selectedCur} = ${trip.exchangeRate} ${homeCur}`;
-      return;
-    }
-    if (selectedCur === homeCur) {
-      hintEl.textContent = `同幣別 1 : 1 結算（${homeCur}）`;
-      return;
-    }
-    const cached = getCachedPairRate(homeCur, selectedCur);
-    const rate = cached ? cached.rate : getReferenceRate(selectedCur, homeCur);
-    hintEl.textContent = `自動帶入參考匯率：1 ${selectedCur} ≈ ${rate} ${homeCur}`;
+    return window.TravelTripModal?.updateTripModalRateHint();
   }
-
   function openTripModal(mode = 'create') {
-    const modal = document.getElementById('trip-modal');
-    if (!modal) return;
-    populateTripModalSelects();
-    hideCitySuggestions();
-
-    const isEdit = mode === 'edit';
-    document.getElementById('trip-modal-mode').value = isEdit ? 'edit' : 'create';
-    document.getElementById('trip-modal-title').textContent = isEdit ? '編輯旅程資訊' : '新增旅程';
-    document.getElementById('btn-submit-trip-modal').textContent = isEdit ? '儲存變更' : '建立旅程';
-    const deleteTripBtn = document.getElementById('btn-delete-trip');
-    if (deleteTripBtn) {
-      deleteTripBtn.classList.toggle('hidden', !isEdit);
-      deleteTripBtn.classList.toggle('inline-flex', isEdit);
-    }
-
-    const countrySel = document.getElementById('trip-modal-country');
-    const currencySel = document.getElementById('trip-modal-currency');
-
-    if (isEdit) {
-      const trip = getActiveTrip();
-      document.getElementById('trip-modal-name').value = trip.title || '';
-      document.getElementById('trip-modal-city').value = trip.destinationCity || '';
-      if (countrySel) {
-        if (trip.country && !Array.from(countrySel.options).some((o) => o.value === trip.country)) {
-          const opt = document.createElement('option');
-          opt.value = trip.country;
-          opt.textContent = trip.country;
-          countrySel.appendChild(opt);
-        }
-        countrySel.value = trip.country || '';
-      }
-      if (currencySel) {
-        currencySel.value = trip.defaultCurrency || trip.localCurrency || 'JPY';
-      }
-      document.getElementById('trip-modal-start').value = trip.startDate || formatDateInput(new Date());
-      document.getElementById('trip-modal-end').value = trip.endDate || trip.startDate || formatDateInput(new Date());
-      document.getElementById('trip-modal-tag').value = trip.tag || '';
-      setTripModalTravelers(normalizeTripTravelers(trip));
-      setTripModalColor(trip.coverColor || 'sage');
-    } else {
-      const today = new Date();
-      const endObj = new Date(today);
-      endObj.setDate(endObj.getDate() + 2);
-      document.getElementById('trip-modal-name').value = '新旅程';
-      document.getElementById('trip-modal-city').value = '';
-      if (countrySel) countrySel.value = '';
-      if (currencySel) currencySel.value = 'JPY';
-      document.getElementById('trip-modal-start').value = formatDateInput(today);
-      document.getElementById('trip-modal-end').value = formatDateInput(endObj);
-      document.getElementById('trip-modal-tag').value = '自由行';
-      setTripModalTravelers({ adults: 1, students: 0, children: 0 });
-      setTripModalColor('sage');
-    }
-
-    updateTripModalRateHint();
-    modal.classList.remove('hidden');
-    modal.classList.add('flex');
-    setTimeout(() => {
-      const nameInput = document.getElementById('trip-modal-name');
-      if (nameInput) {
-        nameInput.focus();
-        if (!isEdit) nameInput.select();
-      }
-    }, 50);
+    return window.TravelTripModal?.openTripModal(mode);
   }
-
   function closeTripModal() {
-    hideCitySuggestions();
-    const modal = document.getElementById('trip-modal');
-    if (!modal) return;
-    modal.classList.add('hidden');
-    modal.classList.remove('flex');
+    return window.TravelTripModal?.closeTripModal();
   }
-
   function openDeleteTripModal() {
-    const modal = document.getElementById('delete-trip-modal');
-    if (!modal) return;
-    const trip = getActiveTrip();
-    const titleEl = document.getElementById('delete-trip-modal-title');
-    const descEl = document.getElementById('delete-trip-modal-desc');
-
-    if (titleEl) {
-      titleEl.textContent = `確定要刪除「${trip.title || '未命名旅程'}」嗎？`;
-    }
-    if (descEl) {
-      const stats = `包含 ${trip.itinerary.length} 個行程景點、${trip.packing.length} 項行李與 ${trip.expenses.length} 筆旅費紀錄。`;
-      const lastHint =
-        store.trips.length <= 1
-          ? '這是目前唯一的一趟旅程，刪除後系統將自動建立一趟空白新旅程。'
-          : '此動作無法復原，建議先點擊右上角「匯出」備份。';
-      descEl.textContent = `${stats}${lastHint}`;
-    }
-
-    modal.classList.remove('hidden');
-    modal.classList.add('flex');
+    return window.TravelTripModal?.openDeleteTripModal();
   }
-
   function closeDeleteTripModal() {
-    const modal = document.getElementById('delete-trip-modal');
-    if (!modal) return;
-    modal.classList.add('hidden');
-    modal.classList.remove('flex');
+    return window.TravelTripModal?.closeDeleteTripModal();
   }
+
 
   // Route optimization preview modal & Pointer Events drag-and-drop moved to itinerary.js (window.TravelItinerary)
   function renderOptimizeConfirmPreview() {
@@ -4003,14 +3448,15 @@
     document.getElementById('spot-category')?.addEventListener('change', (e) => {
       const val = e.target.value;
       if (val === ADD_CUSTOM_CATEGORY_SENTINEL) {
-        e.target.value = lastValidSpotCategory || '景點體驗';
+        e.target.value = window.TravelSpotModal?.getLastValidSpotCategory?.() || '景點體驗';
         setCustomCategoryManagerOpen(true);
         setTimeout(() => document.getElementById('custom-category-new-input')?.focus(), 40);
       } else {
-        lastValidSpotCategory = val || '景點體驗';
-        updateSpotLocationFieldState(lastValidSpotCategory);
-        applySpotModalContextMode(lastValidSpotCategory, { isEdit: false });
-        const defMins = SPOT_CATEGORIES[normalizeSpotCategory(lastValidSpotCategory)]?.defaultDurationMins;
+        const nextCat = val || '景點體驗';
+        window.TravelSpotModal?.setLastValidSpotCategory?.(nextCat);
+        updateSpotLocationFieldState(nextCat);
+        applySpotModalContextMode(nextCat, { isEdit: false });
+        const defMins = SPOT_CATEGORIES[normalizeSpotCategory(nextCat)]?.defaultDurationMins;
         const durInp = document.getElementById('spot-duration-mins');
         if (defMins && durInp && !durInp.value) {
           durInp.value = String(defMins);
@@ -4065,7 +3511,7 @@
 
       const startRenameBtn = e.target.closest('[data-start-rename-cat]');
       if (startRenameBtn) {
-        editingCustomCategoryName = startRenameBtn.dataset.startRenameCat;
+        window.TravelSpotModal?.setEditingCustomCategoryName?.(startRenameBtn.dataset.startRenameCat);
         renderCustomCategoryManagerList();
         setTimeout(() => {
           document.querySelector('#custom-category-list [data-rename-input]')?.focus();
@@ -4075,7 +3521,7 @@
 
       const cancelBtn = e.target.closest('[data-cancel-rename-cat]');
       if (cancelBtn) {
-        editingCustomCategoryName = null;
+        window.TravelSpotModal?.setEditingCustomCategoryName?.(null);
         renderCustomCategoryManagerList();
         return;
       }
@@ -4131,7 +3577,10 @@
         const trip = getActiveTrip();
         const editId = document.getElementById('spot-edit-id').value;
         const rawCat = document.getElementById('spot-category').value;
-        const safeCat = rawCat && rawCat !== ADD_CUSTOM_CATEGORY_SENTINEL ? rawCat : lastValidSpotCategory || '景點體驗';
+        const safeCat =
+          rawCat && rawCat !== ADD_CUSTOM_CATEGORY_SENTINEL
+            ? rawCat
+            : window.TravelSpotModal?.getLastValidSpotCategory?.() || '景點體驗';
         const cutoffVal = document.getElementById('spot-cutoff-alert')?.value.trim() || '';
         const rawDurationMins = normalizeDurationMins(document.getElementById('spot-duration-mins')?.value);
         const durationMins = rawDurationMins ?? (SPOT_CATEGORIES[safeCat]?.defaultDurationMins || null);
@@ -4166,21 +3615,22 @@
         if (!spotData.name) return;
 
         const existingSpot = editId ? trip.itinerary.find((s) => s.id === editId) : null;
+        const draftImg = window.TravelSpotModal?.getDraftSpotRefImage?.() || { blob: null, removeExisting: false };
         let nextRefKey = existingSpot?.refImageRef || '';
         let nextRefFallback = existingSpot?.refImageFallback || '';
-        if (draftSpotRefImage.removeExisting && existingSpot?.refImageRef) {
+        if (draftImg.removeExisting && existingSpot?.refImageRef) {
           await window.TravelStorage?.deleteImage?.(existingSpot.refImageRef);
           nextRefKey = '';
           nextRefFallback = '';
         }
-        if (draftSpotRefImage.blob) {
+        if (draftImg.blob) {
           if (existingSpot?.refImageRef) {
             await window.TravelStorage?.deleteImage?.(existingSpot.refImageRef);
           }
           const resId = `spotref_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
           if (window.TravelStorage?.saveImage) {
             try {
-              const savedImg = await window.TravelStorage.saveImage(trip.id, resId, draftSpotRefImage.blob, 'spot_ref');
+              const savedImg = await window.TravelStorage.saveImage(trip.id, resId, draftImg.blob, 'spot_ref');
               nextRefKey = savedImg.key;
               nextRefFallback = savedImg.fallbackDataUrl || '';
             } catch (imgErr) {
@@ -5018,178 +4468,16 @@
   }
 
   // Expose shared bridge for journal.js, advisor.js, vouchers.js, reminders.js, map-ui.js & cloud-sync.js
-  function buildAgeOptionsHtml(selectedVal, allowAdultStudent) {
-    let opts = `<option value="">未指定</option>`;
-    if (allowAdultStudent) {
-      opts += `<option value="18+"${selectedVal === '18+' ? ' selected' : ''}>18+ 在學</option>`;
-    }
-    for (let age = 0; age <= 17; age++) {
-      const valStr = String(age);
-      const label = age === 0 ? '0 歲（嬰兒）' : `${age} 歲`;
-      opts += `<option value="${valStr}"${selectedVal === valStr ? ' selected' : ''}>${label}</option>`;
-    }
-    return opts;
-  }
-
+  // Traveler age UI moved to trip-modal.js (window.TravelTripModal)
   function updateTripTravelerAgeHint(studentAges, childAges) {
-    const hintEl = document.getElementById('trip-traveler-age-hint');
-    if (!hintEl) return;
-    const country = document.getElementById('trip-modal-country')?.value || '';
-    const filledNums = [...studentAges, ...childAges]
-      .filter((v) => v !== '' && v !== '18+' && Number.isFinite(Number(v)))
-      .map(Number);
-    const has18Plus = studentAges.includes('18+');
-
-    if (filledNums.length === 0 && !has18Plus) {
-      hintEl.textContent = '💡 依主要購票身分分組即可；選填歲數可自動提示當地交通與門票分界。';
-      return;
-    }
-
-    const notes = [];
-    if (country === '中國內地') {
-      if (filledNums.some((a) => a < 2)) notes.push('未滿 2 歲屬嬰兒機票');
-      if (filledNums.some((a) => a >= 2 && a < 12)) notes.push('2–11 歲多為機票兒童票');
-      if (filledNums.some((a) => a >= 6 && a < 14)) notes.push('6–13 歲可買內地高鐵兒童票');
-      if (filledNums.some((a) => a >= 12 && a < 18)) notes.push('12+ 機票／14+ 高鐵多算成人票，景區仍享未成年半價');
-      if (has18Plus) notes.push('18+ 在學建議帶學生證備查');
-    } else if (country === '日本') {
-      if (filledNums.some((a) => a < 6)) notes.push('未滿 6 歲多數鐵道免票（不佔座）');
-      if (filledNums.some((a) => a >= 6 && a < 12)) notes.push('6–11 歲（小學生）多為兒童半價');
-      if (filledNums.some((a) => a >= 12 && a < 18)) notes.push('12 歲以上中學生起鐵道多算大人運賃，部分景點有中／高生票');
-      if (has18Plus) notes.push('大學生部分美術館／設施需出示學生證');
-    } else if (country === '韓國') {
-      if (filledNums.some((a) => a < 6)) notes.push('未滿 6 歲多數大眾交通免費');
-      if (filledNums.some((a) => a >= 6 && a < 13)) notes.push('6–12 歲多適用兒童票價');
-      if (filledNums.some((a) => a >= 13 && a < 19)) notes.push('13–18 歲青少年交通卡／景區可享青少年優惠');
-      if (has18Plus) notes.push('18+ 在學依各景點規定出示學生證');
-    } else {
-      if (filledNums.some((a) => a < 2)) notes.push('未滿 2 歲屬嬰兒機票');
-      if (filledNums.some((a) => a >= 2 && a < 12)) notes.push('2–11 歲多適用航空與景區兒童票');
-      if (filledNums.some((a) => a >= 12 && a < 18)) notes.push('12–17 歲多數機票算成人，景區可留意青少年／學生優惠');
-      if (has18Plus) notes.push('18+ 在學建議隨身攜帶學生證');
-    }
-
-    hintEl.textContent = notes.length > 0
-      ? `💡 ${country ? `${country}參考：` : '參考：'}${notes.join('；')}。`
-      : '💡 各地區交通與景區年齡認定不同，建議行前再核對官網規定。';
+    return window.TravelTripModal?.updateTripTravelerAgeHint(studentAges, childAges);
   }
-
-  function renderTripModalTravelerAges(students, children, studentAges = [], childAges = []) {
-    const wrapEl = document.getElementById('trip-traveler-ages-wrap');
-    const listEl = document.getElementById('trip-traveler-ages-list');
-    if (!wrapEl || !listEl) return;
-
-    const totalMinorOrStudent = students + children;
-    if (totalMinorOrStudent <= 0) {
-      wrapEl.classList.add('hidden');
-      listEl.innerHTML = '';
-      return;
-    }
-
-    wrapEl.classList.remove('hidden');
-    const normStu = normalizeAgeList(studentAges, students, true);
-    const normChi = normalizeAgeList(childAges, children, false);
-    const chips = [];
-
-    for (let i = 0; i < students; i++) {
-      chips.push(`
-        <label class="inline-flex items-center gap-1 px-2 py-1 rounded-xl bg-cream-50 border border-cream-300 text-[11px] text-ink">
-          <span class="text-ink-muted font-medium">青${i + 1}</span>
-          <select data-traveler-age-role="student" data-traveler-age-idx="${i}" class="bg-transparent text-[11px] font-medium text-ink focus:outline-none cursor-pointer">
-            ${buildAgeOptionsHtml(normStu[i], true)}
-          </select>
-        </label>
-      `);
-    }
-    for (let i = 0; i < children; i++) {
-      chips.push(`
-        <label class="inline-flex items-center gap-1 px-2 py-1 rounded-xl bg-cream-50 border border-cream-300 text-[11px] text-ink">
-          <span class="text-ink-muted font-medium">童${i + 1}</span>
-          <select data-traveler-age-role="child" data-traveler-age-idx="${i}" class="bg-transparent text-[11px] font-medium text-ink focus:outline-none cursor-pointer">
-            ${buildAgeOptionsHtml(normChi[i], false)}
-          </select>
-        </label>
-      `);
-    }
-    listEl.innerHTML = chips.join('');
-    updateTripTravelerAgeHint(normStu, normChi);
-  }
-
-  function readTripModalTravelerAges(students, children) {
-    const studentAges = Array(students).fill('');
-    const childAges = Array(children).fill('');
-    document.querySelectorAll('#trip-traveler-ages-list [data-traveler-age-role]').forEach((sel) => {
-      const role = sel.dataset.travelerAgeRole;
-      const idx = Number(sel.dataset.travelerAgeIdx);
-      if (role === 'student' && idx >= 0 && idx < students) {
-        studentAges[idx] = sel.value || '';
-      } else if (role === 'child' && idx >= 0 && idx < children) {
-        childAges[idx] = sel.value || '';
-      }
-    });
-    return { studentAges, childAges };
-  }
-
   function setTripModalTravelers(t) {
-    const safe = {
-      adults: Math.max(1, Math.min(20, Number(t?.adults ?? 1) || 1)),
-      students: Math.max(0, Math.min(20, Number(t?.students ?? 0) || 0)),
-      children: Math.max(0, Math.min(20, Number(t?.children ?? 0) || 0)),
-    };
-    ['adults', 'students', 'children'].forEach((k) => {
-      const inp = document.getElementById(`trip-traveler-${k}`);
-      const valEl = document.getElementById(`trip-traveler-${k}-val`);
-      if (inp) inp.value = String(safe[k]);
-      if (valEl) valEl.textContent = String(safe[k]);
-    });
-    renderTripModalTravelerAges(
-      safe.students,
-      safe.children,
-      t?.studentAges || [],
-      t?.childAges || []
-    );
+    return window.TravelTripModal?.setTripModalTravelers(t);
   }
-
   function readTripModalTravelers() {
-    const adults = Math.max(1, Number(document.getElementById('trip-traveler-adults')?.value) || 1);
-    const students = Math.max(0, Number(document.getElementById('trip-traveler-students')?.value) || 0);
-    const children = Math.max(0, Number(document.getElementById('trip-traveler-children')?.value) || 0);
-    const { studentAges, childAges } = readTripModalTravelerAges(students, children);
-    return { adults, students, children, studentAges, childAges };
+    return window.TravelTripModal?.readTripModalTravelers() || { adults: 1, students: 0, children: 0, studentAges: [], childAges: [] };
   }
-
-  document.getElementById('trip-modal')?.addEventListener('change', (e) => {
-    if (e.target.matches('[data-traveler-age-role]') || e.target.id === 'trip-modal-country') {
-      const cur = readTripModalTravelers();
-      updateTripTravelerAgeHint(cur.studentAges, cur.childAges);
-    }
-  });
-
-  document.getElementById('trip-modal')?.addEventListener('click', (e) => {
-    const presetBtn = e.target.closest('[data-traveler-preset]');
-    if (presetBtn) {
-      const [a, s, c] = String(presetBtn.dataset.travelerPreset || '1,0,0').split(',').map(Number);
-      const prev = readTripModalTravelers();
-      setTripModalTravelers({
-        adults: a,
-        students: s,
-        children: c,
-        studentAges: prev.studentAges,
-        childAges: prev.childAges,
-      });
-      return;
-    }
-    const stepBtn = e.target.closest('[data-traveler-step]');
-    if (stepBtn) {
-      const [key, deltaStr] = String(stepBtn.dataset.travelerStep || '').split(':');
-      const delta = Number(deltaStr) || 0;
-      const cur = readTripModalTravelers();
-      if (key in cur) {
-        cur[key] = Math.max(key === 'adults' ? 1 : 0, Math.min(20, cur[key] + delta));
-        setTripModalTravelers(cur);
-      }
-    }
-  });
 
   // Expense Fare Calculator (for multi-traveler trips with optional age-based rule switching)
   function formatTravelerAgeTag(v) {
@@ -5207,434 +4495,34 @@
     return { adultCount: t.adults, midCount: t.students, lowCount: t.children, freeCount: 0, midFactor: 0.8, lowFactor: 0.5, freeFactor: 0 };
   }
 
-  const draftSpotRefImage = {
-    blob: null,
-    previewUrl: '',
-    removeExisting: false,
-  };
-
-  function setSpotRefPreviewUi(srcUrl, includeInJournal = false) {
-    const wrap = document.getElementById('spot-ref-image-preview-wrap');
-    const img = document.getElementById('spot-ref-image-preview');
-    const chk = document.getElementById('spot-include-ref-in-journal');
-    if (img) img.src = srcUrl || '';
-    if (wrap) wrap.classList.toggle('hidden', !srcUrl);
-    if (chk) chk.checked = Boolean(includeInJournal);
-  }
-
+  // Spot ref image, cost split & context-adaptive drawer UI moved to spot-modal.js (window.TravelSpotModal)
   function resetSpotRefImageDraft() {
-    if (draftSpotRefImage.previewUrl && draftSpotRefImage.previewUrl.startsWith('blob:')) {
-      URL.revokeObjectURL(draftSpotRefImage.previewUrl);
-    }
-    draftSpotRefImage.blob = null;
-    draftSpotRefImage.previewUrl = '';
-    draftSpotRefImage.removeExisting = false;
-    const fileInput = document.getElementById('spot-ref-image-input');
-    if (fileInput) fileInput.value = '';
-    setSpotRefPreviewUi('', false);
+    return window.TravelSpotModal?.resetSpotRefImageDraft();
   }
-
-  async function loadSpotRefImagePreview(spot) {
-    resetSpotRefImageDraft();
-    if (!spot?.refImageRef) return;
-    const url = window.TravelStorage?.getImageUrl
-      ? await window.TravelStorage.getImageUrl(spot.refImageRef, spot.refImageFallback || '')
-      : spot.refImageFallback || '';
-    setSpotRefPreviewUi(url || '', Boolean(spot.includeRefInJournal));
+  function openSpotRefLightbox(spot) {
+    return window.TravelSpotModal?.openSpotRefLightbox(spot);
   }
-
-  async function openSpotRefLightbox(spot) {
-    const box = document.getElementById('voucher-lightbox');
-    const imgEl = document.getElementById('voucher-lightbox-img');
-    const capEl = document.getElementById('voucher-lightbox-caption');
-    if (!box || !imgEl) return;
-    const url = window.TravelStorage?.getImageUrl
-      ? await window.TravelStorage.getImageUrl(spot.refImageRef, spot.refImageFallback || '')
-      : spot.refImageFallback || '';
-    if (!url) {
-      showToast('此參考圖僅存於原上傳裝置的本機儲存空間', 'info');
-      return;
-    }
-    imgEl.src = url;
-    if (capEl) capEl.textContent = `${spot.name || '景點'} · 參考截圖`;
-    box.classList.remove('hidden');
-    box.classList.add('flex');
-  }
-
-  document.getElementById('spot-ref-image-input')?.addEventListener('change', async (e) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
-    try {
-      const blob = window.TravelStorage?.compressImageToBlob
-        ? await window.TravelStorage.compressImageToBlob(file, { maxEdge: 1200, targetBytes: 250 * 1024 })
-        : file;
-      if (draftSpotRefImage.previewUrl && draftSpotRefImage.previewUrl.startsWith('blob:')) {
-        URL.revokeObjectURL(draftSpotRefImage.previewUrl);
-      }
-      draftSpotRefImage.blob = blob;
-      draftSpotRefImage.previewUrl = URL.createObjectURL(blob);
-      draftSpotRefImage.removeExisting = false;
-      const keepChecked = Boolean(document.getElementById('spot-include-ref-in-journal')?.checked);
-      setSpotRefPreviewUi(draftSpotRefImage.previewUrl, keepChecked);
-    } catch {
-      showToast('參考圖讀取失敗，請換一張圖片再試', 'error');
-    }
-  });
-
-  document.getElementById('btn-remove-spot-ref-image')?.addEventListener('click', () => {
-    if (draftSpotRefImage.previewUrl && draftSpotRefImage.previewUrl.startsWith('blob:')) {
-      URL.revokeObjectURL(draftSpotRefImage.previewUrl);
-    }
-    draftSpotRefImage.blob = null;
-    draftSpotRefImage.previewUrl = '';
-    draftSpotRefImage.removeExisting = true;
-    const fileInput = document.getElementById('spot-ref-image-input');
-    if (fileInput) fileInput.value = '';
-    setSpotRefPreviewUi('', false);
-  });
-
-  let activeSpotSplitMode = '';
-
-  function getSpotSplitModeDefaultCount() {
-    const t = normalizeTripTravelers(getActiveTrip());
-    return t.total || 1;
-  }
-
-  function renderSpotSplitChips(mode) {
-    document.querySelectorAll('#spot-split-mode-chips [data-spot-split-mode]').forEach((btn) => {
-      const act = Boolean(mode) && btn.dataset.spotSplitMode === mode;
-      btn.className = act
-        ? 'spot-split-chip px-2 py-1 rounded-lg text-[11px] font-medium bg-forest-sage text-white transition-colors'
-        : 'spot-split-chip px-2 py-1 rounded-lg text-[11px] font-medium bg-cream-100 text-ink-muted hover:text-ink border border-cream-300 transition-colors';
-    });
-  }
-
-  function normalizeSpotSplitPeopleCount(rawVal, fallback = 1) {
-    const parsed = Number(rawVal);
-    const base = Number.isFinite(parsed) && parsed > 0 ? parsed : fallback;
-    return Math.max(1, Math.min(20, Math.round(Number(base) || 1)));
-  }
-
-  function updateSpotCostSplitPreview() {
-    const trip = getActiveTrip();
-    const t = normalizeTripTravelers(trip);
-    const estEl = document.getElementById('spot-split-est-total');
-    const peopleEl = document.getElementById('spot-split-people-count');
-    const extraEl = document.getElementById('spot-cost-split');
-    const chipEl = document.getElementById('spot-split-per-person-chip');
-    const previewEl = document.getElementById('spot-split-summary-preview');
-
-    const total = Math.max(0, Number(estEl?.value) || 0);
-    const count = normalizeSpotSplitPeopleCount(peopleEl?.value, t.total || 1);
-    const extra = (extraEl?.value || '').trim();
-
-    if (!activeSpotSplitMode && total <= 0 && !extra) {
-      if (chipEl) {
-        chipEl.textContent = '選填';
-        chipEl.className = 'text-[10px] font-semibold px-2 py-0.5 rounded-full bg-cream-200 text-ink-muted';
-      }
-      if (previewEl) previewEl.textContent = '未設定';
-      syncSpotModalDrawerBadges();
-      return '';
-    }
-
-    // 僅填寫補充備註、未選擇拆帳模式亦未填預估總額時，直接顯示備註，不強制加上 AA 前綴
-    if (!activeSpotSplitMode && total <= 0 && extra) {
-      if (chipEl) {
-        chipEl.textContent = '已備註';
-        chipEl.className = 'text-[10px] font-semibold px-2 py-0.5 rounded-full bg-forest-sage-soft text-forest-sage-dark';
-      }
-      if (previewEl) previewEl.textContent = extra;
-      syncSpotModalDrawerBadges();
-      return extra;
-    }
-
-    const mode = activeSpotSplitMode || 'aa';
-    const modeNames = {
-      aa: `${count}人 AA 分攤`,
-      age: `${formatTravelersSummary(t)}分齡計`,
-      pool: '公費／統一付款',
-      self: '各自自費',
-    };
-    const base = modeNames[mode] || `${count}人 AA 分攤`;
-    let perText = '';
-    if (total > 0 && mode === 'aa') {
-      const per = Math.round((total / count) * 100) / 100;
-      perText = `約 ${per.toLocaleString()}/人`;
-    } else if (total > 0 && mode === 'age') {
-      const b = computeExpenseFareBuckets(trip, t, 'general');
-      const weight =
-        b.adultCount + b.midCount * b.midFactor + b.lowCount * b.lowFactor + b.freeCount * b.freeFactor || 1;
-      const perAdult = Math.round((total / weight) * 100) / 100;
-      perText = `成人約 ${perAdult.toLocaleString()}/人`;
-    } else if (total > 0) {
-      perText = `預估 ${total.toLocaleString()}`;
-    }
-
-    const chipText = perText ? `${base.split(' ')[0]} · ${perText}` : base;
-    if (chipEl) {
-      chipEl.textContent = chipText;
-      chipEl.className = 'text-[10px] font-semibold px-2 py-0.5 rounded-full bg-forest-sage-soft text-forest-sage-dark';
-    }
-    const parts = [base];
-    if (total > 0) {
-      parts.push(
-        `預估 ${total.toLocaleString()}${perText && mode !== 'pool' && mode !== 'self' ? `（${perText}）` : ''}`
-      );
-    }
-    if (extra) parts.push(extra);
-    const full = parts.join(' · ');
-    if (previewEl) previewEl.textContent = full;
-    syncSpotModalDrawerBadges();
-    return full;
-  }
-
-  function initSpotCostSplitUi(spot) {
-    const trip = getActiveTrip();
-    const t = normalizeTripTravelers(trip);
-    const hintEl = document.getElementById('spot-split-traveler-hint');
-    if (hintEl) {
-      hintEl.textContent = t.total > 1 ? `（旅程：${formatTravelersSummary(t)}，共${t.total}人）` : '（單人）';
-    }
-    const estEl = document.getElementById('spot-split-est-total');
-    const peopleEl = document.getElementById('spot-split-people-count');
-    const extraEl = document.getElementById('spot-cost-split');
-
-    activeSpotSplitMode = spot?.splitMode || '';
-    if (estEl) estEl.value = Number(spot?.estimatedCost) > 0 ? String(spot.estimatedCost) : '';
-    if (peopleEl) peopleEl.value = String(normalizeSpotSplitPeopleCount(spot?.splitPeopleCount, t.total || 1));
-    if (extraEl) {
-      const hasStructuredSplit = Boolean(spot?.splitMode || Number(spot?.estimatedCost) > 0);
-      extraEl.value = spot?.costSplitExtra ?? (hasStructuredSplit ? '' : spot?.costSplitNote ?? '');
-    }
-    renderSpotSplitChips(activeSpotSplitMode);
-    updateSpotCostSplitPreview();
-  }
-
   function readSpotCostSplitPayload() {
-    const t = normalizeTripTravelers(getActiveTrip());
-    const estVal = Number(document.getElementById('spot-split-est-total')?.value) || 0;
-    const peopleVal = normalizeSpotSplitPeopleCount(document.getElementById('spot-split-people-count')?.value, t.total || 1);
-    const extraVal = document.getElementById('spot-cost-split')?.value.trim() || '';
-    const summary = updateSpotCostSplitPreview();
-    return {
-      splitMode: activeSpotSplitMode || '',
-      estimatedCost: estVal > 0 ? Math.round(estVal * 100) / 100 : null,
-      splitPeopleCount: peopleVal,
-      costSplitExtra: extraVal,
-      costSplitNote: summary || extraVal,
+    return window.TravelSpotModal?.readSpotCostSplitPayload() || {
+      splitMode: '',
+      estimatedCost: null,
+      splitPeopleCount: 1,
+      costSplitExtra: '',
+      costSplitNote: '',
     };
   }
-
-  function isDiningCategoryName(cat) {
-    const c = normalizeSpotCategory(cat);
-    return c === '美食餐飲' || /餐|食|茶|啡/.test(c);
-  }
-
   function shouldSaveSpotMealFields() {
-    const cat = document.getElementById('spot-category')?.value || '';
-    if (isDiningCategoryName(cat)) return true;
-    const wrap = document.getElementById('spot-also-dining-wrap');
-    const chk = document.getElementById('spot-also-dining');
-    if (wrap && !wrap.classList.contains('hidden')) {
-      return Boolean(chk?.checked);
-    }
-    return false;
+    return window.TravelSpotModal?.shouldSaveSpotMealFields() ?? false;
   }
-
   function syncSpotMealFieldsVisibility(openDrawerIfChecked = false) {
-    const showMeal = shouldSaveSpotMealFields();
-    document.getElementById('spot-meal-type-wrap')?.classList.toggle('hidden', !showMeal);
-    document.getElementById('spot-actual-meal-wrap')?.classList.toggle('hidden', !showMeal);
-    const iconEl = document.getElementById('spot-booking-drawer-icon');
-    const titleEl = document.getElementById('spot-booking-drawer-title');
-    if (iconEl) iconEl.textContent = showMeal ? '🍽️' : '💳';
-    if (titleEl) titleEl.textContent = showMeal ? '餐飲記錄與預訂拆帳' : '預訂付款與費用拆帳';
-    const drawer = document.getElementById('drawer-spot-dining-booking');
-    if (openDrawerIfChecked && showMeal && drawer) {
-      drawer.open = true;
-    }
-    syncSpotModalDrawerBadges();
+    return window.TravelSpotModal?.syncSpotMealFieldsVisibility(openDrawerIfChecked);
   }
-
   function syncSpotModalDrawerBadges() {
-    const cutoff = document.getElementById('spot-cutoff-alert')?.value.trim();
-    const alertNote = document.getElementById('spot-alert-note')?.value.trim();
-    const isPlanB = Boolean(document.getElementById('spot-is-plan-b')?.checked);
-    const planBNote = document.getElementById('spot-plan-b')?.value.trim();
-    const alertsBadge = document.getElementById('spot-alerts-badge');
-    if (alertsBadge) {
-      const bits = [];
-      if (cutoff) bits.push('⏰');
-      if (alertNote) bits.push('※');
-      if (isPlanB || planBNote) bits.push('Plan B');
-      alertsBadge.textContent = bits.length ? bits.join(' · ') : '選填';
-      alertsBadge.className = bits.length
-        ? 'text-[10px] px-2 py-0.5 rounded-full bg-forest-rose-soft text-forest-rose-dark font-medium'
-        : 'text-[10px] px-2 py-0.5 rounded-full bg-cream-200 text-ink-muted font-normal';
-    }
-
-    const diningBadge = document.getElementById('spot-dining-badge');
-    if (diningBadge) {
-      const mealVal = shouldSaveSpotMealFields() ? document.getElementById('spot-meal-type')?.value : '';
-      const statusVal = document.getElementById('spot-booking-status')?.value;
-      const statusMap = { booked_paid: '已付款', booked_onsite: '已訂位', to_book: '待預訂', onsite_pay: '現場付' };
-      const bits = [mealVal, statusMap[statusVal] || ''].filter(Boolean);
-      if (
-        activeSpotSplitMode ||
-        Number(document.getElementById('spot-split-est-total')?.value) > 0 ||
-        document.getElementById('spot-cost-split')?.value?.trim()
-      ) {
-        bits.push('已設拆帳');
-      }
-      diningBadge.textContent = bits.length ? bits.join(' · ') : '選填';
-      diningBadge.className = bits.length
-        ? 'text-[10px] px-2 py-0.5 rounded-full bg-forest-ochre-soft text-forest-ochre-dark font-medium'
-        : 'text-[10px] px-2 py-0.5 rounded-full bg-cream-200 text-ink-muted font-normal';
-    }
-
-    const advBadge = document.getElementById('spot-adv-badge');
-    if (advBadge) {
-      const isFixed = Boolean(document.getElementById('spot-is-fixed')?.checked);
-      const hasDrive = Boolean(
-        document.getElementById('spot-parking-info')?.value.trim() ||
-          document.getElementById('spot-toll-info')?.value.trim()
-      );
-      const bits = [];
-      if (isFixed) bits.push('🔒 固定');
-      if (hasDrive) bits.push('🚗 自駕');
-      advBadge.textContent = bits.length ? bits.join(' · ') : '選填';
-      advBadge.className = bits.length
-        ? 'text-[10px] px-2 py-0.5 rounded-full bg-forest-sage-soft text-forest-sage-dark font-medium'
-        : 'text-[10px] px-2 py-0.5 rounded-full bg-cream-200 text-ink-muted font-normal';
-    }
+    return window.TravelSpotModal?.syncSpotModalDrawerBadges();
   }
-
   function applySpotModalContextMode(rawCat, options = {}) {
-    const cat = normalizeSpotCategory(rawCat);
-    const spot = options.spot || null;
-    const isEdit = Boolean(options.isEdit);
-
-    const isDining = isDiningCategoryName(cat);
-    const isTransit = isFlightOrTransitMoveCategory(cat);
-    const isHub = isHubOrTransitCategory(cat) || cat === '寄放行李';
-    const isHotel = isHotelCategory(cat);
-    const allowAlsoDining = !isDining && (cat === '購物逛街' || cat === '景點體驗' || isHotel);
-
-    const alsoWrap = document.getElementById('spot-also-dining-wrap');
-    const alsoChk = document.getElementById('spot-also-dining');
-    if (alsoWrap) alsoWrap.classList.toggle('hidden', !allowAlsoDining);
-    if (alsoChk && isEdit) {
-      alsoChk.checked = Boolean(spot?.mealType || spot?.actualMeal);
-    } else if (alsoChk && !isEdit && !allowAlsoDining) {
-      alsoChk.checked = false;
-    } else if (alsoChk && !isEdit && allowAlsoDining) {
-      const hasMealValues = Boolean(
-        document.getElementById('spot-meal-type')?.value ||
-          document.getElementById('spot-actual-meal')?.value?.trim()
-      );
-      if (hasMealValues) alsoChk.checked = true;
-    }
-
-    const nameLbl = document.getElementById('label-spot-name');
-    const durLbl = document.getElementById('label-spot-duration-mins');
-    const durQuickLbl = document.getElementById('label-spot-duration-quick');
-    const locLbl = document.getElementById('spot-location-label');
-    const cutoffLbl = document.getElementById('label-spot-cutoff-alert');
-    const refLbl = document.getElementById('label-spot-ref-image');
-    const notesEl = document.getElementById('spot-notes');
-
-    if (isTransit) {
-      if (nameLbl) nameLbl.textContent = '班次 / 跨城移動名稱 *';
-      if (durLbl) durLbl.textContent = '航程 / 車程（分鐘）';
-      if (durQuickLbl) durQuickLbl.textContent = '⏱️ 航程快選：';
-      if (locLbl) locLbl.textContent = '起訖站點或補充說明（免進地圖）';
-      if (cutoffLbl) cutoffLbl.textContent = '⏰ 關櫃 / 登機 / 末班車截止';
-      if (refLbl) refLbl.textContent = '電子登機證／月台指引截圖';
-      if (notesEl) notesEl.placeholder = '記錄航廈、座位、行李額度或接駁備忘...';
-    } else if (isHub) {
-      if (nameLbl) nameLbl.textContent = '樞紐 / 手續 / 寄放點名稱 *';
-      if (durLbl) durLbl.textContent = '緩衝 / 辦理（分鐘）';
-      if (durQuickLbl) durQuickLbl.textContent = '⏱️ 緩衝快選：';
-      if (locLbl) locLbl.textContent = '機場 / 車站 / 寄放地址';
-      if (cutoffLbl) cutoffLbl.textContent = '⏰ 末班車 / 櫃台關閉 / 最晚取件';
-      if (refLbl) refLbl.textContent = '航廈路線／置物櫃位置截圖';
-      if (notesEl) notesEl.placeholder = '記錄領行李、買交通卡、置物櫃樓層與尺寸...';
-    } else if (isHotel) {
-      if (nameLbl) nameLbl.textContent = '飯店 / 住宿名稱 *';
-      if (durLbl) durLbl.textContent = '辦理 / 休息（分鐘）';
-      if (durQuickLbl) durQuickLbl.textContent = '⏱️ 停留快選：';
-      if (locLbl) locLbl.textContent = '飯店地址';
-      if (cutoffLbl) cutoffLbl.textContent = '⏰ 入住 / 退房截止時間';
-      if (refLbl) refLbl.textContent = '飯店外觀／大門入口截圖';
-      if (notesEl) notesEl.placeholder = '記錄房號、Wi-Fi、寄放行李規定或早餐時間...';
-    } else if (isDining) {
-      if (nameLbl) nameLbl.textContent = '餐廳 / 咖啡廳名稱 *';
-      if (durLbl) durLbl.textContent = '用餐（分鐘）';
-      if (durQuickLbl) durQuickLbl.textContent = '⏱️ 用餐快選：';
-      if (locLbl) locLbl.textContent = '地點 / 地址';
-      if (cutoffLbl) cutoffLbl.textContent = '⏰ 最後點餐 / 營業提醒';
-      if (refLbl) refLbl.textContent = '菜單／排隊取號截圖';
-      if (notesEl) notesEl.placeholder = '記錄必點菜色、排隊領號或低消規定...';
-    } else {
-      if (nameLbl) nameLbl.textContent = '景點 / 活動名稱 *';
-      if (durLbl) durLbl.textContent = '預計停留（分鐘）';
-      if (durQuickLbl) durQuickLbl.textContent = '⏱️ 停留快選：';
-      if (locLbl) locLbl.textContent = '地點 / 地址';
-      if (cutoffLbl) cutoffLbl.textContent = '⏰ 截止 / 最後入場 / 營業提醒';
-      if (refLbl) refLbl.textContent = '景點參考圖／乘車截圖';
-      if (notesEl) notesEl.placeholder = '記下想拍的畫面、必吃餐點、交通提醒或旅行當下的心情...';
-    }
-
-    const alertsDrawer = document.getElementById('drawer-spot-alerts');
-    const bookingDrawer = document.getElementById('drawer-spot-dining-booking');
-    const hasAlertData = Boolean(
-      spot?.cutoffAlert || spot?.closingNote || spot?.alertNote || spot?.isPlanB || spot?.planB
-    );
-    const hasBookingData = Boolean(
-      spot?.mealType || spot?.actualMeal || spot?.bookingStatus || spot?.costSplitNote || spot?.estimatedCost
-    );
-    if (alertsDrawer) {
-      alertsDrawer.open = isEdit ? hasAlertData : (isTransit || isHub);
-    }
-    if (bookingDrawer) {
-      bookingDrawer.open = isEdit ? (hasBookingData || isDining) : (isDining || isHotel);
-    }
-
-    const refCard = document.getElementById('spot-ref-image-card');
-    if (refCard) {
-      refCard.classList.toggle('border-forest-sage/50', isTransit || isHub);
-      refCard.classList.toggle('bg-forest-sage-soft/35', isTransit || isHub);
-    }
-
-    syncSpotMealFieldsVisibility(false);
+    return window.TravelSpotModal?.applySpotModalContextMode(rawCat, options);
   }
-
-  document.getElementById('spot-also-dining')?.addEventListener('change', (e) => {
-    const mealEl = document.getElementById('spot-meal-type');
-    if (e.target.checked && mealEl && !mealEl.value) {
-      mealEl.value = '晚餐';
-    }
-    syncSpotMealFieldsVisibility(e.target.checked);
-  });
-
-  document.getElementById('spot-split-mode-chips')?.addEventListener('click', (e) => {
-    const btn = e.target.closest('[data-spot-split-mode]');
-    if (!btn) return;
-    const nextMode = btn.dataset.spotSplitMode || '';
-    activeSpotSplitMode = activeSpotSplitMode === nextMode ? '' : nextMode;
-    renderSpotSplitChips(activeSpotSplitMode);
-    updateSpotCostSplitPreview();
-  });
-
-  ['spot-split-est-total', 'spot-split-people-count', 'spot-cost-split'].forEach((id) => {
-    document.getElementById(id)?.addEventListener('input', updateSpotCostSplitPreview);
-  });
-
-  ['spot-cutoff-alert', 'spot-alert-note', 'spot-plan-b', 'spot-is-plan-b', 'spot-meal-type', 'spot-booking-status', 'spot-is-fixed', 'spot-parking-info', 'spot-toll-info'].forEach((id) => {
-    document.getElementById(id)?.addEventListener('input', syncSpotModalDrawerBadges);
-    document.getElementById(id)?.addEventListener('change', syncSpotModalDrawerBadges);
-  });
 
   window.TravelApp = {
     getState: () => getActiveTrip(),
@@ -5732,11 +4620,53 @@
       spotNeedsLocation,
       uid,
     },
+    _spotModalDeps: {
+      uiState,
+      DEFAULT_SPOT_CATEGORY_NAMES,
+      ADD_CUSTOM_CATEGORY_SENTINEL,
+      loadCustomSpotCategories,
+      loadCustomSpotCategoryObjects,
+      saveCustomSpotCategoryObjects,
+      getAllSpotCategoryNames,
+      categoryNeedsLocation,
+      normalizeSpotCategory,
+      normalizeDurationMins,
+      isFlightOrTransitMoveCategory,
+      isHubOrTransitCategory,
+      isHotelCategory,
+      computeExpenseFareBuckets,
+      getActiveTrip,
+      getStore: () => store,
+      getTripDays,
+      getDateForDay,
+      normalizeTripTravelers,
+      formatTravelersSummary,
+      escapeHtml,
+      showToast,
+      saveState,
+      renderAll,
+      renderItinerary,
+    },
+    _tripModalDeps: {
+      CURRENCIES,
+      TRIP_COVER_COLORS,
+      getActiveTrip,
+      getStore: () => store,
+      getHomeCurrency,
+      getCachedPairRate,
+      getReferenceRate,
+      formatDateInput,
+      normalizeAgeList,
+      normalizeTripTravelers,
+      escapeHtml,
+    },
   };
 
   // ==================== INIT (ASYNC STORAGE INIT & LEGACY IMAGE MIGRATION) ====================
   async function init() {
     window.TravelItinerary?.attach?.(window.TravelApp._itineraryDeps);
+    window.TravelSpotModal?.attach?.(window.TravelApp._spotModalDeps);
+    window.TravelTripModal?.attach?.(window.TravelApp._tripModalDeps);
     const trip = getActiveTrip();
     document.getElementById('expense-date').value = trip.startDate || formatDateInput(new Date());
     initJournalFontSelector();
