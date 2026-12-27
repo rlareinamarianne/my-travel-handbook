@@ -765,43 +765,43 @@
     const notesEl = document.getElementById('spot-notes');
 
     if (isTransit) {
-      if (nameLbl) nameLbl.textContent = '班次 / 跨城移動名稱 *';
-      if (durLbl) durLbl.textContent = '航程 / 車程（分鐘）';
+      if (nameLbl) nameLbl.textContent = '班次／跨城移動名稱 *';
+      if (durLbl) durLbl.textContent = '航程／車程（分鐘）';
       if (durQuickLbl) durQuickLbl.textContent = '⏱️ 航程快選：';
       if (locLbl) locLbl.textContent = '起訖站點或補充說明（免進地圖）';
-      if (cutoffLbl) cutoffLbl.textContent = '⏰ 關櫃 / 登機 / 末班車截止';
+      if (cutoffLbl) cutoffLbl.textContent = '⏰ 關櫃／登機／末班車截止';
       if (refLbl) refLbl.textContent = '電子登機證／月台指引截圖';
       if (notesEl) notesEl.placeholder = '記錄航廈、座位、行李額度或接駁備忘...';
     } else if (isHub) {
-      if (nameLbl) nameLbl.textContent = '樞紐 / 手續 / 寄放點名稱 *';
-      if (durLbl) durLbl.textContent = '緩衝 / 辦理（分鐘）';
+      if (nameLbl) nameLbl.textContent = '樞紐／手續／寄放點名稱 *';
+      if (durLbl) durLbl.textContent = '緩衝／辦理（分鐘）';
       if (durQuickLbl) durQuickLbl.textContent = '⏱️ 緩衝快選：';
-      if (locLbl) locLbl.textContent = '機場 / 車站 / 寄放地址';
-      if (cutoffLbl) cutoffLbl.textContent = '⏰ 末班車 / 櫃台關閉 / 最晚取件';
+      if (locLbl) locLbl.textContent = '機場／車站／寄放地址';
+      if (cutoffLbl) cutoffLbl.textContent = '⏰ 末班車／櫃台關閉／最晚取件';
       if (refLbl) refLbl.textContent = '航廈路線／置物櫃位置截圖';
       if (notesEl) notesEl.placeholder = '記錄領行李、買交通卡、置物櫃樓層與尺寸...';
     } else if (isHotel) {
-      if (nameLbl) nameLbl.textContent = '飯店 / 住宿名稱 *';
-      if (durLbl) durLbl.textContent = '辦理 / 休息（分鐘）';
+      if (nameLbl) nameLbl.textContent = '酒店／住宿名稱 *';
+      if (durLbl) durLbl.textContent = '辦理／休息（分鐘）';
       if (durQuickLbl) durQuickLbl.textContent = '⏱️ 停留快選：';
-      if (locLbl) locLbl.textContent = '飯店地址';
-      if (cutoffLbl) cutoffLbl.textContent = '⏰ 入住 / 退房截止時間';
-      if (refLbl) refLbl.textContent = '飯店外觀／大門入口截圖';
+      if (locLbl) locLbl.textContent = '酒店地址';
+      if (cutoffLbl) cutoffLbl.textContent = '⏰ 入住／退房截止時間';
+      if (refLbl) refLbl.textContent = '酒店外觀／大門入口截圖';
       if (notesEl) notesEl.placeholder = '記錄房號、Wi-Fi、寄放行李規定或早餐時間...';
     } else if (isDining) {
-      if (nameLbl) nameLbl.textContent = '餐廳 / 咖啡廳名稱 *';
+      if (nameLbl) nameLbl.textContent = '餐廳／咖啡廳名稱 *';
       if (durLbl) durLbl.textContent = '用餐（分鐘）';
       if (durQuickLbl) durQuickLbl.textContent = '⏱️ 用餐快選：';
-      if (locLbl) locLbl.textContent = '地點 / 地址';
-      if (cutoffLbl) cutoffLbl.textContent = '⏰ 最後點餐 / 營業提醒';
+      if (locLbl) locLbl.textContent = '地點／地址';
+      if (cutoffLbl) cutoffLbl.textContent = '⏰ 最後點餐／營業提醒';
       if (refLbl) refLbl.textContent = '菜單／排隊取號截圖';
       if (notesEl) notesEl.placeholder = '記錄必點菜色、排隊領號或低消規定...';
     } else {
-      if (nameLbl) nameLbl.textContent = '景點 / 活動名稱 *';
+      if (nameLbl) nameLbl.textContent = '景點／活動名稱 *';
       if (durLbl) durLbl.textContent = '預計停留（分鐘）';
       if (durQuickLbl) durQuickLbl.textContent = '⏱️ 停留快選：';
-      if (locLbl) locLbl.textContent = '地點 / 地址';
-      if (cutoffLbl) cutoffLbl.textContent = '⏰ 截止 / 最後入場 / 營業提醒';
+      if (locLbl) locLbl.textContent = '地點／地址';
+      if (cutoffLbl) cutoffLbl.textContent = '⏰ 截止／最後入場／營業提醒';
       if (refLbl) refLbl.textContent = '景點參考圖／乘車截圖';
       if (notesEl) notesEl.placeholder = '記下想拍的畫面、必吃餐點、交通提醒或旅行當下的心情...';
     }

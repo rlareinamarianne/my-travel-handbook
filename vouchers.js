@@ -5,9 +5,9 @@
 
   const FILTER_TABS = [
     { key: 'all', label: '全部憑證' },
-    { key: 'transport', label: '✈️ 機票 / 🚂 高鐵 / 🚗 租車' },
+    { key: 'transport', label: '✈️ 機票／🚂 高鐵／🚗 租車' },
     { key: 'hotel', label: '🏨 酒店住宿' },
-    { key: 'ticket', label: '🎟️ 門票 / 其他憑證' },
+    { key: 'ticket', label: '🎟️ 門票／其他憑證' },
   ];
 
   let activeFilter = 'all';
@@ -808,7 +808,7 @@
   function buildTransportCardHtml(v) {
     const isFlight = v.type === 'flight';
     const isRoundTrip = v.tripMode === 'roundtrip' && v.returnLeg;
-    const typeBadge = isFlight ? '✈️ 航班登機證' : '🚂 高鐵 / 火車票';
+    const typeBadge = isFlight ? '✈️ 航班登機證' : '🚂 高鐵／火車票';
     const accentBg = isFlight ? 'bg-forest-sage' : 'bg-forest-slate';
     const formatLegTimeRange = (startT, endT) => {
       const s = String(startT || '').trim();
@@ -1166,7 +1166,7 @@
     return `
       <article class="bg-cream-50 rounded-3xl border border-cream-300/90 shadow-card overflow-hidden flex flex-col justify-between min-w-0">
         <div class="bg-forest-ochre px-4 py-2 flex items-center justify-between gap-2 text-white">
-          <span class="text-xs font-medium tracking-wide">🎫 周遊券 / Pass</span>
+          <span class="text-xs font-medium tracking-wide">🎫 周遊券／Pass</span>
           <span class="num-display text-xs font-semibold px-2 py-0.5 rounded-lg bg-white/20">${Number(v.passHours) || 48} 小時制</span>
         </div>
         <div class="p-4 flex-1 flex flex-col justify-between">
@@ -1201,7 +1201,7 @@
     return `
       <article class="bg-cream-50 rounded-3xl border border-cream-300/90 shadow-card overflow-hidden flex flex-col justify-between">
         <div class="bg-forest-rose px-4 py-2 flex items-center justify-between text-white">
-          <span class="text-xs font-medium tracking-wide">🎟️ 門票 / 體驗憑證</span>
+          <span class="text-xs font-medium tracking-wide">🎟️ 門票／體驗憑證</span>
           <span class="font-mono text-xs font-semibold px-2 py-0.5 rounded-lg bg-white/20">${app().escapeHtml(v.date || '--')}</span>
         </div>
 
@@ -1336,7 +1336,7 @@
     setTxt('voucher-return-code-label', isTrain ? '回程車次' : '回程航班號');
     setTxt('voucher-return-start-time-label', isTrain ? '回程發車時間' : '回程起飛時間');
     setTxt('voucher-return-seat-label', isTrain ? '回程車廂與座位' : '回程座位號');
-    setTxt('voucher-return-terminal-label', isTrain ? '回程檢票口 / 月台' : '回程航廈 / 登機門');
+    setTxt('voucher-return-terminal-label', isTrain ? '回程檢票口／月台' : '回程航廈／登機門');
     setTxt('voucher-return-reminder-label', isTrain ? '🔔 啟用回程乘車提前提醒' : '🔔 啟用回程值機提前提醒');
 
     if (effective === 'roundtrip') {
@@ -1460,29 +1460,29 @@
       if (endDateLabel) endDateLabel.textContent = '退房日期';
       if (refLabel) refLabel.textContent = '訂房確認編號';
       if (refInput) refInput.placeholder = '例如：BK-98765432';
-      if (notesLabel) notesLabel.textContent = '備註（早餐 / 寄放行李 / 金額）';
+      if (notesLabel) notesLabel.textContent = '備註（早餐／寄放行李／金額）';
       if (notesInput) notesInput.placeholder = '例如：15:00 後入住、含雙早';
     } else if (isTicket) {
       if (dateLabel) dateLabel.textContent = '使用日期 *';
       if (startTimeLabel) startTimeLabel.textContent = '入場時間';
-      if (refLabel) refLabel.textContent = '憑證 / 訂單編號';
+      if (refLabel) refLabel.textContent = '憑證／訂單編號';
       if (refInput) refInput.placeholder = '例如：TK-20260401';
-      if (notesLabel) notesLabel.textContent = '備註（入場須知 / 人數 / 金額）';
+      if (notesLabel) notesLabel.textContent = '備註（入場須知／人數／金額）';
       if (notesInput) notesInput.placeholder = '例如：2 位成人，現場掃 QR Code 入場';
     } else if (isTrain) {
       if (dateLabel) dateLabel.textContent = '出發日期 *';
       if (startTimeLabel) startTimeLabel.textContent = '發車時間';
       if (endTimeLabel) endTimeLabel.textContent = '抵達時間';
       if (codeLabel) codeLabel.textContent = '車次';
-      if (codeInput) codeInput.placeholder = '例如：G6501 / 高鐵 0812';
+      if (codeInput) codeInput.placeholder = '例如：G6501／高鐵 0812';
       if (seatLabel) seatLabel.textContent = '車廂與座位';
       if (seatInput) seatInput.placeholder = '例如：05車08F';
-      if (termLabel) termLabel.textContent = '檢票口 / 月台';
+      if (termLabel) termLabel.textContent = '檢票口／月台';
       if (termInput) termInput.placeholder = '例如：B6 檢票口';
       if (reminderLabel) reminderLabel.textContent = '🔔 啟用乘車提前提醒';
-      if (refLabel) refLabel.textContent = '取票號 / 訂單編號';
+      if (refLabel) refLabel.textContent = '取票號／訂單編號';
       if (refInput) refInput.placeholder = '例如：E123456789';
-      if (notesLabel) notesLabel.textContent = '備註（車廂等級 / 攜帶提醒）';
+      if (notesLabel) notesLabel.textContent = '備註（車廂等級／攜帶提醒）';
       if (notesInput) notesInput.placeholder = '例如：二等座、提前 20 分鐘進站';
     } else {
       if (dateLabel) dateLabel.textContent = '出發日期 *';
@@ -1492,12 +1492,12 @@
       if (codeInput) codeInput.placeholder = '例如：NX862';
       if (seatLabel) seatLabel.textContent = '座位號';
       if (seatInput) seatInput.placeholder = '例如：12A';
-      if (termLabel) termLabel.textContent = '航廈 / 登機門';
-      if (termInput) termInput.placeholder = '例如：T1 / Gate 12';
+      if (termLabel) termLabel.textContent = '航廈／登機門';
+      if (termInput) termInput.placeholder = '例如：T1／Gate 12';
       if (reminderLabel) reminderLabel.textContent = '🔔 啟用值機提前提醒';
-      if (refLabel) refLabel.textContent = '訂位代號 / PNR';
+      if (refLabel) refLabel.textContent = '訂位代號／PNR';
       if (refInput) refInput.placeholder = '例如：AB12CD';
-      if (notesLabel) notesLabel.textContent = '備註（行李額度 / 餐點等）';
+      if (notesLabel) notesLabel.textContent = '備註（行李額度／餐點等）';
       if (notesInput) notesInput.placeholder = '例如：含 23kg 託運行李';
     }
   }
@@ -1783,7 +1783,7 @@
     if (!box || !imgEl) return;
 
     imgEl.src = imgSrc;
-    if (capEl) capEl.textContent = caption || '電子票券 / QR Code 放大檢視';
+    if (capEl) capEl.textContent = caption || '電子票券／QR Code 放大檢視';
     box.classList.remove('hidden');
     box.classList.add('flex');
   }
