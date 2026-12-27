@@ -91,45 +91,17 @@
             <h1 class="font-serif text-base font-semibold tracking-wide text-ink leading-tight whitespace-nowrap">旅途拾光</h1>
           </div>
 
-          <!-- Right: Cloud Sync & Backup Actions -->
+          <!-- Right: Cloud Sync Action -->
           <div class="flex items-center gap-1.5 shrink-0 sm:order-3">
             <button
               id="btn-open-cloud-sync"
               type="button"
               title="Google 帳號多裝置雲端同步"
-              class="min-h-[34px] sm:min-h-[36px] inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl text-xs font-medium bg-cream-50 hover:bg-forest-sage-soft text-ink-muted hover:text-forest-sage-dark border border-cream-300/90 transition-colors whitespace-nowrap"
+              class="min-h-[34px] sm:min-h-[36px] inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-medium bg-cream-50 hover:bg-forest-sage-soft text-ink-muted hover:text-forest-sage-dark border border-cream-300/90 transition-colors whitespace-nowrap"
             >
               <span id="cloud-sync-dot" class="w-2 h-2 rounded-full bg-cream-300 shrink-0"></span>
               <span id="cloud-sync-btn-label">雲端</span>
             </button>
-
-            <button
-              id="btn-export-json"
-              type="button"
-              title="匯出所有旅程 JSON 備份"
-              class="min-h-[34px] sm:min-h-[36px] inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl text-xs font-medium bg-cream-50 hover:bg-cream-200 text-ink-muted hover:text-ink border border-cream-300/90 transition-colors whitespace-nowrap"
-            >
-              <svg class="w-3.5 h-3.5 text-forest-slate-dark shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
-                <polyline points="7 10 12 15 17 10" />
-                <line x1="12" y1="15" x2="12" y2="3" />
-              </svg>
-              <span>匯出</span>
-            </button>
-
-            <label
-              for="input-import-json"
-              title="匯入 JSON 備份"
-              class="min-h-[34px] sm:min-h-[36px] cursor-pointer inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl text-xs font-medium bg-cream-50 hover:bg-cream-200 text-ink-muted hover:text-ink border border-cream-300/90 transition-colors whitespace-nowrap"
-            >
-              <svg class="w-3.5 h-3.5 text-forest-ochre-dark shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
-                <polyline points="17 8 12 3 7 8" />
-                <line x1="12" y1="3" x2="12" y2="15" />
-              </svg>
-              <span>匯入</span>
-            </label>
-            <input id="input-import-json" type="file" accept=".json,application/json" class="hidden" />
           </div>
         </div>
 
@@ -221,15 +193,15 @@
     >
       <div class="flex items-center gap-2 min-w-0">
         <span class="text-base shrink-0">⚠️</span>
-        <span id="storage-warning-text" class="leading-relaxed">瀏覽器儲存空間接近上限，建議先匯出 JSON 備份以免資料遺失。</span>
+        <span id="storage-warning-text" class="leading-relaxed">瀏覽器儲存空間接近上限，建議先同步至雲端並清理舊照片以釋放空間。</span>
       </div>
       <div class="flex items-center gap-2 shrink-0 ml-auto">
         <button
+          id="btn-storage-warning-cloud"
           type="button"
-          data-trigger-export="true"
           class="px-3 py-1 rounded-xl bg-forest-sage hover:bg-forest-sage-dark text-white font-medium transition-colors"
         >
-          立即匯出備份
+          開啟雲端同步
         </button>
         <button
           id="btn-dismiss-storage-warning"
@@ -328,18 +300,18 @@
           </div>
 
           <!-- Quick Summary Metrics -->
-          <div class="grid grid-cols-3 gap-2.5 sm:gap-3 lg:w-[400px] shrink-0">
-            <div class="rounded-2xl bg-forest-slate-soft/75 border border-forest-slate/20 px-2 sm:px-3 py-3 text-center min-w-0">
+          <div class="grid grid-cols-3 gap-2 sm:gap-2.5 lg:w-[372px] shrink-0">
+            <div class="rounded-2xl bg-forest-slate-soft/75 border border-forest-slate/20 px-2 sm:px-3 py-2.5 text-center min-w-0">
               <div class="text-[11px] text-forest-slate-dark font-medium">已排景點</div>
               <div id="stat-itinerary-count" class="font-serif stat-metric-num font-semibold tracking-tight text-ink mt-0.5 whitespace-nowrap">0</div>
-              <div class="text-[10px] text-ink-muted">個行程點</div>
+              <div class="text-[10px] text-ink-muted">站</div>
             </div>
-            <div class="rounded-2xl bg-forest-sage-soft/85 border border-forest-sage/20 px-2 sm:px-3 py-3 text-center min-w-0">
+            <div class="rounded-2xl bg-forest-sage-soft/85 border border-forest-sage/20 px-2 sm:px-3 py-2.5 text-center min-w-0">
               <div class="text-[11px] text-forest-sage-dark font-medium">行李進度</div>
               <div id="stat-packing-percent" class="font-serif stat-metric-num font-semibold tracking-tight text-ink mt-0.5 whitespace-nowrap">0%</div>
               <div id="stat-packing-detail" class="num-display text-[10px] text-ink-muted">0 / 0 項</div>
             </div>
-            <div class="rounded-2xl bg-forest-ochre-soft/85 border border-forest-ochre/20 px-2 sm:px-3 py-3 text-center min-w-0">
+            <div class="rounded-2xl bg-forest-ochre-soft/85 border border-forest-ochre/20 px-2 sm:px-3 py-2.5 text-center min-w-0">
               <div class="text-[11px] text-forest-ochre-dark font-medium">累計旅費</div>
               <div id="stat-expense-total" class="font-serif stat-metric-num font-semibold tracking-tight text-ink mt-0.5 whitespace-nowrap">$0</div>
               <div id="stat-expense-unit" class="text-[10px] text-ink-muted">MOP 總計</div>
@@ -501,14 +473,6 @@
               >
                 0 個行程
               </button>
-
-              <span
-                id="itinerary-day-overtime-pill"
-                class="hidden text-[11px] px-2.5 py-1 rounded-full bg-forest-ochre-soft/95 text-forest-ochre-dark border border-forest-ochre/35 font-medium shrink-0"
-                role="status"
-              >
-                ⚠️ 行程偏滿
-              </span>
             </div>
           </div>
 
@@ -3872,9 +3836,9 @@
   <script src="map-core.js?v=20261212f"></script>
   <script src="map-osm.js?v=20261212f"></script>
   <script src="map-amap.js?v=20261212f"></script>
-  <script src="app.js?v=20261227h"></script>
+  <script src="app.js?v=20261227i"></script>
   <script src="routing.js?v=20261227g"></script>
-  <script src="itinerary.js?v=20261227g"></script>
+  <script src="itinerary.js?v=20261227i"></script>
   <script src="spot-modal.js?v=20261227d"></script>
   <script src="trip-modal.js?v=20261227d"></script>
   <script src="packing.js?v=20261227d"></script>
