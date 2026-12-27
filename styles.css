@@ -577,7 +577,8 @@ body.is-spot-dragging {
 @media (max-width: 640px) {
   .journal-page {
     height: auto;
-    min-height: 820px;
+    min-height: 0;
+    aspect-ratio: 620 / 980;
   }
 }
 
@@ -837,23 +838,28 @@ body.is-spot-dragging {
 }
 
 /* ==================== HANDWRITTEN FONT VARIABLE SYSTEM (STABLE LINE-HEIGHT FOR PAGINATION) ==================== */
-/* Applies --journal-font (Latin/Numeric + CJK stack) consistently without disturbing page pagination height */
-.journal-page,
-.journal-page .journal-page-inner,
-.journal-page .font-serif,
-.journal-page .font-sans,
-.journal-page .font-mono,
-.journal-page .font-display,
-.journal-page .journal-hand-accent,
-.journal-print-sheet,
-.journal-print-sheet .journal-page-inner,
-.journal-print-sheet .font-serif,
-.journal-print-sheet .font-sans,
-.journal-print-sheet .font-mono,
-.journal-print-sheet .font-display,
-.journal-print-sheet .journal-hand-accent,
+/* Applies --journal-font only when a handwritten/serif override font is selected, preserving native layout typography on default */
+.journal-page:not(.journal-font-default),
+.journal-page:not(.journal-font-default) .journal-page-inner,
+.journal-page:not(.journal-font-default) .font-serif,
+.journal-page:not(.journal-font-default) .font-sans,
+.journal-page:not(.journal-font-default) .font-mono,
+.journal-page:not(.journal-font-default) .font-display,
+.journal-page:not(.journal-font-default) .journal-hand-accent,
+.journal-print-sheet:not(.journal-font-default),
+.journal-print-sheet:not(.journal-font-default) .journal-page-inner,
+.journal-print-sheet:not(.journal-font-default) .font-serif,
+.journal-print-sheet:not(.journal-font-default) .font-sans,
+.journal-print-sheet:not(.journal-font-default) .font-mono,
+.journal-print-sheet:not(.journal-font-default) .font-display,
+.journal-print-sheet:not(.journal-font-default) .journal-hand-accent,
 #journal-day-summary-input {
   font-family: var(--journal-font) !important;
+  font-variant-numeric: tabular-nums;
+}
+
+.journal-page,
+.journal-print-sheet {
   font-variant-numeric: tabular-nums;
 }
 

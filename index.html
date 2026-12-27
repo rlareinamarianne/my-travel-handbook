@@ -69,7 +69,7 @@
     };
   </script>
 
-  <link rel="stylesheet" href="styles.css?v=20261212f" />
+  <link rel="stylesheet" href="styles.css?v=20261227j" />
   <!-- html2canvas for high-resolution PNG export -->
   <script src="https://cdn.jsdelivr.net/npm/html2canvas@1.4.1/dist/html2canvas.min.js" integrity="sha384-ZZ1pncU3bQe8y31yfZdMFdSpttDoPmOZg2wguVK9almUodir1PghgT0eY7Mrty8H" crossorigin="anonymous" defer></script>
 </head>
@@ -729,7 +729,7 @@
               <button
                 id="btn-reset-rate"
                 type="button"
-                title="免 API Key 即時抓取最新匯率"
+                title="即時更新最新匯率"
                 class="inline-flex items-center gap-1 text-xs px-2.5 py-1.5 rounded-xl bg-cream-100 hover:bg-cream-200 text-ink-muted hover:text-ink border border-cream-300/85 font-medium transition-colors disabled:opacity-60 disabled:cursor-wait"
               >
                 <span>🔄 更新匯率</span>
@@ -1153,7 +1153,7 @@
                 <span>🧭</span>
                 <span>地點靈感探索</span>
               </h2>
-              <p class="text-[11px] text-ink-muted mt-0.5">搜尋周邊景點美食、咖啡與商圈，一鍵帶座標加入行程</p>
+              <p class="text-[11px] text-ink-muted mt-0.5">搜尋周邊景點美食，一鍵加入行程</p>
             </div>
             <div id="advisor-radius-selector" class="inline-flex items-center bg-cream-200/85 p-0.5 rounded-xl border border-cream-300/80 text-[11px] shrink-0">
               <button type="button" data-advisor-radius="1000" class="px-2 py-1 rounded-lg font-medium text-ink-muted hover:text-ink transition-colors">1 km</button>
@@ -1487,7 +1487,6 @@
               <span>自訂</span>
             </label>
           </div>
-          <span id="journal-palette-active-label" class="hidden sm:inline text-[11px] text-forest-sage-dark font-medium shrink-0">鼠尾草綠</span>
         </div>
 
         <!-- Row 3: Compact Handwritten Font Selector (Live Font Stroke Preview) -->
@@ -1554,7 +1553,7 @@
           >
             <span class="flex items-center gap-1.5 min-w-0 truncate">
               <span>🎨</span>
-              <span class="truncate">當日編輯（天氣・心情・拍立得・貼紙）</span>
+              <span class="truncate">手帳編輯（全書設定・當日內容・貼紙）</span>
             </span>
             <span id="journal-toolbox-toggle-label" class="text-xs text-forest-sage-dark font-medium shrink-0">展開 ▾</span>
           </button>
@@ -1565,48 +1564,10 @@
           id="journal-toolbox-panel"
           class="journal-no-print hidden lg:block lg:sticky lg:top-4 bg-cream-50 rounded-2xl border border-cream-300/85 shadow-xs divide-y divide-cream-200/90"
         >
-          <!-- Section 1: Daily Weather, Mood & One-Line Summary -->
-          <div class="p-3.5 space-y-2.5">
-            <div class="flex items-center justify-between">
-              <h3 class="font-serif text-sm font-semibold text-ink">當日天氣、心情與總結</h3>
-            </div>
-
-            <div id="journal-weather-picker" class="grid grid-cols-4 gap-1">
-              <button type="button" data-journal-weather="sunny" class="journal-meta-pill px-1.5 py-1.5 rounded-lg text-[11px] font-medium border border-cream-300 bg-cream-100 hover:bg-forest-sage-soft text-ink transition-colors">☀️ 晴</button>
-              <button type="button" data-journal-weather="cloudy" class="journal-meta-pill px-1.5 py-1.5 rounded-lg text-[11px] font-medium border border-cream-300 bg-cream-100 hover:bg-forest-sage-soft text-ink transition-colors">☁️ 陰</button>
-              <button type="button" data-journal-weather="rainy" class="journal-meta-pill px-1.5 py-1.5 rounded-lg text-[11px] font-medium border border-cream-300 bg-cream-100 hover:bg-forest-sage-soft text-ink transition-colors">🌧️ 雨</button>
-              <button type="button" data-journal-weather="breeze" class="journal-meta-pill px-1.5 py-1.5 rounded-lg text-[11px] font-medium border border-cream-300 bg-cream-100 hover:bg-forest-sage-soft text-ink transition-colors">🍃 微風</button>
-            </div>
-
-            <div id="journal-mood-picker" class="flex flex-wrap gap-1">
-              <button type="button" data-journal-mood="happy" class="journal-meta-pill px-2 py-1 rounded-full text-[11px] font-medium border border-cream-300 bg-cream-100 hover:bg-forest-sage-soft text-ink transition-colors">😊 開心</button>
-              <button type="button" data-journal-mood="relaxed" class="journal-meta-pill px-2 py-1 rounded-full text-[11px] font-medium border border-cream-300 bg-cream-100 hover:bg-forest-sage-soft text-ink transition-colors">😌 愜意</button>
-              <button type="button" data-journal-mood="excited" class="journal-meta-pill px-2 py-1 rounded-full text-[11px] font-medium border border-cream-300 bg-cream-100 hover:bg-forest-sage-soft text-ink transition-colors">🤩 驚喜</button>
-              <button type="button" data-journal-mood="cozy" class="journal-meta-pill px-2 py-1 rounded-full text-[11px] font-medium border border-cream-300 bg-cream-100 hover:bg-forest-sage-soft text-ink transition-colors">☕ 悠閒</button>
-              <button type="button" data-journal-mood="touched" class="journal-meta-pill px-2 py-1 rounded-full text-[11px] font-medium border border-cream-300 bg-cream-100 hover:bg-forest-sage-soft text-ink transition-colors">✨ 感動</button>
-            </div>
-
-            <input
-              id="journal-day-summary-input"
-              type="text"
-              maxlength="60"
-              aria-label="今日一句話總結"
-              placeholder="寫下今日一句話總結..."
-              class="w-full px-3 py-1.5 rounded-xl bg-cream-100 border border-cream-300 text-xs text-ink placeholder:text-ink-light focus:outline-none focus:border-forest-sage focus:bg-white transition-colors"
-            />
-            <label class="flex items-center justify-between gap-2 pt-1 text-[11px] text-ink-muted cursor-pointer select-none">
-              <span class="inline-flex items-center gap-1.5">
-                <span>🚇</span>
-                <span>顯示地鐵上下車／轉乘提示</span>
-              </span>
-              <input
-                id="journal-show-transit-toggle"
-                type="checkbox"
-                checked
-                class="w-3.5 h-3.5 rounded border-cream-300 text-forest-sage focus:ring-forest-sage accent-[#6B8E78]"
-              />
-            </label>
-            <label class="flex items-center justify-between gap-2 pt-1 text-[11px] text-ink-muted cursor-pointer select-none">
+          <!-- Section 1: Book-Wide Settings (Cover Page & Transit Toggle) -->
+          <div class="p-3.5 space-y-2">
+            <h3 class="font-serif text-sm font-semibold text-ink">全書設定</h3>
+            <label class="flex items-center justify-between gap-2 text-[11px] text-ink-muted cursor-pointer select-none">
               <span class="inline-flex items-center gap-1.5">
                 <span>📖</span>
                 <span>顯示手帳封面頁（第 1 頁）</span>
@@ -1626,37 +1587,86 @@
               placeholder="封面座右銘（例如：keep optimistic）"
               class="w-full px-3 py-1.5 rounded-xl bg-cream-100 border border-cream-300 text-xs text-ink placeholder:text-ink-light focus:outline-none focus:border-forest-sage focus:bg-white transition-colors"
             />
-          </div>
-
-          <!-- Section 2: Compact Polaroid Photo Uploader -->
-          <div class="p-3.5 space-y-2.5">
-            <div class="flex items-center justify-between">
-              <h3 class="font-serif text-sm font-semibold text-ink">當日拍立得</h3>
-              <span id="journal-photo-count" class="text-[11px] px-2 py-0.5 rounded-full bg-forest-rose-soft text-forest-rose-dark font-medium">
-                0 / 3
+            <label class="flex items-center justify-between gap-2 pt-0.5 text-[11px] text-ink-muted cursor-pointer select-none">
+              <span class="inline-flex items-center gap-1.5">
+                <span>🚇</span>
+                <span>內頁顯示轉乘／上下車提示</span>
               </span>
+              <input
+                id="journal-show-transit-toggle"
+                type="checkbox"
+                checked
+                class="w-3.5 h-3.5 rounded border-cream-300 text-forest-sage focus:ring-forest-sage accent-[#6B8E78]"
+              />
+            </label>
+          </div>
+
+          <!-- Cover Page Mode Hint (shown when viewing Cover Page) -->
+          <div id="journal-cover-editor-hint" class="hidden px-3.5 py-2.5 bg-forest-sage-soft/45 text-[11px] text-forest-sage-dark leading-relaxed">
+            目前正在預覽封面頁，可於上方編輯封面座右銘，或在下方挑選裝飾貼紙貼到封面上。
+          </div>
+
+          <!-- Daily-Only Editor Sections (hidden when viewing Cover Page) -->
+          <div id="journal-daily-editor-sections" class="divide-y divide-cream-200/90">
+            <!-- Section 2: Daily Weather, Mood & One-Line Summary -->
+            <div class="p-3.5 space-y-2.5">
+              <h3 class="font-serif text-sm font-semibold text-ink">當日天氣、心情與總結</h3>
+
+              <div id="journal-weather-picker" class="grid grid-cols-4 gap-1">
+                <button type="button" data-journal-weather="sunny" class="journal-meta-pill px-1.5 py-1.5 rounded-lg text-[11px] font-medium border border-cream-300 bg-cream-100 hover:bg-forest-sage-soft text-ink transition-colors">☀️ 晴</button>
+                <button type="button" data-journal-weather="cloudy" class="journal-meta-pill px-1.5 py-1.5 rounded-lg text-[11px] font-medium border border-cream-300 bg-cream-100 hover:bg-forest-sage-soft text-ink transition-colors">☁️ 陰</button>
+                <button type="button" data-journal-weather="rainy" class="journal-meta-pill px-1.5 py-1.5 rounded-lg text-[11px] font-medium border border-cream-300 bg-cream-100 hover:bg-forest-sage-soft text-ink transition-colors">🌧️ 雨</button>
+                <button type="button" data-journal-weather="breeze" class="journal-meta-pill px-1.5 py-1.5 rounded-lg text-[11px] font-medium border border-cream-300 bg-cream-100 hover:bg-forest-sage-soft text-ink transition-colors">🍃 微風</button>
+              </div>
+
+              <div id="journal-mood-picker" class="flex flex-wrap gap-1">
+                <button type="button" data-journal-mood="happy" class="journal-meta-pill px-2 py-1 rounded-full text-[11px] font-medium border border-cream-300 bg-cream-100 hover:bg-forest-sage-soft text-ink transition-colors">😊 開心</button>
+                <button type="button" data-journal-mood="relaxed" class="journal-meta-pill px-2 py-1 rounded-full text-[11px] font-medium border border-cream-300 bg-cream-100 hover:bg-forest-sage-soft text-ink transition-colors">😌 愜意</button>
+                <button type="button" data-journal-mood="excited" class="journal-meta-pill px-2 py-1 rounded-full text-[11px] font-medium border border-cream-300 bg-cream-100 hover:bg-forest-sage-soft text-ink transition-colors">🤩 驚喜</button>
+                <button type="button" data-journal-mood="cozy" class="journal-meta-pill px-2 py-1 rounded-full text-[11px] font-medium border border-cream-300 bg-cream-100 hover:bg-forest-sage-soft text-ink transition-colors">☕ 悠閒</button>
+                <button type="button" data-journal-mood="touched" class="journal-meta-pill px-2 py-1 rounded-full text-[11px] font-medium border border-cream-300 bg-cream-100 hover:bg-forest-sage-soft text-ink transition-colors">✨ 感動</button>
+              </div>
+
+              <input
+                id="journal-day-summary-input"
+                type="text"
+                maxlength="60"
+                aria-label="今日一句話總結"
+                placeholder="寫下今日一句話總結..."
+                class="w-full px-3 py-1.5 rounded-xl bg-cream-100 border border-cream-300 text-xs text-ink placeholder:text-ink-light focus:outline-none focus:border-forest-sage focus:bg-white transition-colors"
+              />
             </div>
 
-            <label
-              id="journal-photo-upload-label"
-              for="journal-photo-input"
-              class="flex items-center justify-center gap-2 px-3 py-2.5 rounded-xl border border-dashed border-cream-300 hover:border-forest-rose bg-cream-100/70 hover:bg-cream-100 cursor-pointer transition-colors"
-            >
-              <svg class="w-4 h-4 text-forest-rose-dark shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
-                <rect x="3" y="3" width="18" height="18" rx="2" ry="2" />
-                <circle cx="8.5" cy="8.5" r="1.5" />
-                <polyline points="21 15 16 10 5 21" />
-              </svg>
-              <span class="text-xs font-medium text-ink">選擇照片（最多 3 張）</span>
-            </label>
-            <input id="journal-photo-input" type="file" accept="image/*" multiple class="hidden" />
+            <!-- Section 3: Compact Polaroid Photo Uploader -->
+            <div class="p-3.5 space-y-2.5">
+              <div class="flex items-center justify-between">
+                <h3 class="font-serif text-sm font-semibold text-ink">當日拍立得</h3>
+                <span id="journal-photo-count" class="text-[11px] px-2 py-0.5 rounded-full bg-forest-rose-soft text-forest-rose-dark font-medium">
+                  0 / 3
+                </span>
+              </div>
 
-            <div id="journal-photo-manager" class="space-y-2">
-              <!-- Rendered by journal.js -->
+              <label
+                id="journal-photo-upload-label"
+                for="journal-photo-input"
+                class="flex items-center justify-center gap-2 px-3 py-2.5 rounded-xl border border-dashed border-cream-300 hover:border-forest-rose bg-cream-100/70 hover:bg-cream-100 cursor-pointer transition-colors"
+              >
+                <svg class="w-4 h-4 text-forest-rose-dark shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                  <rect x="3" y="3" width="18" height="18" rx="2" ry="2" />
+                  <circle cx="8.5" cy="8.5" r="1.5" />
+                  <polyline points="21 15 16 10 5 21" />
+                </svg>
+                <span class="text-xs font-medium text-ink">選擇照片（最多 3 張）</span>
+              </label>
+              <input id="journal-photo-input" type="file" accept="image/*" multiple class="hidden" />
+
+              <div id="journal-photo-manager" class="space-y-2">
+                <!-- Rendered by journal.js -->
+              </div>
             </div>
           </div>
 
-          <!-- Section 3: Compact SVG Travel Stickers Palette -->
+          <!-- Section 4: Compact SVG Travel Stickers Palette (Works on Cover & Daily Pages) -->
           <div class="p-3.5 space-y-2.5">
             <div class="flex items-center justify-between gap-2">
               <h3 class="font-serif text-sm font-semibold text-ink">裝飾貼紙</h3>
@@ -1668,7 +1678,6 @@
                 清除本頁
               </button>
             </div>
-            <p id="journal-sticker-link-hint" class="hidden"></p>
 
             <div id="journal-sticker-categories" class="flex flex-wrap items-center gap-1">
               <!-- Rendered by journal.js -->
@@ -1680,37 +1689,16 @@
           </div>
         </aside>
 
-        <!-- Right Stage: Compact Day Tabs + Pagination Bar Tightly Coupled to Canvas Hero -->
+        <!-- Right Stage: Compact Day Tabs + Page Status Strip Tightly Coupled to Canvas Hero -->
         <div class="flex justify-center min-w-0">
           <div class="w-full max-w-[620px] space-y-2.5">
-            <!-- Unified Day Overview + Top Pagination Strip directly above Canvas -->
-            <div class="journal-no-print bg-cream-50 rounded-2xl border border-cream-300/85 shadow-xs p-2.5 space-y-2">
-              <!-- Multi-row Wrapped Day Selector (Zero Horizontal Scroll, All Days Visible at a Glance) -->
-              <div id="journal-day-tabs" class="flex flex-wrap items-center gap-1">
+            <!-- Unified Day Selector + Compact Page Status Indicator -->
+            <div class="journal-no-print bg-cream-50 rounded-2xl border border-cream-300/85 shadow-xs p-2.5 flex flex-wrap items-center justify-between gap-2">
+              <div id="journal-day-tabs" class="flex flex-wrap items-center gap-1 flex-1 min-w-0">
                 <!-- Rendered by journal.js -->
               </div>
-
-              <!-- Tightly Coupled Prev / Page Indicator / Next Bar -->
-              <div class="flex items-center justify-between gap-2 pt-1.5 border-t border-cream-200/80 text-xs">
-                <button
-                  id="btn-journal-prev-top"
-                  type="button"
-                  class="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg font-medium bg-cream-100 hover:bg-forest-sage-soft text-ink hover:text-forest-sage-dark border border-cream-300/80 transition-colors disabled:opacity-40 disabled:pointer-events-none"
-                >
-                  <span>← 上一頁</span>
-                </button>
-
-                <div id="journal-page-indicator-top" class="flex flex-wrap items-center justify-center gap-1 text-ink-muted font-medium">
-                  <span>第 1 / 1 頁</span>
-                </div>
-
-                <button
-                  id="btn-journal-next-top"
-                  type="button"
-                  class="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg font-medium bg-cream-100 hover:bg-forest-sage-soft text-ink hover:text-forest-sage-dark border border-cream-300/80 transition-colors disabled:opacity-40 disabled:pointer-events-none"
-                >
-                  <span>下一頁 →</span>
-                </button>
+              <div id="journal-page-indicator-top" class="text-[11px] text-ink-muted font-medium whitespace-nowrap shrink-0 px-2 py-0.5 rounded-lg bg-cream-100 border border-cream-200">
+                第 1 / 1 頁
               </div>
             </div>
 
@@ -2301,30 +2289,30 @@
             </div>
           </div>
           <div class="grid grid-cols-3 gap-2 text-center">
-            <div class="rounded-xl bg-cream-50 border border-cream-300/80 px-2 py-1.5">
-              <div class="text-[10px] text-ink-muted mb-1">成人</div>
+            <div class="rounded-xl bg-cream-50 border border-cream-300/80 px-2 py-2">
+              <div class="text-[11px] text-ink-muted mb-1.5">成人</div>
               <div class="inline-flex items-center gap-1.5">
-                <button type="button" data-traveler-step="adults:-1" class="w-6 h-6 rounded-lg bg-cream-100 hover:bg-cream-200 text-xs font-bold text-ink">-</button>
-                <span id="trip-traveler-adults-val" class="num-display text-xs font-semibold text-ink w-4">1</span>
-                <button type="button" data-traveler-step="adults:1" class="w-6 h-6 rounded-lg bg-cream-100 hover:bg-cream-200 text-xs font-bold text-ink">+</button>
+                <button type="button" data-traveler-step="adults:-1" aria-label="減少成人人數" class="w-9 h-9 sm:w-8 sm:h-8 inline-flex items-center justify-center rounded-lg bg-cream-100 hover:bg-cream-200 text-sm font-bold text-ink transition-colors">-</button>
+                <span id="trip-traveler-adults-val" class="num-display text-sm font-semibold text-ink w-5">1</span>
+                <button type="button" data-traveler-step="adults:1" aria-label="增加成人人數" class="w-9 h-9 sm:w-8 sm:h-8 inline-flex items-center justify-center rounded-lg bg-cream-100 hover:bg-cream-200 text-sm font-bold text-ink transition-colors">+</button>
               </div>
               <input type="hidden" id="trip-traveler-adults" value="1" />
             </div>
-            <div class="rounded-xl bg-cream-50 border border-cream-300/80 px-2 py-1.5">
-              <div class="text-[10px] text-ink-muted mb-1">學生／青年</div>
+            <div class="rounded-xl bg-cream-50 border border-cream-300/80 px-2 py-2">
+              <div class="text-[11px] text-ink-muted mb-1.5">學生／青年</div>
               <div class="inline-flex items-center gap-1.5">
-                <button type="button" data-traveler-step="students:-1" class="w-6 h-6 rounded-lg bg-cream-100 hover:bg-cream-200 text-xs font-bold text-ink">-</button>
-                <span id="trip-traveler-students-val" class="num-display text-xs font-semibold text-ink w-4">0</span>
-                <button type="button" data-traveler-step="students:1" class="w-6 h-6 rounded-lg bg-cream-100 hover:bg-cream-200 text-xs font-bold text-ink">+</button>
+                <button type="button" data-traveler-step="students:-1" aria-label="減少學生人數" class="w-9 h-9 sm:w-8 sm:h-8 inline-flex items-center justify-center rounded-lg bg-cream-100 hover:bg-cream-200 text-sm font-bold text-ink transition-colors">-</button>
+                <span id="trip-traveler-students-val" class="num-display text-sm font-semibold text-ink w-5">0</span>
+                <button type="button" data-traveler-step="students:1" aria-label="增加學生人數" class="w-9 h-9 sm:w-8 sm:h-8 inline-flex items-center justify-center rounded-lg bg-cream-100 hover:bg-cream-200 text-sm font-bold text-ink transition-colors">+</button>
               </div>
               <input type="hidden" id="trip-traveler-students" value="0" />
             </div>
-            <div class="rounded-xl bg-cream-50 border border-cream-300/80 px-2 py-1.5">
-              <div class="text-[10px] text-ink-muted mb-1">兒童</div>
+            <div class="rounded-xl bg-cream-50 border border-cream-300/80 px-2 py-2">
+              <div class="text-[11px] text-ink-muted mb-1.5">兒童</div>
               <div class="inline-flex items-center gap-1.5">
-                <button type="button" data-traveler-step="children:-1" class="w-6 h-6 rounded-lg bg-cream-100 hover:bg-cream-200 text-xs font-bold text-ink">-</button>
-                <span id="trip-traveler-children-val" class="num-display text-xs font-semibold text-ink w-4">0</span>
-                <button type="button" data-traveler-step="children:1" class="w-6 h-6 rounded-lg bg-cream-100 hover:bg-cream-200 text-xs font-bold text-ink">+</button>
+                <button type="button" data-traveler-step="children:-1" aria-label="減少兒童人數" class="w-9 h-9 sm:w-8 sm:h-8 inline-flex items-center justify-center rounded-lg bg-cream-100 hover:bg-cream-200 text-sm font-bold text-ink transition-colors">-</button>
+                <span id="trip-traveler-children-val" class="num-display text-sm font-semibold text-ink w-5">0</span>
+                <button type="button" data-traveler-step="children:1" aria-label="增加兒童人數" class="w-9 h-9 sm:w-8 sm:h-8 inline-flex items-center justify-center rounded-lg bg-cream-100 hover:bg-cream-200 text-sm font-bold text-ink transition-colors">+</button>
               </div>
               <input type="hidden" id="trip-traveler-children" value="0" />
             </div>
@@ -2659,7 +2647,7 @@
             <label for="voucher-destination" class="block text-xs font-medium text-ink-muted mb-1">目的地 *</label>
             <input id="voucher-destination" type="text" placeholder="例如：NRT 東京 / 香港西九龍" class="w-full px-3 py-2 rounded-xl bg-cream-100 border border-cream-300 text-sm text-ink placeholder:text-ink-light focus:outline-none focus:border-forest-sage focus:bg-white" />
           </div>
-          <div class="col-span-2 sm:col-span-1">
+          <div>
             <label id="voucher-code-number-label" for="voucher-code-number" class="block text-xs font-medium text-ink-muted mb-1">航班號</label>
             <input id="voucher-code-number" type="text" placeholder="例如：NX862" class="w-full px-3 py-2 rounded-xl bg-cream-100 border border-cream-300 text-sm font-mono text-ink placeholder:text-ink-light focus:outline-none focus:border-forest-sage focus:bg-white" />
           </div>
@@ -3247,7 +3235,7 @@
           </div>
 
           <p class="text-[11px] text-ink-muted leading-relaxed">
-            提醒：高德開放平台需完成<strong>實名認證</strong>方有額度，強烈建議於控制台<strong>綁定網域白名單</strong>，免費額度僅限個人研究學習用途。所有金鑰僅存於您本機 <code class="px-1 rounded bg-cream-200">localStorage</code>。
+            提醒：高德開放平台需完成<strong>實名認證</strong>方有額度，建議於控制台綁定網域白名單。所有金鑰僅儲存於您的本機瀏覽器中。
           </p>
 
           <div id="amap-usage-display" class="text-[11px] font-mono text-forest-sage-dark bg-forest-sage-soft/70 rounded-xl px-3 py-1.5">
@@ -3255,14 +3243,20 @@
           </div>
         </div>
 
-        <!-- Coordinate Transform Debug Toggle -->
-        <label class="flex items-start justify-between gap-3 p-3 rounded-2xl bg-cream-100/80 border border-cream-200 cursor-pointer">
-          <div class="space-y-0.5">
-            <div class="text-xs font-medium text-ink">🔬 座標轉換除錯模式（WGS-84 / GCJ-02）</div>
-            <div class="text-[11px] text-ink-muted">於地圖上同時顯示轉換前後雙點位與偏移公尺數</div>
-          </div>
-          <input id="toggle-geo-debug" type="checkbox" class="forest-checkbox mt-0.5" />
-        </label>
+        <!-- Coordinate Transform Debug Toggle (Collapsible Advanced) -->
+        <details class="rounded-2xl border border-cream-200 bg-cream-100/60 overflow-hidden">
+          <summary class="list-none cursor-pointer px-3 py-2 flex items-center justify-between text-[11px] font-medium text-ink-muted hover:bg-cream-200/50 transition-colors select-none">
+            <span>⚙️ 進階開發除錯選項</span>
+            <span class="text-[10px]">展開 ▾</span>
+          </summary>
+          <label class="flex items-start justify-between gap-3 p-3 border-t border-cream-200 cursor-pointer">
+            <div class="space-y-0.5">
+              <div class="text-xs font-medium text-ink">座標偏移對照顯示</div>
+              <div class="text-[11px] text-ink-muted">於地圖上同時顯示轉換前後點位與偏移距離</div>
+            </div>
+            <input id="toggle-geo-debug" type="checkbox" class="forest-checkbox mt-0.5" />
+          </label>
+        </details>
 
         <div class="flex items-center justify-end gap-2 pt-1">
           <button
@@ -3324,7 +3318,7 @@
       <!-- Signed-out View -->
       <div id="cloud-auth-signed-out" class="rounded-2xl bg-cream-100/80 border border-cream-200 p-4 space-y-3 text-center">
         <div class="text-xs text-ink-muted leading-relaxed">
-          登入您的 Google 帳號後，所有旅程資料將加密隔離儲存於專屬路徑 <code class="px-1 rounded bg-cream-200 font-mono text-[11px]">users/{uid}/travelData/main</code>。
+          登入您的 Google 帳號後，所有旅程與圖片將加密同步至您的專屬雲端空間，僅限本人帳號存取。
         </div>
         <button
           id="btn-cloud-google-login"
@@ -3366,18 +3360,24 @@
           </button>
         </div>
 
-        <!-- Copyable UID (handy for optional Firestore UID whitelist) -->
-        <div class="flex items-center justify-between gap-2 px-3 py-2 rounded-xl bg-cream-100/70 border border-cream-200 text-[11px]">
-          <span class="text-ink-muted shrink-0">我的 UID</span>
-          <code id="cloud-user-uid" class="font-mono text-ink truncate select-all">--</code>
-          <button
-            id="btn-copy-cloud-uid"
-            type="button"
-            class="px-2 py-0.5 rounded-lg bg-forest-sage-soft hover:bg-forest-sage text-forest-sage-dark hover:text-white font-medium transition-colors shrink-0"
-          >
-            複製
-          </button>
-        </div>
+        <!-- Copyable UID (Collapsed inside details to keep main view clean) -->
+        <details class="rounded-xl bg-cream-100/60 border border-cream-200 overflow-hidden">
+          <summary class="list-none cursor-pointer px-3 py-1.5 flex items-center justify-between text-[11px] text-ink-muted hover:bg-cream-200/50 transition-colors select-none">
+            <span>帳號識別碼（進階設定用）</span>
+            <span class="text-[10px]">展開 ▾</span>
+          </summary>
+          <div class="flex items-center justify-between gap-2 px-3 py-2 border-t border-cream-200 text-[11px]">
+            <span class="text-ink-muted shrink-0">UID</span>
+            <code id="cloud-user-uid" class="font-mono text-ink truncate select-all">--</code>
+            <button
+              id="btn-copy-cloud-uid"
+              type="button"
+              class="px-2 py-0.5 rounded-lg bg-forest-sage-soft hover:bg-forest-sage text-forest-sage-dark hover:text-white font-medium transition-colors shrink-0"
+            >
+              複製
+            </button>
+          </div>
+        </details>
 
         <!-- Sync Status & Actions -->
         <div id="cloud-sync-controls" class="space-y-3">
@@ -3603,8 +3603,8 @@
           <label class="flex items-start gap-2 text-xs text-ink cursor-pointer pt-1 border-t border-cream-200">
             <input id="hotel-schedule-online-routing" type="checkbox" checked class="forest-checkbox mt-0.5" />
             <span class="leading-relaxed">
-              <strong class="font-semibold">🌐 啟用線上實測車程（按需批量＋7 天本機快取）</strong>
-              <span class="block text-[11px] text-ink-muted">僅於主動校準時傳送匿名經緯度至 OSRM，離線或逾時自動無感降級為直線估算。</span>
+              <strong class="font-semibold">🌐 啟用線上實際路網車程</strong>
+              <span class="block text-[11px] text-ink-muted">依實際道路估算站間車程並自動快取，離線時改以距離估算。</span>
             </span>
           </label>
         </div>
@@ -3845,7 +3845,7 @@
   <script src="transit-ui.js?v=20261227d"></script>
   <script src="expenses.js?v=20261227d"></script>
   <script src="map-ui.js?v=20261212f"></script>
-  <script src="journal.js?v=20261212f"></script>
+  <script src="journal.js?v=20261227j"></script>
   <script src="advisor.js?v=20261212f"></script>
   <script src="vouchers.js?v=20261212f"></script>
   <script src="reminders.js?v=20261212f"></script>

@@ -525,7 +525,7 @@
   const JOURNAL_STANDARD_PAGE_HEIGHT_PX = 980;
   const VALID_LAYOUTS = ['japanese', 'vintage', 'magazine'];
   const VALID_PALETTES = ['sage', 'morandi', 'skycloud', 'terracotta', 'iceblue', 'starlight', 'custom'];
-  const VALID_FONTS = ['default', 'pen', 'wenkai', 'cute', 'ink', 'sketch'];
+  const VALID_FONTS = ['default', 'wenkai', 'cute', 'ink'];
   const PALETTE_LABELS = {
     sage: '鼠尾草綠',
     morandi: '莫蘭迪灰粉',
@@ -547,11 +547,9 @@
     'journal-palette-starlight',
     'journal-palette-custom',
     'journal-font-default',
-    'journal-font-pen',
     'journal-font-wenkai',
     'journal-font-cute',
     'journal-font-ink',
-    'journal-font-sketch',
   ];
 
   function getJournalAppearance() {
@@ -561,7 +559,8 @@
     const palette = VALID_PALETTES.includes(j.palette) ? j.palette : 'sage';
     const customColor =
       typeof j.customColor === 'string' && /^#[0-9a-fA-F]{6}$/.test(j.customColor) ? j.customColor : '#6B8E78';
-    const font = VALID_FONTS.includes(j.font) ? j.font : 'default';
+    const rawFont = j.font === 'pen' || j.font === 'sketch' ? 'wenkai' : j.font;
+    const font = VALID_FONTS.includes(rawFont) ? rawFont : 'default';
     return { theme, palette, customColor, font };
   }
 
@@ -639,145 +638,6 @@
       .map(([k, v]) => `${k}: ${v};`)
       .join(' ');
   }
-
-  const PALETTE_THEME_CONFIGS = {
-    skycloud: {
-      cardClass: 'cloud-note-card',
-      topBar: ['#546F89', '#7597BA', '#A2C0C8', '#D9CDBF'],
-      kicker: 'SKY & CLOUD JOURNAL',
-      sectionTitle: 'DAILY NOTES & BREEZE',
-      footerLeft: 'DRIFTING CLOUDS & BREEZE',
-      emptyHint: '今日晴空尚留白，回到「旅行管家」加入景點後將以晴空雲朵配色呈現 ✦',
-      headerBorder: '#C4D4E4',
-      kickerColor: '#546F89',
-      titleColor: '#2B3B4B',
-      dayAccentColor: '#546F89',
-      datePillBg: '#D1E1EE',
-      datePillText: '#2B445E',
-      sectionTextColor: '#546F89',
-      sectionDividerColor: '#C4D4E4',
-      cardTitleColor: '#2B3B4B',
-      cardLocationColor: '#546F89',
-      cardNotesColor: '#36495B',
-      cardNotesBorder: '#D1E1EE',
-      footerBorder: '#C4D4E4',
-      footerTextColor: '#546F89',
-      metaBadgeBg: '#D1E1EE',
-      metaBadgeText: '#2B445E',
-      summaryBorderColor: '#7597BA',
-      summaryTextColor: '#36495B',
-      tapeClasses: ['washi-tape-sky-blue', 'washi-tape-sky-mist', 'washi-tape-sky-sand'],
-      captionColor: '#546F89',
-      cardPalette: [
-        { bar: '#546F89', pillBg: '#E6EFF6', pillText: '#334C66' },
-        { bar: '#7597BA', pillBg: '#EAF2F9', pillText: '#3A5878' },
-        { bar: '#A2C0C8', pillBg: '#EBF4F6', pillText: '#3A5C66' },
-        { bar: '#D9CDBF', pillBg: '#F4EFE8', pillText: '#5C5042' },
-      ],
-    },
-    terracotta: {
-      cardClass: 'sunshine-collage-card',
-      topBar: ['#C6825E', '#D8B89A', '#EFDEB6', '#C0D5E0'],
-      kicker: 'WARM SUN & TERRACOTTA',
-      sectionTitle: 'SUNLIT MOMENTS & FLAVORS',
-      footerLeft: 'SUNLIT FLAVORS & WARMTH',
-      emptyHint: '今日暖陽尚留白，回到「旅行管家」加入景點後將以暖陽陶土配色呈現 ✦',
-      headerBorder: '#DFCDBB',
-      kickerColor: '#A16241',
-      titleColor: '#3E2E24',
-      dayAccentColor: '#C6825E',
-      datePillBg: '#EFDEB6',
-      datePillText: '#6B492A',
-      sectionTextColor: '#8C5B3E',
-      sectionDividerColor: '#DFCDBB',
-      cardTitleColor: '#3E2E24',
-      cardLocationColor: '#7A5B47',
-      cardNotesColor: '#4A382D',
-      cardNotesBorder: '#EDE0CE',
-      footerBorder: '#DFCDBB',
-      footerTextColor: '#8C5B3E',
-      metaBadgeBg: '#EFDEB6',
-      metaBadgeText: '#6B492A',
-      summaryBorderColor: '#C6825E',
-      summaryTextColor: '#4A382D',
-      tapeClasses: ['washi-tape-terra-clay', 'washi-tape-terra-sand', 'washi-tape-terra-mist'],
-      captionColor: '#7A5B47',
-      cardPalette: [
-        { bar: '#C6825E', pillBg: '#F8EAE2', pillText: '#8A4B2B' },
-        { bar: '#D8B89A', pillBg: '#F7EFE4', pillText: '#755336' },
-        { bar: '#C0D5E0', pillBg: '#ECF3F7', pillText: '#3E5E70' },
-        { bar: '#CFBAA7', pillBg: '#F4ECE4', pillText: '#695341' },
-      ],
-    },
-    iceblue: {
-      cardClass: 'snowflake-wire-card',
-      topBar: ['#1E5492', '#708CB4', '#86BBF6', '#DED3BA'],
-      kicker: 'WINTER FROST & ICE BLUE',
-      sectionTitle: 'CRISP WINTER LOGBOOK',
-      footerLeft: 'CLEAR SKIES & WINTER LIGHT',
-      emptyHint: '今日雪頁尚留白，回到「旅行管家」加入景點後將以雪花冰藍配色呈現 ✦',
-      headerBorder: '#C1D7E8',
-      kickerColor: '#1E5492',
-      titleColor: '#1C314A',
-      dayAccentColor: '#1E5492',
-      datePillBg: '#CBE3EF',
-      datePillText: '#1E4C80',
-      sectionTextColor: '#3B5E86',
-      sectionDividerColor: '#C1D7E8',
-      cardTitleColor: '#1C314A',
-      cardLocationColor: '#48678A',
-      cardNotesColor: '#2B425C',
-      cardNotesBorder: '#D5E7F2',
-      footerBorder: '#C1D7E8',
-      footerTextColor: '#48678A',
-      metaBadgeBg: '#CBE3EF',
-      metaBadgeText: '#1E4C80',
-      summaryBorderColor: '#708CB4',
-      summaryTextColor: '#2B425C',
-      tapeClasses: ['washi-tape-ice-deep', 'washi-tape-ice-sky', 'washi-tape-ice-warm'],
-      captionColor: '#48678A',
-      cardPalette: [
-        { bar: '#1E5492', pillBg: '#E6EFF9', pillText: '#1E5492' },
-        { bar: '#708CB4', pillBg: '#EAF1F8', pillText: '#37547B' },
-        { bar: '#86BBF6', pillBg: '#E8F3FE', pillText: '#235B96' },
-        { bar: '#DED3BA', pillBg: '#F5F0E4', pillText: '#665A40' },
-      ],
-    },
-    starlight: {
-      cardClass: 'moonstars-night-card',
-      topBar: ['#665A74', '#D9B69A', '#F9F5C8', '#BCBECA'],
-      kicker: 'STARLIGHT & TWILIGHT',
-      sectionTitle: 'NIGHTFALL NOTES & GLOW',
-      footerLeft: 'QUIET STARS & NIGHT GLOW',
-      emptyHint: '今日星夜尚留白，回到「旅行管家」加入景點後將以星夜微光配色呈現 ✦',
-      headerBorder: 'rgba(188, 190, 202, 0.32)',
-      kickerColor: '#D9B69A',
-      titleColor: '#FAF7F0',
-      dayAccentColor: '#F9F5C8',
-      datePillBg: 'rgba(102, 90, 116, 0.72)',
-      datePillText: '#F9F5C8',
-      sectionTextColor: '#BCBECA',
-      sectionDividerColor: 'rgba(188, 190, 202, 0.28)',
-      cardTitleColor: '#FAF7F0',
-      cardLocationColor: '#BCBECA',
-      cardNotesColor: '#EAE6DF',
-      cardNotesBorder: 'rgba(188, 190, 202, 0.22)',
-      footerBorder: 'rgba(188, 190, 202, 0.32)',
-      footerTextColor: '#BCBECA',
-      metaBadgeBg: 'rgba(102, 90, 116, 0.72)',
-      metaBadgeText: '#F9F5C8',
-      summaryBorderColor: '#D9B69A',
-      summaryTextColor: '#F3EFE6',
-      tapeClasses: ['washi-tape-star-plum', 'washi-tape-star-gold', 'washi-tape-star-silver'],
-      captionColor: '#4A4640', // dark ink on white Polaroid paper
-      cardPalette: [
-        { bar: '#D9B69A', pillBg: 'rgba(217, 182, 154, 0.22)', pillText: '#F9F5C8' },
-        { bar: '#F9F5C8', pillBg: 'rgba(249, 245, 200, 0.18)', pillText: '#FAF7DC' },
-        { bar: '#BCBECA', pillBg: 'rgba(188, 190, 202, 0.22)', pillText: '#EEF0F7' },
-        { bar: '#8A7B9C', pillBg: 'rgba(102, 90, 116, 0.55)', pillText: '#F2E8FF' },
-      ],
-    },
-  };
 
   function estimateEffectiveCharUnits(str) {
     let units = 0;
@@ -1184,12 +1044,13 @@
   function render() {
     if (!app()) return;
     const totalDays = app().getTripDays();
+    const minDay = isJournalCoverEnabled() ? 0 : 1;
     if (activeJournalDay > totalDays) {
       activeJournalDay = totalDays;
       activeSubPageIndex = 0;
     }
-    if (activeJournalDay < 1) {
-      activeJournalDay = 1;
+    if (activeJournalDay < minDay) {
+      activeJournalDay = minDay;
       activeSubPageIndex = 0;
     }
 
@@ -1234,6 +1095,23 @@
   }
 
   function renderDayMetaControls() {
+    const isCoverPage = activeJournalDay === 0 && isJournalCoverEnabled();
+    const dailySections = document.getElementById('journal-daily-editor-sections');
+    const coverHint = document.getElementById('journal-cover-editor-hint');
+    if (dailySections) dailySections.classList.toggle('hidden', isCoverPage);
+    if (coverHint) coverHint.classList.toggle('hidden', !isCoverPage);
+
+    const coverToggle = document.getElementById('journal-show-cover-toggle');
+    if (coverToggle) {
+      coverToggle.checked = isJournalCoverEnabled();
+    }
+    const mottoInput = document.getElementById('journal-cover-motto-input');
+    if (mottoInput && document.activeElement !== mottoInput) {
+      const st = app()?.getState?.();
+      mottoInput.value = st?.journal?.coverMotto ?? '';
+    }
+    if (isCoverPage) return;
+
     const dayData = ensureDayJournalData(activeJournalDay);
     const activeWeather = getEffectiveJournalWeather(activeJournalDay, dayData);
     document.querySelectorAll('#journal-weather-picker [data-journal-weather]').forEach((btn) => {
@@ -1245,15 +1123,6 @@
     const summaryInput = document.getElementById('journal-day-summary-input');
     if (summaryInput && document.activeElement !== summaryInput) {
       summaryInput.value = dayData.summary || '';
-    }
-    const coverToggle = document.getElementById('journal-show-cover-toggle');
-    if (coverToggle) {
-      coverToggle.checked = isJournalCoverEnabled();
-    }
-    const mottoInput = document.getElementById('journal-cover-motto-input');
-    if (mottoInput && document.activeElement !== mottoInput) {
-      const st = app()?.getState?.();
-      mottoInput.value = st?.journal?.coverMotto ?? '';
     }
   }
 
@@ -1481,12 +1350,6 @@
         : 'grid-cols-3 gap-3.5';
 
     const tapeClasses = ['washi-tape-rose', 'washi-tape-sage', 'washi-tape-ochre'];
-    const morandiTapeClasses = [
-      'washi-tape-morandi-sage',
-      'washi-tape-morandi-blue',
-      'washi-tape-morandi-rose',
-    ];
-    const paletteCfg = PALETTE_THEME_CONFIGS[theme] || null;
 
     return `
       <div class="my-5 grid ${gridCols} items-center">
@@ -1497,31 +1360,17 @@
               theme === 'japanese'
                 ? `<span class="washi-tape ${tapeClasses[idx % 3]} absolute -top-2.5 left-1/2 -translate-x-1/2 w-14 h-4 -rotate-2"></span>`
                 : theme === 'vintage'
-                ? `<span class="washi-tape washi-tape-ochre absolute -top-2.5 left-1/2 -translate-x-1/2 w-12 h-3.5 rotate-2 opacity-75"></span>`
-                : theme === 'morandi'
-                ? `<span class="washi-tape ${morandiTapeClasses[idx % 3]} absolute -top-2.5 left-1/2 -translate-x-1/2 w-14 h-3.5 -rotate-1 opacity-85"></span>`
-                : paletteCfg
-                ? `<span class="washi-tape ${paletteCfg.tapeClasses[idx % 3]} absolute -top-2.5 left-1/2 -translate-x-1/2 w-14 h-3.5 -rotate-1 opacity-85"></span>`
+                ? `<span class="washi-tape ${tapeClasses[(idx + 2) % 3]} absolute -top-2.5 left-1/2 -translate-x-1/2 w-12 h-3.5 rotate-2 opacity-80"></span>`
                 : '';
 
             const captionFont =
               theme === 'japanese'
-                ? 'journal-hand-accent text-xs text-[#64756C]'
+                ? 'journal-hand-accent text-xs text-[#526058]'
                 : theme === 'vintage'
                 ? 'font-serif italic text-[11px] text-[#6B543E]'
-                : theme === 'morandi'
-                ? 'font-serif italic text-[11px] text-[#7D766F]'
-                : paletteCfg
-                ? `font-serif italic text-[11px]`
-                : 'font-sans text-[10px] tracking-wider uppercase text-ink-muted';
-            const captionStyle = paletteCfg ? `style="color: ${paletteCfg.captionColor};"` : '';
+                : 'font-sans text-[10px] tracking-wider uppercase text-[#5A6560]';
 
-            const imgToneClass =
-              theme === 'vintage'
-                ? 'sepia-[0.22] contrast-[0.96]'
-                : theme === 'morandi'
-                ? 'saturate-[0.82] contrast-[0.96]'
-                : '';
+            const imgToneClass = theme === 'vintage' ? 'sepia-[0.22] contrast-[0.96]' : '';
 
             const ref = photo.imageRef || '';
             const fallback = photo.dataUrl || '';
@@ -1538,7 +1387,7 @@
                     class="w-full h-full object-cover transition-opacity duration-200 ${imgToneClass} ${needsAsync ? 'opacity-0' : ''}"
                   />
                 </div>
-                <figcaption class="mt-2 text-center truncate px-1 min-h-[16px] ${captionFont}" ${captionStyle}>
+                <figcaption class="mt-2 text-center truncate px-1 min-h-[16px] ${captionFont}">
                   ${app().escapeHtml(photo.caption || `Moment #0${idx + 1}`)}
                 </figcaption>
               </figure>
@@ -1763,43 +1612,35 @@
     }
   }
 
-  function buildJournalSpotExtraHtml(spot) {
+  function buildJournalSpotExtraHtml(spot, theme = 'japanese') {
     const statusMeta = spot.bookingStatus && app()?.BOOKING_STATUS_META?.[spot.bookingStatus];
+    const pillRadius = theme === 'magazine' ? 'rounded-none' : theme === 'vintage' ? 'rounded-xs' : 'rounded-full';
+    const boxRadius = theme === 'magazine' ? 'rounded-none' : theme === 'vintage' ? 'rounded-xs' : 'rounded-lg';
     const pills = [];
     if (statusMeta) {
       pills.push(
-        `<span class="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-medium" style="background-color: var(--j-soft); color: var(--j-soft-text);">${statusMeta.label}</span>`
-      );
-    }
-    if (spot.costSplitNote) {
-      pills.push(
-        `<span class="inline-flex items-center px-2 py-0.5 rounded-full text-[10px]" style="background-color: var(--j-soft); color: var(--j-muted);">👥 ${app().escapeHtml(spot.costSplitNote)}</span>`
+        `<span class="inline-flex items-center px-2 py-0.5 ${pillRadius} text-[10px] font-medium" style="background-color: var(--j-soft); color: var(--j-soft-text);">${statusMeta.label}</span>`
       );
     }
     const cutoffText = spot.cutoffAlert || spot.closingNote;
     if (cutoffText) {
       pills.push(
-        `<span class="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-medium border" style="border-color: var(--j-secondary); color: var(--j-secondary);">⏰ ${app().escapeHtml(cutoffText)}</span>`
+        `<span class="inline-flex items-center px-2 py-0.5 ${pillRadius} text-[10px] font-medium border" style="border-color: var(--j-secondary); color: var(--j-secondary);">⏰ ${app().escapeHtml(cutoffText)}</span>`
       );
     }
     if (spot.isPlanB) {
       pills.push(
-        `<span class="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-medium border border-dashed" style="border-color: var(--j-divider); color: var(--j-muted);">🔄 備案 Plan B</span>`
+        `<span class="inline-flex items-center px-2 py-0.5 ${pillRadius} text-[10px] font-medium border border-dashed" style="border-color: var(--j-divider); color: var(--j-muted);">🔄 備案 Plan B</span>`
       );
     }
     if (spot.alertNote) {
       pills.push(
-        `<span class="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-medium" style="background-color: var(--j-soft); color: var(--j-secondary);">※ ${app().escapeHtml(spot.alertNote)}</span>`
+        `<span class="inline-flex items-center px-2 py-0.5 ${pillRadius} text-[10px] font-medium" style="background-color: var(--j-soft); color: var(--j-secondary);">※ ${app().escapeHtml(spot.alertNote)}</span>`
       );
     }
     if (spot.parkingInfo) {
       pills.push(
-        `<span class="inline-flex items-center px-2 py-0.5 rounded-full text-[10px]" style="background-color: var(--j-soft); color: var(--j-soft-text);">🅿️ ${app().escapeHtml(spot.parkingInfo)}</span>`
-      );
-    }
-    if (spot.tollInfo) {
-      pills.push(
-        `<span class="inline-flex items-center px-2 py-0.5 rounded-full text-[10px]" style="background-color: var(--j-soft); color: var(--j-soft-text);">🛣️ ${app().escapeHtml(spot.tollInfo)}</span>`
+        `<span class="inline-flex items-center px-2 py-0.5 ${pillRadius} text-[10px]" style="background-color: var(--j-soft); color: var(--j-soft-text);">🅿️ ${app().escapeHtml(spot.parkingInfo)}</span>`
       );
     }
 
@@ -1807,16 +1648,16 @@
       pills.length > 0 ? `<div class="mt-1.5 flex flex-wrap items-center gap-1">${pills.join('')}</div>` : '';
     const transitHtml =
       shouldShowTransitInJournal() && app()?.hasTransitLeg?.(spot)
-        ? `<div class="mt-1.5 text-[11px] leading-snug px-2.5 py-1 rounded-lg border" style="border-color: var(--j-divider); background-color: var(--j-soft); color: var(--j-soft-text);">${app().escapeHtml(
+        ? `<div class="mt-1.5 text-[11px] leading-snug px-2.5 py-1 ${boxRadius} border" style="border-color: var(--j-divider); background-color: var(--j-soft); color: var(--j-soft-text);">${app().escapeHtml(
             app().formatTransitLegSummary(spot.transitLeg, { compact: true, includeMinutes: true })
           )}</div>`
         : '';
     const planBHtml = spot.planB
-      ? `<div class="mt-1.5 text-[11px] leading-snug px-2.5 py-1 rounded-lg border border-dashed" style="border-color: var(--j-divider); color: var(--j-muted);"><strong style="color: var(--j-ink);">🔄 Plan B：</strong>${app().escapeHtml(spot.planB)}</div>`
+      ? `<div class="mt-1.5 text-[11px] leading-snug px-2.5 py-1 ${boxRadius} border border-dashed" style="border-color: var(--j-divider); color: var(--j-muted);"><strong style="color: var(--j-ink);">🔄 Plan B：</strong>${app().escapeHtml(spot.planB)}</div>`
       : '';
     const refImgHtml =
       spot.includeRefInJournal && spot.refImageRef
-        ? `<div class="mt-2 w-28 h-20 rounded-xl overflow-hidden border bg-cream-100 animate-pulse" style="border-color: var(--j-divider);">
+        ? `<div class="mt-2 w-28 h-20 ${boxRadius} overflow-hidden border bg-cream-100 animate-pulse" style="border-color: var(--j-divider);">
             <img data-idb-ref="${app().escapeHtml(spot.refImageRef)}" data-fallback-src="${app().escapeHtml(spot.refImageFallback || '')}" alt="景點參考圖" class="w-full h-full object-cover opacity-0 transition-opacity duration-200" />
           </div>`
         : '';
@@ -1945,7 +1786,7 @@
                       ? `<p class="text-xs sm:text-sm leading-relaxed whitespace-pre-line" style="color: var(--j-ink);">${app().escapeHtml(spot.notes)}</p>`
                       : ''
                   }
-                  ${buildJournalSpotExtraHtml(spot)}
+                  ${buildJournalSpotExtraHtml(spot, 'vintage')}
                 </div>
               `
               )
@@ -2028,7 +1869,7 @@
                         ? `<p class="text-xs sm:text-sm leading-relaxed pt-1 whitespace-pre-line" style="color: var(--j-ink); opacity: 0.9;">${app().escapeHtml(spot.notes)}</p>`
                         : ''
                     }
-                    ${buildJournalSpotExtraHtml(spot)}
+                    ${buildJournalSpotExtraHtml(spot, 'magazine')}
                   </div>
                 </div>
               `
@@ -2113,10 +1954,10 @@
             ${
               interactive
                 ? `<div class="sticker-controls" data-sticker-controls="true">
-                    <button type="button" data-sticker-action="rotate" data-sticker-id="${st.id}" title="旋轉" class="px-1.5 py-0.5 text-[11px] hover:text-forest-ochre">↻</button>
-                    <button type="button" data-sticker-action="smaller" data-sticker-id="${st.id}" title="縮小" class="px-1.5 py-0.5 text-[11px] hover:text-forest-sage">－</button>
-                    <button type="button" data-sticker-action="larger" data-sticker-id="${st.id}" title="放大" class="px-1.5 py-0.5 text-[11px] hover:text-forest-sage">＋</button>
-                    <button type="button" data-sticker-action="delete" data-sticker-id="${st.id}" title="移除" class="px-1.5 py-0.5 text-[11px] hover:text-forest-rose">✕</button>
+                    <button type="button" data-sticker-action="rotate" data-sticker-id="${st.id}" title="旋轉" class="min-w-[32px] min-h-[32px] sm:min-w-[26px] sm:min-h-[26px] inline-flex items-center justify-center text-xs sm:text-[11px] hover:text-forest-ochre">↻</button>
+                    <button type="button" data-sticker-action="smaller" data-sticker-id="${st.id}" title="縮小" class="min-w-[32px] min-h-[32px] sm:min-w-[26px] sm:min-h-[26px] inline-flex items-center justify-center text-xs sm:text-[11px] hover:text-forest-sage">－</button>
+                    <button type="button" data-sticker-action="larger" data-sticker-id="${st.id}" title="放大" class="min-w-[32px] min-h-[32px] sm:min-w-[26px] sm:min-h-[26px] inline-flex items-center justify-center text-xs sm:text-[11px] hover:text-forest-sage">＋</button>
+                    <button type="button" data-sticker-action="delete" data-sticker-id="${st.id}" title="移除" class="min-w-[32px] min-h-[32px] sm:min-w-[26px] sm:min-h-[26px] inline-flex items-center justify-center text-xs sm:text-[11px] hover:text-forest-rose">✕</button>
                   </div>`
                 : ''
             }
@@ -2230,9 +2071,10 @@
 
       const state = app().getState();
       const safeTitle = (state.title || state.trip?.title || '旅行手帳').replace(/[\\/:*?"<>|]/g, '').slice(0, 24);
+      const isCoverExport = activeJournalDay === 0 && isJournalCoverEnabled();
       const dayPadded = String(activeJournalDay).padStart(2, '0');
       const subSuffix = activeSubPageIndex > 0 ? `_p${activeSubPageIndex + 1}` : '';
-      const filename = `${safeTitle}_Day${dayPadded}${subSuffix}.png`;
+      const filename = isCoverExport ? `${safeTitle}_Cover.png` : `${safeTitle}_Day${dayPadded}${subSuffix}.png`;
 
       const blob = await new Promise((resolve) => {
         if (typeof renderedCanvas.toBlob === 'function') {
@@ -2258,7 +2100,7 @@
         setTimeout(() => URL.revokeObjectURL(objectUrl), 10000);
       }
 
-      app().showToast(`已下載 Day ${activeJournalDay} 手帳圖片！`, 'success');
+      app().showToast(isCoverExport ? '已下載手帳封面圖片！' : `已下載 Day ${activeJournalDay} 手帳圖片！`, 'success');
     } catch (err) {
       console.error('匯出 PNG 失敗：', err);
       app().showToast('匯出圖片失敗，請稍後再試', 'error');
