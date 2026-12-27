@@ -3474,8 +3474,8 @@
 
       <!-- Sync Scope & Image Storage Transparency Note -->
       <div class="rounded-2xl bg-cream-100/70 border border-cream-200 p-3 text-[11px] text-ink-muted leading-relaxed space-y-1">
-        <div><strong class="text-ink">同步範圍：</strong>所有旅程（城市／國家／貨幣／自訂匯率）、每日行程、行李清單、記帳紀錄、憑證文字資料、提醒設定、手帳文字與貼紙設定。</div>
-        <div><strong class="text-ink">大型圖片說明：</strong>憑證 QR Code 截圖與拍立得照片為避免超過 Firestore 單筆 1MB 上限，仍安全保留於各裝置本機 IndexedDB，不會隨雲端覆蓋而遺失。</div>
+        <div><strong class="text-ink">同步範圍：</strong>所有旅程（城市／國家／貨幣／自訂匯率）、每日行程、行李清單、記帳紀錄、憑證、提醒設定、手帳文字與貼紙設定。</div>
+        <div><strong class="text-ink">跨裝置圖片同步：</strong>拍立得照片、憑證截圖與景點參考圖會自動壓縮並獨立增量同步至您的專屬雲端，同步至新裝置後自動寫入本機離線快取，無網路也能流暢檢視。</div>
       </div>
 
       <!-- Optional In-Browser Firebase Config Override -->
@@ -3866,13 +3866,13 @@
   <!-- Dedicated Multi-Page Print Container (populated automatically for printing all days as 1 page/day) -->
   <div id="journal-print-all-pages" class="journal-print-only" aria-hidden="true"></div>
 
-  <script src="storage.js?v=20261212f"></script>
+  <script src="storage.js?v=20261227h"></script>
   <script src="cities.js?v=20261212f"></script>
   <script src="geo-transform.js?v=20261212f"></script>
   <script src="map-core.js?v=20261212f"></script>
   <script src="map-osm.js?v=20261212f"></script>
   <script src="map-amap.js?v=20261212f"></script>
-  <script src="app.js?v=20261227g"></script>
+  <script src="app.js?v=20261227h"></script>
   <script src="routing.js?v=20261227g"></script>
   <script src="itinerary.js?v=20261227g"></script>
   <script src="spot-modal.js?v=20261227d"></script>
@@ -3886,7 +3886,7 @@
   <script src="vouchers.js?v=20261212f"></script>
   <script src="reminders.js?v=20261212f"></script>
   <script src="weather.js?v=20261212f"></script>
-  <script type="module" src="cloud-sync.js?v=20261212f"></script>
+  <script type="module" src="cloud-sync.js?v=20261227h"></script>
   <script>
     if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.protocol === 'http:')) {
       window.addEventListener('load', () => {

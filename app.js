@@ -3427,8 +3427,9 @@
     window.TravelMapUI?.refresh?.();
   }
 
-  function preserveLocalMediaRefs(prevStore, nextStore) {
+  function preserveLocalMediaRefs(prevStore, nextStore, options = {}) {
     if (!prevStore?.trips || !nextStore?.trips) return;
+    const { trustCloudImageDeletions = false } = options || {};
     const prevById = new Map(prevStore.trips.map((t) => [t.id, t]));
     for (const nextTrip of nextStore.trips) {
       const prevTrip = prevById.get(nextTrip.id);
@@ -3437,7 +3438,9 @@
       // 保留本機既有憑證截圖（IndexedDB imageRef / dataUrl，含去程與回程）
       const mergeLocalImageArray = (prevImgs, nextImgs) => {
         if (!Array.isArray(prevImgs) || prevImgs.length === 0) return nextImgs;
-        if (!Array.isArray(nextImgs) || nextImgs.length === 0) return prevImgs;
+        if (!Array.isArray(nextImgs) || nextImgs.length === 0) {
+          return trustCloudImageDeletions ? [] : prevImgs;
+        }
         const prevImgMap = new Map(
           prevImgs.filter((i) => i && typeof i === 'object' && i.id).map((i) => [i.id, i])
         );
@@ -3483,7 +3486,9 @@
             ? nextTrip.journal.days[dayKey].photos
             : [];
           if (nextArr.length === 0) {
-            nextTrip.journal.days[dayKey].photos = prevArr;
+            if (!trustCloudImageDeletions) {
+              nextTrip.journal.days[dayKey].photos = prevArr;
+            }
           } else {
             const prevPhotoMap = new Map(prevArr.filter((p) => p && p.id).map((p) => [p.id, p]));
             nextTrip.journal.days[dayKey].photos = nextArr.map((p) => {
@@ -3502,10 +3507,10 @@
         for (const spot of nextTrip.itinerary) {
           const prevSpot = spot && spot.id ? prevSpotMap.get(spot.id) : null;
           if (!prevSpot) continue;
-          if (!spot.refImageRef && prevSpot.refImageRef) {
+          if (!trustCloudImageDeletions && !spot.refImageRef && prevSpot.refImageRef) {
             spot.refImageRef = prevSpot.refImageRef;
           }
-          if (!spot.refImageFallback && prevSpot.refImageFallback) {
+          if (!spot.refImageFallback && prevSpot.refImageFallback && spot.refImageRef === prevSpot.refImageRef) {
             spot.refImageFallback = prevSpot.refImageFallback;
           }
         }
@@ -3513,9 +3518,9 @@
     }
   }
 
-  function applyCloudStore(incomingStore, cloudUpdatedAt = Date.now()) {
+  function applyCloudStore(incomingStore, cloudUpdatedAt = Date.now(), options = {}) {
     const { store: normalized } = normalizeStore(incomingStore);
-    preserveLocalMediaRefs(store, normalized);
+    preserveLocalMediaRefs(store, normalized, options);
     store = normalized;
     uiState.activeDay = 1;
     uiState.itineraryFilter = 'all';

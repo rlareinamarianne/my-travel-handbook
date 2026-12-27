@@ -181,6 +181,42 @@
     return { key, fallbackDataUrl: '', storedInIdb: true };
   }
 
+  async function saveImageByKey(key, blob, meta = {}) {
+    if (!key || !blob) return { key: String(key || ''), fallbackDataUrl: '', storedInIdb: false };
+    await init();
+    const safeKey = String(key);
+
+    if (fallbackMode || !db) {
+      const dataUrl = await blobToDataUrl(blob);
+      return { key: safeKey, fallbackDataUrl: dataUrl, storedInIdb: false };
+    }
+
+    const parts = safeKey.split('__');
+    const inferredTripId = meta.tripId || parts[0] || 'default';
+    const inferredResourceId = meta.resourceId || parts.slice(1).join('__') || String(Date.now());
+
+    const record = {
+      key: safeKey,
+      tripId: String(inferredTripId),
+      resourceId: String(inferredResourceId),
+      type: meta.type || 'journal_photo',
+      blob,
+      mimeType: blob.type || meta.mimeType || 'image/jpeg',
+      size: blob.size || 0,
+      createdAt: Date.now(),
+    };
+
+    await new Promise((resolve, reject) => {
+      const tx = db.transaction(STORE_IMAGES, 'readwrite');
+      tx.objectStore(STORE_IMAGES).put(record);
+      tx.oncomplete = () => resolve(true);
+      tx.onerror = () => reject(tx.error || new Error('寫入圖片至 IndexedDB 失敗'));
+    });
+
+    revokeImageUrl(safeKey);
+    return { key: safeKey, fallbackDataUrl: '', storedInIdb: true };
+  }
+
   async function getImageBlob(key) {
     if (!key) return null;
     await init();
@@ -530,6 +566,7 @@
     dataUrlToBlob,
     blobToDataUrl,
     saveImage,
+    saveImageByKey,
     getImageBlob,
     getImageUrl,
     revokeImageUrl,
