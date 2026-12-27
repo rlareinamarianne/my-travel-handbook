@@ -571,7 +571,6 @@
                   id="btn-open-ai-import-modal"
                   type="button"
                   role="menuitem"
-                  onclick="document.getElementById('smart-schedule-menu')?.classList.add('hidden');document.getElementById('btn-smart-schedule-menu')?.setAttribute('aria-expanded','false')"
                   title="貼上 AI 生成的行程快速匯入時間軸"
                   class="w-full min-h-[44px] text-left px-3 py-2 rounded-xl hover:bg-forest-sage-soft/80 transition-colors flex flex-col justify-center gap-0.5"
                 >
@@ -599,6 +598,10 @@
         <div class="pt-1 space-y-4">
           <div id="itinerary-day-vouchers-bar" class="hidden rounded-2xl bg-forest-sage-soft/75 border border-forest-sage/25 px-4 py-3 space-y-2">
             <!-- Rendered by app.js -->
+          </div>
+
+          <div id="itinerary-health-bar" class="hidden">
+            <!-- Rendered by itinerary.js -->
           </div>
 
           <div id="itinerary-timeline" class="relative space-y-5">
@@ -3869,9 +3872,9 @@
   <script src="map-core.js?v=20261212f"></script>
   <script src="map-osm.js?v=20261212f"></script>
   <script src="map-amap.js?v=20261212f"></script>
-  <script src="app.js?v=20261227e"></script>
-  <script src="routing.js?v=20261227f"></script>
-  <script src="itinerary.js?v=20261227f"></script>
+  <script src="app.js?v=20261227g"></script>
+  <script src="routing.js?v=20261227g"></script>
+  <script src="itinerary.js?v=20261227g"></script>
   <script src="spot-modal.js?v=20261227d"></script>
   <script src="trip-modal.js?v=20261227d"></script>
   <script src="packing.js?v=20261227d"></script>

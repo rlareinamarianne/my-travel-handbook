@@ -2641,6 +2641,20 @@
       openOptimizeConfirmModal();
     });
 
+    document.getElementById('btn-open-ai-import-modal')?.addEventListener('click', () => {
+      closeSmartScheduleMenu();
+    });
+
+    document.getElementById('itinerary-health-bar')?.addEventListener('click', (e) => {
+      if (e.target.closest('[data-open-hotel-from-health]')) {
+        openHotelScheduleModal();
+        return;
+      }
+      if (e.target.closest('[data-open-optimize-from-health]')) {
+        openOptimizeConfirmModal();
+      }
+    });
+
     document.getElementById('optimize-start-mode')?.addEventListener('change', renderOptimizeConfirmPreview);
     document.getElementById('optimize-custom-start-spot')?.addEventListener('change', renderOptimizeConfirmPreview);
     document.getElementById('btn-cancel-optimize-confirm')?.addEventListener('click', closeOptimizeConfirmModal);
