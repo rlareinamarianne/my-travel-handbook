@@ -500,7 +500,22 @@
     const end = parseDate(trip.endDate);
     if (!start || !end || end < start) return 1;
     const diffMs = end.getTime() - start.getTime();
-    return Math.min(Math.max(Math.floor(diffMs / 86400000) + 1, 1), 60);
+    return Math.min(Math.max(Math.round(diffMs / 86400000) + 1, 1), 60);
+  }
+
+  function clampOrphanedSpotsAfterDateChange(trip = getActiveTrip()) {
+    if (!trip || !Array.isArray(trip.itinerary)) return 0;
+    const maxDay = getTripDays();
+    let moved = 0;
+    for (const s of trip.itinerary) {
+      if (Number(s.day) > maxDay) {
+        s.day = maxDay;
+        delete s.order;
+        moved++;
+      }
+    }
+    if (uiState.activeDay > maxDay) uiState.activeDay = maxDay;
+    return moved;
   }
 
   function getDateForDay(dayNumber) {
@@ -528,9 +543,16 @@
       .sort((a, b) => {
         const hasOrderA = typeof a.order === 'number' && Number.isFinite(a.order);
         const hasOrderB = typeof b.order === 'number' && Number.isFinite(b.order);
-        if (hasOrderA && hasOrderB && a.order !== b.order) {
-          return a.order - b.order;
+        if (hasOrderA && hasOrderB) {
+          if (a.order !== b.order) return a.order - b.order;
+        } else if (hasOrderA !== hasOrderB) {
+          return hasOrderA ? -1 : 1;
         }
+        const minA = parseTimeToMinutes(a.time);
+        const minB = parseTimeToMinutes(b.time);
+        if (minA !== null && minB !== null && minA !== minB) return minA - minB;
+        if (minA !== null && minB === null) return -1;
+        if (minA === null && minB !== null) return 1;
         return (a.time || '').localeCompare(b.time || '');
       });
   }
@@ -575,16 +597,24 @@
     const trip = getActiveTrip();
     const daySpots = getSortedDaySpots(uiState.activeDay, trip);
     const idx = daySpots.findIndex((s) => s.id === spotId);
-    const targetIdx = idx + delta;
-    if (idx === -1 || targetIdx < 0 || targetIdx >= daySpots.length) return;
+    if (idx === -1) return;
+
+    let targetIdx = idx + delta;
+    if (uiState.itineraryFilter === 'incomplete') {
+      const step = delta < 0 ? -1 : 1;
+      targetIdx = idx + step;
+      while (targetIdx >= 0 && targetIdx < daySpots.length && daySpots[targetIdx].completed) {
+        targetIdx += step;
+      }
+    }
+    if (targetIdx < 0 || targetIdx >= daySpots.length) return;
 
     // 保留各景點原本時間，僅透過 order 欄位更新顯示順序
+    const [moved] = daySpots.splice(idx, 1);
+    daySpots.splice(targetIdx, 0, moved);
     daySpots.forEach((s, i) => {
       s.order = i;
     });
-    const tempOrder = daySpots[idx].order;
-    daySpots[idx].order = daySpots[targetIdx].order;
-    daySpots[targetIdx].order = tempOrder;
 
     markDayManuallyOrdered(trip, uiState.activeDay);
     saveState();
@@ -774,7 +804,7 @@
   function getExpenseInMop(item) {
     const amt = Number(item?.amount);
     if (!Number.isFinite(amt) || amt <= 0) return 0;
-    const itemCur = CURRENCIES[item?.currency] ? item.currency : getHomeCurrency();
+    const itemCur = CURRENCIES[item?.currency] ? item.currency : getLocalCurrency();
     if (itemCur === 'MOP') return amt;
     const local = getLocalCurrency();
     if (itemCur === local) return amt * getRateToMop(local);
@@ -785,17 +815,27 @@
     return amt * getRateToMop(itemCur);
   }
 
+  function getRateToHome(currencyCode) {
+    const home = getHomeCurrency();
+    const code = CURRENCIES[currencyCode] ? currencyCode : home;
+    if (code === home) return 1;
+    if (code === getLocalCurrency()) return getExchangeRate();
+    const cached = getCachedPairRate(home, code);
+    if (cached && Number.isFinite(cached.rate) && cached.rate > 0) return cached.rate;
+    return getReferenceRate(code, home);
+  }
+
   function getExpenseInHomeCurrency(item) {
     const amt = Number(item?.amount);
     if (!Number.isFinite(amt) || amt <= 0) return 0;
     const home = getHomeCurrency();
     const local = getLocalCurrency();
-    const itemCur = CURRENCIES[item?.currency] ? item.currency : home;
+    const itemCur = CURRENCIES[item?.currency] ? item.currency : local;
     if (itemCur === home) return amt;
     if (itemCur === local) return amt * getExchangeRate();
     const storedRate = Number(item?.rateToHome);
     if (Number.isFinite(storedRate) && storedRate > 0) return amt * storedRate;
-    return amt * getReferenceRate(itemCur, home);
+    return amt * getRateToHome(itemCur);
   }
 
   function escapeHtml(str) {
@@ -1061,15 +1101,15 @@
     const leg = normalizeTransitLeg(fromSpot?.transitLeg);
     if (leg) {
       const summary = formatTransitLegSummary(leg, { compact: false, includeMinutes: true });
-      return `<div class="mt-1.5">
+      return `<div class="mt-1.5 max-w-full">
         <button
           type="button"
-          data-open-transit-leg="${fromSpot.id}"
+          data-open-transit-leg="${escapeHtml(fromSpot.id)}"
           title="點擊編輯上下車站與中轉站"
-          class="group inline-flex flex-wrap items-center gap-1.5 px-2.5 py-1 rounded-2xl bg-cream-50 hover:bg-forest-sage-soft/75 border border-forest-sage/30 text-[11px] font-medium text-ink transition-colors text-left"
+          class="group inline-flex flex-wrap items-center gap-1.5 max-w-full min-w-0 px-2.5 py-1 rounded-2xl bg-cream-50 hover:bg-forest-sage-soft/75 border border-forest-sage/30 text-[11px] font-medium text-ink transition-colors text-left"
         >
-          <span>${escapeHtml(summary)}</span>
-          <span class="text-[10px] text-forest-sage-dark/80 group-hover:text-forest-sage-dark">✎</span>
+          <span class="min-w-0 break-words leading-snug">${escapeHtml(summary)}</span>
+          <span class="text-[10px] text-forest-sage-dark/80 group-hover:text-forest-sage-dark shrink-0">✎</span>
         </button>
       </div>`;
     }
@@ -1078,6 +1118,8 @@
   }
 
   function buildLegBadgeHtml(fromSpot, nextSpot) {
+    const safeFromId = escapeHtml(fromSpot.id);
+    const safeToId = escapeHtml(nextSpot.id);
     const km = haversineKm(fromSpot.lat, fromSpot.lon, nextSpot.lat, nextSpot.lon);
     const mode = resolveLegTransportMode(fromSpot, km);
     const activeTrip = getActiveTrip();
@@ -1101,7 +1143,7 @@
         return `<button
           type="button"
           data-set-leg-mode="${m.key}"
-          data-leg-spot-id="${fromSpot.id}"
+          data-leg-spot-id="${safeFromId}"
           class="px-2 py-0.5 rounded-full text-[10px] font-medium transition-colors ${
             active
               ? 'bg-forest-sage text-white shadow-2xs'
@@ -1115,7 +1157,7 @@
       mode === 'transit' && !customLeg
         ? `<button
             type="button"
-            data-open-transit-leg="${fromSpot.id}"
+            data-open-transit-leg="${safeFromId}"
             title="設定上車站、中轉站與下車站"
             class="px-2 py-0.5 rounded-full text-[10px] font-medium bg-cream-50/90 hover:bg-forest-sage hover:text-white text-forest-sage-dark border border-forest-sage/30 transition-colors whitespace-nowrap"
           >+ 上下車站</button>`
@@ -1123,7 +1165,7 @@
 
     const transitPillHtml = buildTransitLegPillHtml(fromSpot, mode);
 
-    return `<div class="relative pl-9 sm:pl-12 pt-3" data-leg-from-id="${fromSpot.id}" data-leg-to-id="${nextSpot.id}">
+    return `<div class="relative pl-9 sm:pl-12 pt-3" data-leg-from-id="${safeFromId}" data-leg-to-id="${safeToId}">
       <div class="inline-flex flex-wrap items-center gap-1.5 px-2.5 py-1 rounded-2xl sm:rounded-full bg-forest-sage-soft/85 border border-forest-sage/25 text-[11px] font-medium text-forest-sage-dark">
         <span data-leg-text>${escapeHtml(summaryText)}</span>
         <span class="inline-flex items-center gap-0.5 bg-cream-50/75 p-0.5 rounded-full border border-forest-sage/20">
@@ -1136,13 +1178,14 @@
   }
 
   function buildNoCoordTransitConnectorHtml(fromSpot) {
+    const safeFromId = escapeHtml(fromSpot.id);
     const customLeg = normalizeTransitLeg(fromSpot?.transitLeg);
     if (customLeg) {
       const summary = formatTransitLegSummary(customLeg, { compact: false, includeMinutes: true });
       return `<div class="relative pl-9 sm:pl-12 pt-3">
         <button
           type="button"
-          data-open-transit-leg="${fromSpot.id}"
+          data-open-transit-leg="${safeFromId}"
           title="點擊編輯上下車站與中轉站"
           class="group inline-flex flex-wrap items-center gap-1.5 px-2.5 py-1 rounded-2xl bg-cream-50 hover:bg-forest-sage-soft/75 border border-forest-sage/30 text-[11px] font-medium text-ink transition-colors text-left"
         >
@@ -1154,7 +1197,7 @@
     return `<div class="relative pl-9 sm:pl-12 pt-2.5">
       <button
         type="button"
-        data-open-transit-leg="${fromSpot.id}"
+        data-open-transit-leg="${safeFromId}"
         title="設定上車站、中轉站與下車站"
         class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-medium bg-cream-50/85 hover:bg-forest-sage-soft text-ink-muted hover:text-forest-sage-dark border border-cream-300/80 transition-colors"
       >
@@ -1508,19 +1551,32 @@
     return `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}`;
   }
 
-  function formatExactMinutesToTime(totalMins) {
-    const safe = Math.min(Math.max(Math.round(Number(totalMins) || 0), 0), 23 * 60 + 59);
+  function formatExactMinutesToTime(totalMins, allowOvernight = false) {
+    const raw = Math.max(Math.round(Number(totalMins) || 0), 0);
+    if (allowOvernight && raw >= 1440) {
+      const dayOffset = Math.floor(raw / 1440);
+      const rem = raw % 1440;
+      const h = Math.floor(rem / 60);
+      const m = rem % 60;
+      return `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')} (+${dayOffset})`;
+    }
+    const safe = Math.min(raw, 23 * 60 + 59);
     const h = Math.floor(safe / 60);
     const m = safe % 60;
     return `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}`;
   }
 
   function getDefaultStayMinutes(spot) {
-    const cat = spot?.category || '景點';
-    if (cat === '美食' || cat === '購物') return 60;
-    if (cat === '咖啡') return 45;
-    if (cat === '住宿' || cat === '交通') return 30;
-    return 90; // 景點 / 體驗
+    const rawCat = String(spot?.category || '').trim();
+    if (rawCat === '咖啡') return 45;
+    const cat = normalizeSpotCategory(rawCat || '景點體驗');
+    const metaDur = SPOT_CATEGORIES[cat]?.defaultDurationMins;
+    if (typeof metaDur === 'number' && metaDur > 0) return metaDur;
+    if (cat === '美食餐飲' || cat === '購物逛街') return 60;
+    if (cat === '寄放行李') return 15;
+    if (cat === '住宿入住' || cat === '通關／交通樞紐' || cat === '航班／班次') return 30;
+    if (cat === '自由／備忘') return 30;
+    return 90; // 景點體驗
   }
 
   /**
@@ -1882,7 +1938,7 @@
   function isSpotMatchingHotelRole(s, role) {
     if (!s) return false;
     if (s.hotelRole === role) return true;
-    if (s.category !== '住宿') return false;
+    if (!isHotelCategory(s.category)) return false;
     const n = s.name || '';
     if (role === 'checkout') return /退房|check[\s-]*out/i.test(n);
     if (role === 'checkin') return /入住|check[\s-]*in/i.test(n);
@@ -1960,7 +2016,7 @@
         defaultTime: '08:00',
       });
       spot.mealType = '早餐';
-      spot.category = '美食';
+      spot.category = '美食餐飲';
       if (isNew) {
         const firstNonFlightIdx = nextOrder.findIndex((s) => !isFlightOrIntercitySpot(s));
         nextOrder.splice(firstNonFlightIdx === -1 ? 0 : firstNonFlightIdx, 0, spot);
@@ -2471,8 +2527,43 @@
     const rawEnd = typeof raw.endDate === 'string' && raw.endDate ? raw.endDate : startDate;
     const endDate = rawEnd >= startDate ? rawEnd : startDate;
 
+    const sanitizeId = (val, prefix) =>
+      typeof val === 'string' && /^[a-zA-Z0-9_-]{1,64}$/.test(val) ? val : uid(prefix);
+    const sanitizeEntityList = (arr, prefix) =>
+      Array.isArray(arr)
+        ? arr
+            .filter((item) => item && typeof item === 'object' && !Array.isArray(item))
+            .map((item) => ({ ...item, id: sanitizeId(item.id, prefix) }))
+        : [];
+    const normalizedItinerary = sanitizeEntityList(raw.itinerary, 'spot').map((spot) => {
+      const cutoff = spot.cutoffAlert || spot.closingNote || '';
+      const out = {
+        ...spot,
+        category: normalizeSpotCategory(spot.category || '景點體驗'),
+      };
+      if (cutoff) {
+        out.cutoffAlert = cutoff;
+        out.closingNote = cutoff;
+      }
+      if (out.lon === undefined && typeof out.lng === 'number' && Number.isFinite(out.lng)) {
+        out.lon = out.lng;
+      }
+      return out;
+    });
+    const sanitizeJournalDays = (rawDays) => {
+      const clean = {};
+      if (!rawDays || typeof rawDays !== 'object' || Array.isArray(rawDays)) return clean;
+      for (const [k, v] of Object.entries(rawDays)) {
+        if (k === '__proto__' || k === 'constructor' || k === 'prototype') continue;
+        if (v && typeof v === 'object' && !Array.isArray(v)) {
+          clean[k] = v;
+        }
+      }
+      return clean;
+    };
+
     return {
-      id: typeof raw.id === 'string' && raw.id ? raw.id : uid('trip'),
+      id: sanitizeId(raw.id, 'trip'),
       title: typeof raw.title === 'string' ? raw.title : '未命名旅程',
       destinationCity: typeof raw.destinationCity === 'string' ? raw.destinationCity.trim() : '',
       country: typeof raw.country === 'string' ? raw.country.trim() : '',
@@ -2488,13 +2579,13 @@
       exchangeRate,
       rateUpdatedAt: typeof raw.rateUpdatedAt === 'string' ? raw.rateUpdatedAt : '',
       rateSource: ['live', 'manual', 'cache'].includes(raw.rateSource) ? raw.rateSource : '',
-      itinerary: Array.isArray(raw.itinerary) ? raw.itinerary : [],
+      itinerary: normalizedItinerary,
       manualOrderDays: Array.isArray(raw.manualOrderDays)
         ? raw.manualOrderDays.map(Number).filter((d) => Number.isInteger(d) && d >= 1)
         : [],
-      packing: Array.isArray(raw.packing) ? raw.packing : [],
-      expenses: Array.isArray(raw.expenses) ? raw.expenses : [],
-      vouchers: Array.isArray(raw.vouchers) ? raw.vouchers : [],
+      packing: sanitizeEntityList(raw.packing, 'pack'),
+      expenses: sanitizeEntityList(raw.expenses, 'exp'),
+      vouchers: sanitizeEntityList(raw.vouchers, 'vch'),
       reminders: {
         departEveEnabled:
           typeof raw.reminders?.departEveEnabled === 'boolean' ? raw.reminders.departEveEnabled : true,
@@ -2521,7 +2612,7 @@
               ? raw.journal.customColor
               : '#6B8E78',
           font: validFonts.includes(raw.journal?.font) ? raw.journal.font : 'default',
-          days: raw.journal?.days && typeof raw.journal.days === 'object' ? raw.journal.days : {},
+          days: sanitizeJournalDays(raw.journal?.days),
         };
       })(),
       weatherCache:
@@ -2714,6 +2805,18 @@
           }
         }
       }
+
+      // 3. Embed Itinerary Spot reference screenshots from IndexedDB
+      if (Array.isArray(trip.itinerary)) {
+        for (const spot of trip.itinerary) {
+          if (spot && spot.refImageRef && !spot.refImageFallback) {
+            const blob = await window.TravelStorage.getImageBlob(spot.refImageRef);
+            if (blob) {
+              spot.refImageFallback = await window.TravelStorage.blobToDataUrl(blob);
+            }
+          }
+        }
+      }
     }
 
     return cloned;
@@ -2735,7 +2838,7 @@
       document.body.appendChild(a);
       a.click();
       a.remove();
-      URL.revokeObjectURL(url);
+      setTimeout(() => URL.revokeObjectURL(url), 10000);
 
       showToast(`已匯出全部 ${count} 趟旅程的完整 JSON 備份`, 'success');
     } catch (err) {
@@ -2748,7 +2851,19 @@
     const file = event.target.files?.[0];
     if (!file) return;
 
+    const MAX_IMPORT_BYTES = 50 * 1024 * 1024;
+    if (file.size > MAX_IMPORT_BYTES) {
+      showToast('匯入檔案過大（超過 50 MB），請分批備份後再試', 'error');
+      event.target.value = '';
+      return;
+    }
+
     const reader = new FileReader();
+    reader.onerror = () => {
+      console.error('讀取備份檔案失敗：', reader.error);
+      showToast('無法讀取備份檔案，請重新選擇再試', 'error');
+      event.target.value = '';
+    };
     reader.onload = async (e) => {
       try {
         const parsed = JSON.parse(e.target.result);
@@ -2758,11 +2873,11 @@
 
         if (Array.isArray(parsed.trips)) {
           const { store: importedStore } = normalizeStore(parsed);
-          store = importedStore;
-          // 將匯入檔中的內嵌 base64 圖片還原至 IndexedDB，釋放 localStorage 空間
+          // 先完成圖片遷移再替換記憶體中的 store，確保失敗時不會留下半殘狀態
           if (window.TravelStorage) {
-            await window.TravelStorage.migrateLegacyBase64Images(store);
+            await window.TravelStorage.migrateLegacyBase64Images(importedStore);
           }
+          store = importedStore;
           switchActiveTrip(store.activeTripId, { silentSave: true });
           saveState();
           renderAll();
@@ -2771,10 +2886,11 @@
         } else if (parsed.trip && typeof parsed.trip === 'object') {
           // Legacy v1 single-trip JSON -> import as a new trip without losing existing trips
           const migrated = migrateLegacySingleTrip(parsed);
-          store.trips.push(migrated);
+          const tempStore = { trips: [migrated] };
           if (window.TravelStorage) {
-            await window.TravelStorage.migrateLegacyBase64Images(store);
+            await window.TravelStorage.migrateLegacyBase64Images(tempStore);
           }
+          store.trips.push(migrated);
           switchActiveTrip(migrated.id, { silentSave: true });
           saveState();
           renderAll();
@@ -2845,14 +2961,57 @@
     }
   }
 
-  // ==================== RENDERING ====================
+  // ==================== RENDERING (LAZY TAB DIRTY FLAGS) ====================
+  const dirtyTabs = {
+    itinerary: true,
+    packing: true,
+    expenses: true,
+    vouchers: true,
+    journal: true,
+    explore: true,
+  };
+
+  function flushActiveManagerSubTab() {
+    const sub = uiState.subTab || 'itinerary';
+    if (sub === 'itinerary' && dirtyTabs.itinerary) {
+      dirtyTabs.itinerary = false;
+      renderItinerary();
+    } else if (sub === 'packing' && dirtyTabs.packing) {
+      dirtyTabs.packing = false;
+      renderPacking();
+    } else if (sub === 'expenses' && dirtyTabs.expenses) {
+      dirtyTabs.expenses = false;
+      renderExpenses();
+    } else if (sub === 'vouchers' && dirtyTabs.vouchers) {
+      dirtyTabs.vouchers = false;
+      window.TravelVouchers?.render?.();
+    }
+  }
+
   function renderAll() {
     renderTripSwitcher();
     renderTripHeader();
-    renderItinerary();
-    renderPacking();
-    renderExpenses();
-    renderJournalPreview();
+    dirtyTabs.itinerary = true;
+    dirtyTabs.packing = true;
+    dirtyTabs.expenses = true;
+    dirtyTabs.vouchers = true;
+    dirtyTabs.journal = true;
+    dirtyTabs.explore = true;
+
+    window.TravelReminders?.refresh?.();
+    window.TravelAdvisor?.refreshDayOptions?.();
+
+    const main = uiState.mainTab || 'manager';
+    if (main === 'manager') {
+      flushActiveManagerSubTab();
+    } else if (main === 'journal') {
+      dirtyTabs.journal = false;
+      window.TravelJournal?.render?.();
+    } else if (main === 'explore') {
+      dirtyTabs.explore = false;
+      window.TravelAdvisor?.refreshTripAnchors?.();
+      window.TravelMapUI?.refresh?.();
+    }
   }
 
   function normalizeAgeList(rawList, targetLen, allowAdultStudent = false) {
@@ -2958,10 +3117,11 @@
     document.getElementById('stat-packing-percent').textContent = `${packPct}%`;
     document.getElementById('stat-packing-detail').textContent = `${packDone} / ${packTotal} 項`;
 
-    const expenseTotalMop = trip.expenses.reduce((sum, item) => sum + getExpenseInMop(item), 0);
-    document.getElementById('stat-expense-total').textContent = formatShortAmount(expenseTotalMop, 'MOP', true);
+    const homeCur = getHomeCurrency();
+    const expenseTotalHome = trip.expenses.reduce((sum, item) => sum + getExpenseInHomeCurrency(item), 0);
+    document.getElementById('stat-expense-total').textContent = formatShortAmount(expenseTotalHome, homeCur, true);
     const statUnitEl = document.getElementById('stat-expense-unit');
-    if (statUnitEl) statUnitEl.textContent = 'MOP 總計';
+    if (statUnitEl) statUnitEl.textContent = `${homeCur} 總計`;
   }
 
   // -------------------- A. ITINERARY --------------------
@@ -3114,7 +3274,13 @@
           targetSpot = spots.find((s) => String(s.name || '').toUpperCase().includes(item.codeNumber.toUpperCase()));
         }
         if (!targetSpot) {
-          targetSpot = spots.find((s) => ['交通', '交通移動', '辦理手續'].includes(s.category));
+          targetSpot = spots.find(
+            (s) =>
+              isFlightOrTransitMoveCategory(s.category) ||
+              isHubOrTransitCategory(s.category) ||
+              isFlightOrIntercitySpot(s) ||
+              ['交通', '交通移動', '辦理手續'].includes(s.category)
+          );
         }
       }
 
@@ -3375,7 +3541,7 @@
         const curStartMins = parseTimeToMinutes(spot.time);
         const timeRangeLabel =
           explicitDurationMins && curStartMins !== null
-            ? `${escapeHtml(spot.time)} - ${formatExactMinutesToTime(curStartMins + explicitDurationMins)}`
+            ? `${escapeHtml(spot.time)} - ${formatExactMinutesToTime(curStartMins + explicitDurationMins, true)}`
             : escapeHtml(spot.time || '--:--');
         const durationBadgeText = explicitDurationMins ? formatDurationBadgeText(explicitDurationMins) : '';
         let hasFixedConflict = false;
@@ -3398,23 +3564,24 @@
               : buildNoCoordTransitConnectorHtml(spot)
             : '';
 
+        const safeSpotId = escapeHtml(spot.id);
         return `
-          <article class="relative pl-9 sm:pl-12 group min-w-0 ${isPlanBSpot(spot) ? 'opacity-80' : ''}" data-spot-card="${spot.id}">
+          <article class="relative pl-9 sm:pl-12 group min-w-0 ${isPlanBSpot(spot) ? 'opacity-80' : ''}" data-spot-card="${safeSpotId}">
             <!-- Timeline Dot -->
             <div class="absolute left-[7px] sm:left-[11px] top-4 w-[18px] h-[18px] rounded-full ${isCompleted ? 'bg-forest-sage border-2 border-forest-sage text-white' : 'bg-cream-50 border-2 border-cream-300'} flex items-center justify-center z-10 transition-colors">
               ${isCompleted ? '<span class="text-[10px] font-bold leading-none">✓</span>' : `<span class="w-2.5 h-2.5 rounded-full ${meta.dot}"></span>`}
             </div>
 
             <!-- Card -->
-            <div class="rounded-2xl ${isCompleted ? 'bg-forest-sage-soft/35 border-forest-sage/30' : 'bg-cream-100/65 hover:bg-cream-100 border-cream-300/80'} border p-4 sm:p-5 transition-all">
-              <div class="flex items-start justify-between gap-2">
+            <div class="rounded-2xl ${isCompleted ? 'bg-forest-sage-soft/35 border-forest-sage/30' : 'bg-cream-100/65 hover:bg-cream-100 border-cream-300/80'} border p-3.5 sm:p-5 transition-all">
+              <div class="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-2.5 sm:gap-2">
                 <div class="flex flex-wrap items-center gap-2 min-w-0 flex-1">
                   <button
                     type="button"
-                    data-spot-drag-handle="${spot.id}"
-                    title="按住拖曳調整順序，或拖至上方天數標籤跨日移動"
+                    data-spot-drag-handle="${safeSpotId}"
+                    title="按住拖曳調整當日順序"
                     aria-label="拖曳調整「${escapeHtml(spot.name)}」順序"
-                    class="spot-drag-handle inline-flex items-center justify-center w-6 h-7 rounded-lg text-ink-light hover:text-forest-sage-dark hover:bg-forest-sage-soft/80 transition-colors shrink-0"
+                    class="spot-drag-handle inline-flex items-center justify-center w-7 h-8 sm:w-6 sm:h-7 rounded-lg text-ink-light hover:text-forest-sage-dark hover:bg-forest-sage-soft/80 transition-colors shrink-0"
                   >
                     <svg class="w-3.5 h-3.5" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">
                       <circle cx="5.5" cy="3.5" r="1.2" />
@@ -3427,7 +3594,7 @@
                   </button>
                   <input
                     type="checkbox"
-                    data-toggle-spot-completed="${spot.id}"
+                    data-toggle-spot-completed="${safeSpotId}"
                     ${isCompleted ? 'checked' : ''}
                     title="${isCompleted ? '取消完成標記' : '標記為完成'}"
                     aria-label="標記「${escapeHtml(spot.name)}」為完成"
@@ -3452,7 +3619,7 @@
                       : ''
                   }
                   <span class="text-[11px] font-medium px-2.5 py-0.5 rounded-full ${meta.bg} ${meta.text}">
-                    ${escapeHtml(spot.category || '景點')}${!needsLoc ? ' · 免定位' : ''}
+                    ${escapeHtml(spot.category || '景點體驗')}${!needsLoc ? ' · 免定位' : ''}
                   </span>
                   ${
                     spot.mealType
@@ -3472,9 +3639,20 @@
                       ? '<span class="inline-flex items-center gap-1 text-[10px] px-2 py-0.5 rounded-full bg-cream-200 text-ink-muted border border-dashed border-ink-light font-medium" title="彈性備案：不計入主線路線優化與時間順推">🔄 備案 Plan B</span>'
                       : ''
                   }
+                  ${buildBookingStatusBadgeHtml(spot.bookingStatus, spot.costSplitNote)}
                   ${
-                    spot.closingNote
-                      ? `<span class="inline-flex items-center gap-1 text-[10px] px-2 py-0.5 rounded-full bg-forest-rose-soft text-forest-rose-dark border border-forest-rose/25" title="關門／截止提醒">⏳ ${escapeHtml(spot.closingNote)}</span>`
+                    spot.parkingInfo
+                      ? `<span class="inline-flex items-center gap-1 text-[10px] px-2 py-0.5 rounded-full bg-forest-slate-soft text-forest-slate-dark border border-forest-slate/25" title="停車資訊">🅿️ ${escapeHtml(spot.parkingInfo)}</span>`
+                      : ''
+                  }
+                  ${
+                    spot.tollInfo
+                      ? `<span class="inline-flex items-center gap-1 text-[10px] px-2 py-0.5 rounded-full bg-forest-slate-soft text-forest-slate-dark border border-forest-slate/25" title="過路費／油費備忘">🛣️ ${escapeHtml(spot.tollInfo)}</span>`
+                      : ''
+                  }
+                  ${
+                    spot.cutoffAlert || spot.closingNote
+                      ? `<span class="inline-flex items-center gap-1 text-[10px] px-2 py-0.5 rounded-full bg-forest-rose-soft text-forest-rose-dark border border-forest-rose/25" title="關門／截止提醒">⏳ ${escapeHtml(spot.cutoffAlert || spot.closingNote)}</span>`
                       : ''
                   }
                   ${
@@ -3489,23 +3667,23 @@
                   }
                 </div>
 
-                <!-- Actions: Reorder Up/Down + Edit + Delete -->
-                <div class="flex items-center gap-0.5 shrink-0 sm:opacity-80 sm:group-hover:opacity-100 transition-opacity">
+                <!-- Actions: Reorder Up/Down + Edit + Delete (Full-width touch-friendly row on mobile) -->
+                <div class="flex items-center gap-1.5 sm:gap-0.5 pt-2 sm:pt-0 border-t border-cream-200/80 sm:border-t-0 shrink-0 sm:opacity-80 sm:group-hover:opacity-100 transition-opacity">
                   <button
                     type="button"
-                    data-move-spot-up="${spot.id}"
+                    data-move-spot-up="${safeSpotId}"
                     title="上移"
                     ${idx === 0 ? 'disabled' : ''}
-                    class="px-1.5 py-1 rounded-lg text-[11px] text-ink-muted hover:text-forest-sage-dark hover:bg-forest-sage-soft transition-colors disabled:opacity-30 disabled:pointer-events-none"
+                    class="min-h-[38px] min-w-[38px] sm:min-h-0 sm:min-w-0 inline-flex items-center justify-center px-2 sm:px-1.5 py-1 rounded-xl sm:rounded-lg text-xs sm:text-[11px] bg-cream-50/80 sm:bg-transparent border border-cream-300/70 sm:border-0 text-ink-muted hover:text-forest-sage-dark hover:bg-forest-sage-soft transition-colors disabled:opacity-30 disabled:pointer-events-none"
                   >
                     ▲
                   </button>
                   <button
                     type="button"
-                    data-move-spot-down="${spot.id}"
+                    data-move-spot-down="${safeSpotId}"
                     title="下移"
                     ${idx === displaySpots.length - 1 ? 'disabled' : ''}
-                    class="px-1.5 py-1 rounded-lg text-[11px] text-ink-muted hover:text-forest-sage-dark hover:bg-forest-sage-soft transition-colors disabled:opacity-30 disabled:pointer-events-none"
+                    class="min-h-[38px] min-w-[38px] sm:min-h-0 sm:min-w-0 inline-flex items-center justify-center px-2 sm:px-1.5 py-1 rounded-xl sm:rounded-lg text-xs sm:text-[11px] bg-cream-50/80 sm:bg-transparent border border-cream-300/70 sm:border-0 text-ink-muted hover:text-forest-sage-dark hover:bg-forest-sage-soft transition-colors disabled:opacity-30 disabled:pointer-events-none"
                   >
                     ▼
                   </button>
@@ -3513,9 +3691,9 @@
                     spot.refImageRef
                       ? `<button
                           type="button"
-                          data-view-spot-ref="${spot.id}"
+                          data-view-spot-ref="${safeSpotId}"
                           title="檢視景點參考圖／截圖"
-                          class="p-1.5 rounded-lg text-ink-muted hover:text-forest-sage-dark hover:bg-forest-sage-soft transition-colors text-xs leading-none"
+                          class="min-h-[38px] min-w-[38px] sm:min-h-0 sm:min-w-0 inline-flex items-center justify-center p-1.5 rounded-xl sm:rounded-lg bg-cream-50/80 sm:bg-transparent border border-cream-300/70 sm:border-0 text-ink-muted hover:text-forest-sage-dark hover:bg-forest-sage-soft transition-colors text-sm sm:text-xs leading-none"
                         >
                           📷
                         </button>`
@@ -3523,17 +3701,17 @@
                   }
                   <button
                     type="button"
-                    data-spot-expense="${spot.id}"
+                    data-spot-expense="${safeSpotId}"
                     title="以此項目快速記帳"
-                    class="p-1.5 rounded-lg text-ink-muted hover:text-forest-ochre-dark hover:bg-forest-ochre-soft transition-colors text-xs leading-none"
+                    class="min-h-[38px] min-w-[38px] sm:min-h-0 sm:min-w-0 inline-flex items-center justify-center p-1.5 rounded-xl sm:rounded-lg bg-cream-50/80 sm:bg-transparent border border-cream-300/70 sm:border-0 text-ink-muted hover:text-forest-ochre-dark hover:bg-forest-ochre-soft transition-colors text-sm sm:text-xs leading-none"
                   >
                     💰
                   </button>
                   <button
                     type="button"
-                    data-edit-spot="${spot.id}"
+                    data-edit-spot="${safeSpotId}"
                     title="編輯景點"
-                    class="p-1.5 rounded-lg text-ink-muted hover:text-ink hover:bg-cream-200 transition-colors"
+                    class="min-h-[38px] min-w-[38px] sm:min-h-0 sm:min-w-0 inline-flex items-center justify-center p-1.5 rounded-xl sm:rounded-lg bg-cream-50/80 sm:bg-transparent border border-cream-300/70 sm:border-0 text-ink-muted hover:text-ink hover:bg-cream-200 transition-colors"
                   >
                     <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
                       <path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7" />
@@ -3542,9 +3720,9 @@
                   </button>
                   <button
                     type="button"
-                    data-delete-spot="${spot.id}"
+                    data-delete-spot="${safeSpotId}"
                     title="刪除景點"
-                    class="p-1.5 rounded-lg text-ink-muted hover:text-forest-rose-dark hover:bg-forest-rose-soft transition-colors"
+                    class="ml-auto sm:ml-1 min-h-[38px] min-w-[38px] sm:min-h-0 sm:min-w-0 inline-flex items-center justify-center p-1.5 rounded-xl sm:rounded-lg bg-cream-50/80 sm:bg-transparent border border-forest-rose/30 sm:border-0 text-ink-muted hover:text-forest-rose-dark hover:bg-forest-rose-soft transition-colors"
                   >
                     <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
                       <polyline points="3 6 5 6 21 6" />
@@ -3623,7 +3801,7 @@
                       </div>
                       <button
                         type="button"
-                        data-spot-expense="${spot.id}"
+                        data-spot-expense="${safeSpotId}"
                         class="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg text-[11px] font-medium bg-cream-50 hover:bg-forest-ochre hover:text-white text-forest-ochre-dark border border-forest-ochre/30 transition-colors shrink-0"
                       >
                         💰 以實際餐點記帳
@@ -3743,7 +3921,7 @@
                     <label class="flex items-center gap-3 cursor-pointer flex-1 min-w-0">
                       <input
                         type="checkbox"
-                        data-toggle-pack="${item.id}"
+                        data-toggle-pack="${escapeHtml(item.id)}"
                         class="forest-checkbox"
                         ${item.checked ? 'checked' : ''}
                       />
@@ -3754,13 +3932,13 @@
                       </span>
                       ${
                         Number(item.qty) > 1
-                          ? `<span class="text-[11px] px-1.5 py-0.5 rounded-md bg-cream-200 text-ink-muted shrink-0">×${item.qty}</span>`
+                          ? `<span class="text-[11px] px-1.5 py-0.5 rounded-md bg-cream-200 text-ink-muted shrink-0">×${escapeHtml(item.qty)}</span>`
                           : ''
                       }
                     </label>
                     <button
                       type="button"
-                      data-delete-pack="${item.id}"
+                      data-delete-pack="${escapeHtml(item.id)}"
                       title="刪除項目"
                       class="p-1 rounded-lg text-ink-light hover:text-forest-rose-dark hover:bg-forest-rose-soft sm:opacity-0 sm:group-hover:opacity-100 transition-all"
                     >
@@ -3989,9 +4167,10 @@
     if (!previewEl) return;
     const amt = Number(amtInput.value) || 0;
 
-    if (amt > 0 && cur !== 'MOP') {
-      const convertedMop = amt * getRateToMop(cur);
-      previewEl.textContent = `約 ${formatMop(convertedMop)}`;
+    const home = getHomeCurrency();
+    if (amt > 0 && cur !== home) {
+      const convertedHome = amt * getRateToHome(cur);
+      previewEl.textContent = `約 ${formatCurrency(convertedHome)}`;
       previewEl.classList.remove('hidden');
     } else {
       previewEl.classList.add('hidden');
@@ -4104,8 +4283,10 @@
     renderCurrencyControls();
 
     const trip = getActiveTrip();
+    const home = getHomeCurrency();
+    const homeName = CURRENCIES[home]?.name || home;
     const local = getLocalCurrency();
-    const totalMop = trip.expenses.reduce((sum, e) => sum + getExpenseInMop(e), 0);
+    const totalHome = trip.expenses.reduce((sum, e) => sum + getExpenseInHomeCurrency(e), 0);
     const budget = Number(trip.budget) || 0;
 
     // Group expenses strictly by their recorded currency (never mix MOP/HKD raw numbers into local currency!)
@@ -4113,25 +4294,27 @@
     for (const item of trip.expenses) {
       const code = CURRENCIES[item.currency] ? item.currency : local;
       const amt = Number(item.amount) || 0;
-      const prev = byCurrency.get(code) || { raw: 0, mop: 0 };
+      const prev = byCurrency.get(code) || { raw: 0, homeVal: 0 };
       prev.raw += amt;
-      prev.mop += getExpenseInMop(item);
+      prev.homeVal += getExpenseInHomeCurrency(item);
       byCurrency.set(code, prev);
     }
 
-    const localEntry = byCurrency.get(local) || { raw: 0, mop: 0 };
-    const home = getHomeCurrency();
+    const localEntry = byCurrency.get(local) || { raw: 0, homeVal: 0 };
     const primaryLabelEl = document.getElementById('expense-local-primary-label');
     const primaryTotalEl = document.getElementById('expense-local-primary-total');
     const localMopSubEl = document.getElementById('expense-local-mop-sub');
     const otherBoxEl = document.getElementById('expense-other-currencies-box');
     const subtotalsEl = document.getElementById('expense-currency-subtotals');
     const finalTotalBoxEl = document.getElementById('expense-final-total-box');
+    const finalTotalLabelEl = document.getElementById('expense-final-total-label');
 
-    // Section 2: Other currencies / pre-trip bookings (MOP, HKD, etc., kept separate from local currency sum)
+    // Section 2: Other currencies / pre-trip bookings (home currency, MOP, HKD, etc., kept separate from local currency sum)
     const otherCodes = Array.from(byCurrency.keys())
       .filter((c) => c !== local)
       .sort((a, b) => {
+        if (a === home) return -1;
+        if (b === home) return 1;
         if (a === 'MOP') return -1;
         if (b === 'MOP') return 1;
         if (a === 'HKD') return -1;
@@ -4157,11 +4340,14 @@
       } else {
         localMopSubEl.classList.remove('hidden');
         localMopSubEl.textContent =
-          local === 'MOP' ? '澳門元原幣小計' : `折合約 ${formatMopShort(localEntry.mop)}`;
+          local === home ? `${homeName}原幣小計` : `折合約 ${formatShortAmount(localEntry.homeVal, home)}`;
       }
     }
     if (finalTotalBoxEl) {
       finalTotalBoxEl.classList.toggle('hidden', isSameCurrencySingle);
+    }
+    if (finalTotalLabelEl) {
+      finalTotalLabelEl.textContent = `旅程總支出（折合${homeName}）`;
     }
 
     if (otherBoxEl && subtotalsEl) {
@@ -4170,11 +4356,11 @@
           .map((code) => {
             const entry = byCurrency.get(code);
             const curName = CURRENCIES[code]?.name || code;
-            if (code === 'MOP') {
+            if (code === home) {
               return `
                 <div class="flex items-center justify-between gap-2">
                   <span class="text-ink-muted">${escapeHtml(code)} ${escapeHtml(curName)}（原幣）</span>
-                  <span class="num-display font-semibold text-ink whitespace-nowrap">${escapeHtml(formatMopShort(entry.raw))}</span>
+                  <span class="num-display font-semibold text-ink whitespace-nowrap">${escapeHtml(formatShortAmount(entry.raw, home))}</span>
                 </div>
               `;
             }
@@ -4183,7 +4369,7 @@
                 <span class="text-ink-muted">${escapeHtml(code)} ${escapeHtml(curName)}</span>
                 <span class="num-display text-ink text-right whitespace-nowrap">
                   <span class="font-semibold">${escapeHtml(formatMoney(entry.raw, code))}</span>
-                  <span class="text-[11px] text-ink-muted ml-1">（折合約 ${escapeHtml(formatMopShort(entry.mop))}）</span>
+                  <span class="text-[11px] text-ink-muted ml-1">（折合約 ${escapeHtml(formatShortAmount(entry.homeVal, home))}）</span>
                 </span>
               </div>
             `;
@@ -4196,15 +4382,15 @@
       }
     }
 
-    // Section 3: Final Trip Total in MOP
-    document.getElementById('expense-total-display').textContent = formatMopShort(totalMop);
+    // Section 3: Final Trip Total in Home Currency
+    document.getElementById('expense-total-display').textContent = formatShortAmount(totalHome, home);
     document.getElementById('expense-count-badge').textContent = `共 ${trip.expenses.length} 筆紀錄`;
 
     const travelers = normalizeTripTravelers(trip);
     const perPersonEl = document.getElementById('expense-per-person-badge');
     if (perPersonEl) {
-      if (travelers.total > 1 && totalMop > 0) {
-        perPersonEl.textContent = `· 人均約 ${formatMopShort(totalMop / travelers.total)} / 人`;
+      if (travelers.total > 1 && totalHome > 0) {
+        perPersonEl.textContent = `· 人均約 ${formatShortAmount(totalHome / travelers.total, home)} / 人`;
         perPersonEl.classList.remove('hidden');
       } else {
         perPersonEl.classList.add('hidden');
@@ -4229,8 +4415,8 @@
 
     const localEqEl = document.getElementById('expense-local-equivalent');
     if (localEqEl) {
-      if (local !== 'MOP') {
-        localEqEl.textContent = `匯率 1 ${local} = ${getRateToMop(local)} MOP`;
+      if (local !== home) {
+        localEqEl.textContent = `匯率 1 ${local} = ${getExchangeRate()} ${home}`;
       } else {
         localEqEl.textContent = '包含所有外幣折算合計';
       }
@@ -4246,18 +4432,18 @@
     const statusLabel = document.getElementById('budget-status-label');
 
     if (budget > 0) {
-      const ratio = Math.min(Math.round((totalMop / budget) * 100), 100);
-      const diff = budget - totalMop;
+      const ratio = Math.min(Math.round((totalHome / budget) * 100), 100);
+      const diff = budget - totalHome;
       bar.style.width = `${ratio}%`;
       if (diff >= 0) {
         bar.className = 'h-full rounded-full bg-forest-sage transition-all duration-500';
-        statusLabel.textContent = `已使用預算 ${Math.round((totalMop / budget) * 100)}%`;
-        remainingText.textContent = `尚餘 ${formatMopShort(diff)}`;
+        statusLabel.textContent = `已使用預算 ${Math.round((totalHome / budget) * 100)}%`;
+        remainingText.textContent = `尚餘 ${formatShortAmount(diff, home)}`;
         remainingText.className = 'num-display font-medium text-forest-sage-dark whitespace-nowrap';
       } else {
         bar.className = 'h-full rounded-full bg-forest-rose transition-all duration-500';
         statusLabel.textContent = '已超出預算';
-        remainingText.textContent = `超支 ${formatMopShort(Math.abs(diff))}`;
+        remainingText.textContent = `超支 ${formatShortAmount(Math.abs(diff), home)}`;
         remainingText.className = 'num-display font-medium text-forest-rose-dark whitespace-nowrap';
       }
     } else {
@@ -4268,23 +4454,24 @@
     }
 
     // Category Breakdown: Default to Local Currency (never mixing other currencies' raw numbers),
-    // with 1-click toggle to All-in-MOP view
+    // with 1-click toggle to All-in-Home view
     const modeToggle = document.getElementById('expense-breakdown-mode-toggle');
     const btnLocal = document.getElementById('btn-breakdown-local');
     const btnMop = document.getElementById('btn-breakdown-mop');
     const hintEl = document.getElementById('expense-breakdown-hint');
     const unitBadgeEl = document.getElementById('expense-breakdown-unit-badge');
-    const effectiveMode = local === 'MOP' ? 'mop' : uiState.expenseBreakdownMode;
-    const displayUnitCode = effectiveMode === 'local' ? local : 'MOP';
+    const effectiveMode = local === home ? 'mop' : uiState.expenseBreakdownMode;
+    const displayUnitCode = effectiveMode === 'local' ? local : home;
 
     if (unitBadgeEl) {
       unitBadgeEl.textContent = `單位：${displayUnitCode}`;
     }
     if (modeToggle) {
-      modeToggle.classList.toggle('hidden', local === 'MOP');
+      modeToggle.classList.toggle('hidden', local === home);
     }
     if (btnLocal && btnMop) {
       btnLocal.textContent = `當地 (${local})`;
+      btnMop.textContent = `全幣別折合 ${home}`;
       const isLocalMode = effectiveMode === 'local';
       btnLocal.className = isLocalMode
         ? 'px-2.5 py-1 rounded-lg font-medium transition-colors bg-cream-50 text-ink shadow-xs'
@@ -4294,13 +4481,13 @@
         : 'px-2.5 py-1 rounded-lg font-medium transition-colors text-ink-muted hover:text-ink';
     }
     if (hintEl) {
-      if (local === 'MOP' && otherCodes.length === 0) {
+      if (local === home && otherCodes.length === 0) {
         hintEl.classList.add('hidden');
       } else if (effectiveMode === 'local' && otherCodes.length > 0) {
-        hintEl.textContent = `不含 ${otherCodes.join(' / ')} 原幣，可切換「全幣別折合 MOP」檢視全額`;
+        hintEl.textContent = `不含 ${otherCodes.join(' / ')} 原幣，可切換「全幣別折合 ${home}」檢視全額`;
         hintEl.classList.remove('hidden');
-      } else if (effectiveMode === 'mop' && (local !== 'MOP' || otherCodes.length > 0)) {
-        hintEl.textContent = '已將所有幣別依匯率折算為澳門元統計';
+      } else if (effectiveMode === 'mop' && (local !== home || otherCodes.length > 0)) {
+        hintEl.textContent = `已將所有幣別依匯率折算為${homeName}統計`;
         hintEl.classList.remove('hidden');
       } else {
         hintEl.classList.add('hidden');
@@ -4322,11 +4509,11 @@
           pct = localEntry.raw > 0 ? Math.round((sumLocal / localEntry.raw) * 100) : 0;
           amountDisplay = formatShortAmount(sumLocal, local);
         } else {
-          const sumMop = trip.expenses
+          const sumHome = trip.expenses
             .filter((e) => e.category === cat)
-            .reduce((acc, e) => acc + getExpenseInMop(e), 0);
-          pct = totalMop > 0 ? Math.round((sumMop / totalMop) * 100) : 0;
-          amountDisplay = formatShortAmount(sumMop, 'MOP');
+            .reduce((acc, e) => acc + getExpenseInHomeCurrency(e), 0);
+          pct = totalHome > 0 ? Math.round((sumHome / totalHome) * 100) : 0;
+          amountDisplay = formatShortAmount(sumHome, home);
         }
 
         return `
@@ -4390,8 +4577,8 @@
       .map((item) => {
         const meta = EXPENSE_CATEGORIES[item.category] || EXPENSE_CATEGORIES['其他'];
         const itemCur = CURRENCIES[item.currency] ? item.currency : local;
-        const convertedMop = getExpenseInMop(item);
-        const isNotMop = itemCur !== 'MOP';
+        const convertedHome = getExpenseInHomeCurrency(item);
+        const isNotHome = itemCur !== home;
 
         return `
           <div class="py-3.5 flex items-center justify-between gap-3 group">
@@ -4417,21 +4604,21 @@
                 <div class="num-display text-base sm:text-lg font-bold text-ink leading-tight whitespace-nowrap">
                   ${escapeHtml(itemCur === 'MOP' ? formatMopShort(item.amount) : formatMoney(item.amount, itemCur))}
                   ${
-                    isNotMop
+                    isNotHome
                       ? `<span class="text-[10px] font-medium text-ink-light ml-0.5">${escapeHtml(itemCur)}</span>`
                       : ''
                   }
                 </div>
                 ${
-                  isNotMop
-                    ? `<div class="num-display text-[11px] text-ink-muted mt-0.5 whitespace-nowrap">折合約 ${escapeHtml(formatMopShort(convertedMop))}</div>`
-                    : `<div class="text-[10px] text-ink-light mt-0.5">澳門元結算</div>`
+                  isNotHome
+                    ? `<div class="num-display text-[11px] text-ink-muted mt-0.5 whitespace-nowrap">折合約 ${escapeHtml(formatShortAmount(convertedHome, home))}</div>`
+                    : `<div class="text-[10px] text-ink-light mt-0.5">${escapeHtml(homeName)}結算</div>`
                 }
               </div>
               <div class="flex items-center gap-0.5 sm:opacity-60 sm:group-hover:opacity-100 transition-opacity">
                 <button
                   type="button"
-                  data-edit-expense="${item.id}"
+                  data-edit-expense="${escapeHtml(item.id)}"
                   title="編輯紀錄"
                   class="p-1.5 rounded-lg text-ink-muted hover:text-ink hover:bg-cream-200 transition-colors"
                 >
@@ -4442,7 +4629,7 @@
                 </button>
                 <button
                   type="button"
-                  data-delete-expense="${item.id}"
+                  data-delete-expense="${escapeHtml(item.id)}"
                   title="刪除紀錄"
                   class="p-1.5 rounded-lg text-ink-muted hover:text-forest-rose-dark hover:bg-forest-rose-soft transition-colors"
                 >
@@ -4491,7 +4678,7 @@
     const customList = loadCustomSpotCategories();
     const allKnown = [...DEFAULT_SPOT_CATEGORY_NAMES, ...customList];
     const targetVal =
-      selectedValue && selectedValue !== ADD_CUSTOM_CATEGORY_SENTINEL ? String(selectedValue).trim() : '景點';
+      selectedValue && selectedValue !== ADD_CUSTOM_CATEGORY_SENTINEL ? String(selectedValue).trim() : '景點體驗';
 
     let html = DEFAULT_SPOT_CATEGORY_NAMES.map(
       (cat) => `<option value="${escapeHtml(cat)}">${escapeHtml(cat)}</option>`
@@ -4509,7 +4696,7 @@
 
     html += `<option value="${ADD_CUSTOM_CATEGORY_SENTINEL}">＋ 自設類別...</option>`;
     selectEl.innerHTML = html;
-    selectEl.value = targetVal || '景點';
+    selectEl.value = targetVal || '景點體驗';
     lastValidSpotCategory = selectEl.value;
     updateSpotLocationFieldState(selectEl.value);
   }
@@ -4724,7 +4911,7 @@
     for (const trip of store.trips || []) {
       for (const spot of trip.itinerary || []) {
         if (spot.category === targetName) {
-          spot.category = '景點';
+          spot.category = '景點體驗';
           affectedSpots++;
         }
       }
@@ -4732,7 +4919,7 @@
 
     if (editingCustomCategoryName === targetName) editingCustomCategoryName = null;
     const selectEl = document.getElementById('spot-category');
-    const nextSelected = selectEl?.value === targetName ? '景點' : selectEl?.value || '景點';
+    const nextSelected = selectEl?.value === targetName ? '景點體驗' : selectEl?.value || '景點體驗';
     populateSpotCategorySelect(nextSelected);
     renderCustomCategoryManagerList();
     if (affectedSpots > 0) {
@@ -4741,7 +4928,7 @@
     }
     showToast(
       affectedSpots > 0
-        ? `已刪除「${targetName}」，${affectedSpots} 個原使用此類別的行程已安全回退為「景點」`
+        ? `已刪除「${targetName}」，${affectedSpots} 個原使用此類別的行程已安全回退為「景點體驗」`
         : `已刪除自設類別「${targetName}」`,
       'info'
     );
@@ -4853,6 +5040,8 @@
       if (tollEl) tollEl.value = '';
       if (mealTypeEl) mealTypeEl.value = '';
       if (actualMealEl) actualMealEl.value = '';
+      const alsoChkNew = document.getElementById('spot-also-dining');
+      if (alsoChkNew) alsoChkNew.checked = false;
       document.getElementById('spot-notes').value = '';
       initSpotCostSplitUi(null);
       applySpotModalContextMode('景點體驗', { isEdit: false });
@@ -4867,6 +5056,7 @@
     const modal = document.getElementById('spot-modal');
     modal.classList.add('hidden');
     modal.classList.remove('flex');
+    resetSpotRefImageDraft();
   }
 
   // ==================== MODAL: TRIP CREATE / EDIT, CITY AUTOCOMPLETE & DELETE ====================
@@ -5182,11 +5372,14 @@
       const stayM = parseStayMinutes(s);
       const openM = parseTimeToMinutes(s.openTime);
       const closeM = parseTimeToMinutes(s.closeTime);
-      if (openM !== null && startM < openM) {
+      const isOvernightVenue = openM !== null && closeM !== null && closeM <= openM;
+      const effectiveCloseM = isOvernightVenue ? closeM + 1440 : closeM;
+      const effectiveStartM = isOvernightVenue && startM < closeM ? startM + 1440 : startM;
+      if (openM !== null && effectiveStartM < openM) {
         conflicts.push(`「${s.name}」預計 ${s.time} 抵達，早於開始營業時間 ${s.openTime}`);
       }
-      if (closeM !== null && startM + stayM > closeM) {
-        conflicts.push(`「${s.name}」預計停留至 ${formatExactMinutesToTime(startM + stayM)}，晚於打烊時間 ${s.closeTime}`);
+      if (effectiveCloseM !== null && effectiveStartM + stayM > effectiveCloseM) {
+        conflicts.push(`「${s.name}」預計停留至 ${formatExactMinutesToTime(effectiveStartM + stayM, true)}，晚於打烊時間 ${s.closeTime}`);
       }
     }
 
@@ -5395,7 +5588,7 @@
           <span class="font-mono font-semibold text-forest-sage-dark">${escapeHtml(spot.time || '--:--')}</span>
           <span class="font-serif font-semibold truncate">${escapeHtml(spot.name)}</span>
         </div>
-        <div class="text-[10px] text-ink-muted" data-ghost-hint>拖曳至目標位置，或移至上方 Day 標籤跨日</div>
+        <div class="text-[10px] text-ink-muted" data-ghost-hint>拖曳至目標位置以調整順序</div>
       `;
       ghost.style.left = `${Math.min(window.innerWidth - 220, Math.max(12, e.clientX - 28))}px`;
       ghost.style.top = `${Math.max(12, e.clientY - 26)}px`;
@@ -5474,7 +5667,7 @@
         return;
       }
 
-      if (hintEl) hintEl.textContent = '拖曳至目標位置，或移至上方 Day 標籤跨日';
+      if (hintEl) hintEl.textContent = '拖曳至目標位置以調整順序';
     });
 
     window.addEventListener('pointerup', () => {
@@ -5522,10 +5715,20 @@
     });
 
     if (targetTab === 'explore') {
+      if (dirtyTabs.explore) {
+        dirtyTabs.explore = false;
+        window.TravelAdvisor?.refreshTripAnchors?.();
+      }
       window.TravelMapUI?.onExploreTabShown?.();
     } else if (targetTab === 'journal') {
-      ensureJournalExtraFontsLoaded();
-      renderJournalPreview();
+      const activeFontId = getActiveJournalFontId();
+      if (JOURNAL_HANDWRITING_FONTS[activeFontId]?.needsExtraFonts) {
+        ensureJournalExtraFontsLoaded();
+      }
+      dirtyTabs.journal = false;
+      window.TravelJournal?.render?.();
+    } else if (targetTab === 'manager') {
+      flushActiveManagerSubTab();
     }
   }
 
@@ -5547,6 +5750,7 @@
     const smartTrigger = document.getElementById('btn-smart-schedule-menu');
     if (smartMenu) smartMenu.classList.add('hidden');
     if (smartTrigger) smartTrigger.setAttribute('aria-expanded', 'false');
+    flushActiveManagerSubTab();
   }
 
   // ==================== EVENT BINDINGS ====================
@@ -5716,10 +5920,16 @@
           }
         }
 
+        const movedOrphans = clampOrphanedSpotsAfterDateChange(trip);
         saveState();
         renderAll();
         closeTripModal();
-        showToast('已更新旅程資訊（歷史記帳紀錄不受影響）', 'success');
+        showToast(
+          movedOrphans > 0
+            ? `已更新旅程，並將 ${movedOrphans} 個超出天數的行程移至 Day ${getTripDays()}`
+            : '已更新旅程資訊（歷史記帳紀錄不受影響）',
+          movedOrphans > 0 ? 'warning' : 'success'
+        );
         if (currencyChanged) {
           syncLiveExchangeRate({ allowCacheFallback: true });
         }
@@ -5776,11 +5986,15 @@
     });
 
     // Trip Title & Dates (Inline quick edit)
+    let titleInputTimer = null;
     document.getElementById('trip-title-input').addEventListener('input', (e) => {
       const trip = getActiveTrip();
       trip.title = e.target.value;
-      saveState();
-      renderTripSwitcher();
+      clearTimeout(titleInputTimer);
+      titleInputTimer = setTimeout(() => {
+        saveState();
+        renderTripSwitcher();
+      }, 300);
     });
 
     document.getElementById('trip-start-date').addEventListener('change', (e) => {
@@ -5789,8 +6003,12 @@
       if (trip.endDate && trip.endDate < trip.startDate) {
         trip.endDate = trip.startDate;
       }
+      const movedOrphans = clampOrphanedSpotsAfterDateChange(trip);
       saveState();
       renderAll();
+      if (movedOrphans > 0) {
+        showToast(`行程天數縮短，已將 ${movedOrphans} 個超出天數的景點移至 Day ${getTripDays()}`, 'warning', { durationMs: 5000 });
+      }
     });
 
     document.getElementById('trip-end-date').addEventListener('change', (e) => {
@@ -5801,8 +6019,12 @@
         return;
       }
       trip.endDate = e.target.value;
+      const movedOrphans = clampOrphanedSpotsAfterDateChange(trip);
       saveState();
       renderAll();
+      if (movedOrphans > 0) {
+        showToast(`行程天數縮短，已將 ${movedOrphans} 個超出天數的景點移至 Day ${getTripDays()}`, 'warning', { durationMs: 5000 });
+      }
     });
 
     // Itinerary: Single-Row Day Stepper & Dropdown
@@ -5973,7 +6195,7 @@
       }
     });
 
-    document.getElementById('btn-toggle-category-manager')?.addEventListener('click', () => {
+    document.getElementById('btn-manage-custom-categories')?.addEventListener('click', () => {
       const panel = document.getElementById('spot-category-manager-panel');
       const isHidden = !panel || panel.classList.contains('hidden');
       setCustomCategoryManagerOpen(isHidden);
@@ -6073,131 +6295,173 @@
       syncDurationPresetPills(e.target.value);
     });
 
+    let isSavingSpot = false;
     document.getElementById('spot-form').addEventListener('submit', async (e) => {
       e.preventDefault();
-      const trip = getActiveTrip();
-      const editId = document.getElementById('spot-edit-id').value;
-      const rawCat = document.getElementById('spot-category').value;
-      const safeCat = rawCat && rawCat !== ADD_CUSTOM_CATEGORY_SENTINEL ? rawCat : lastValidSpotCategory || '景點體驗';
-      const cutoffVal = document.getElementById('spot-cutoff-alert')?.value.trim() || '';
-      const rawDurationMins = normalizeDurationMins(document.getElementById('spot-duration-mins')?.value);
-      const durationMins = rawDurationMins ?? (SPOT_CATEGORIES[safeCat]?.defaultDurationMins || null);
-      const isFixed = Boolean(document.getElementById('spot-is-fixed')?.checked);
-      const openTime = document.getElementById('spot-open-time')?.value || '';
-      const closeTime = document.getElementById('spot-close-time')?.value || '';
-      const spotData = {
-        day: Number(document.getElementById('spot-day').value) || 1,
-        time: document.getElementById('spot-time').value,
-        durationMins,
-        isFixed,
-        openTime,
-        closeTime,
-        name: document.getElementById('spot-name').value.trim(),
-        category: safeCat,
-        location: document.getElementById('spot-location').value.trim(),
-        planB: document.getElementById('spot-plan-b')?.value.trim() || '',
-        isPlanB: Boolean(document.getElementById('spot-is-plan-b')?.checked),
-        alertNote: document.getElementById('spot-alert-note')?.value.trim() || '',
-        cutoffAlert: cutoffVal,
-        closingNote: cutoffVal,
-        bookingStatus: document.getElementById('spot-booking-status')?.value || '',
-        ...readSpotCostSplitPayload(),
-        parkingInfo: document.getElementById('spot-parking-info')?.value.trim() || '',
-        tollInfo: document.getElementById('spot-toll-info')?.value.trim() || '',
-        mealType: shouldSaveSpotMealFields() ? document.getElementById('spot-meal-type')?.value || '' : '',
-        actualMeal: shouldSaveSpotMealFields() ? document.getElementById('spot-actual-meal')?.value.trim() || '' : '',
-        notes: document.getElementById('spot-notes').value.trim(),
-        includeRefInJournal: Boolean(document.getElementById('spot-include-ref-in-journal')?.checked),
-      };
+      if (isSavingSpot) return;
+      const submitBtn = document.querySelector('#spot-modal button[type="submit"][form="spot-form"], #spot-form button[type="submit"]');
+      isSavingSpot = true;
+      if (submitBtn) submitBtn.disabled = true;
 
-      if (!spotData.name) return;
+      try {
+        const trip = getActiveTrip();
+        const editId = document.getElementById('spot-edit-id').value;
+        const rawCat = document.getElementById('spot-category').value;
+        const safeCat = rawCat && rawCat !== ADD_CUSTOM_CATEGORY_SENTINEL ? rawCat : lastValidSpotCategory || '景點體驗';
+        const cutoffVal = document.getElementById('spot-cutoff-alert')?.value.trim() || '';
+        const rawDurationMins = normalizeDurationMins(document.getElementById('spot-duration-mins')?.value);
+        const durationMins = rawDurationMins ?? (SPOT_CATEGORIES[safeCat]?.defaultDurationMins || null);
+        const isFixed = Boolean(document.getElementById('spot-is-fixed')?.checked);
+        const openTime = document.getElementById('spot-open-time')?.value || '';
+        const closeTime = document.getElementById('spot-close-time')?.value || '';
+        const spotData = {
+          day: Number(document.getElementById('spot-day').value) || 1,
+          time: document.getElementById('spot-time').value,
+          durationMins,
+          isFixed,
+          openTime,
+          closeTime,
+          name: document.getElementById('spot-name').value.trim(),
+          category: safeCat,
+          location: document.getElementById('spot-location').value.trim(),
+          planB: document.getElementById('spot-plan-b')?.value.trim() || '',
+          isPlanB: Boolean(document.getElementById('spot-is-plan-b')?.checked),
+          alertNote: document.getElementById('spot-alert-note')?.value.trim() || '',
+          cutoffAlert: cutoffVal,
+          closingNote: cutoffVal,
+          bookingStatus: document.getElementById('spot-booking-status')?.value || '',
+          ...readSpotCostSplitPayload(),
+          parkingInfo: document.getElementById('spot-parking-info')?.value.trim() || '',
+          tollInfo: document.getElementById('spot-toll-info')?.value.trim() || '',
+          mealType: shouldSaveSpotMealFields() ? document.getElementById('spot-meal-type')?.value || '' : '',
+          actualMeal: shouldSaveSpotMealFields() ? document.getElementById('spot-actual-meal')?.value.trim() || '' : '',
+          notes: document.getElementById('spot-notes').value.trim(),
+          includeRefInJournal: Boolean(document.getElementById('spot-include-ref-in-journal')?.checked),
+        };
 
-      const existingSpot = editId ? trip.itinerary.find((s) => s.id === editId) : null;
-      let nextRefKey = existingSpot?.refImageRef || '';
-      let nextRefFallback = existingSpot?.refImageFallback || '';
-      if (draftSpotRefImage.removeExisting && existingSpot?.refImageRef) {
-        await window.TravelStorage?.deleteImage?.(existingSpot.refImageRef);
-        nextRefKey = '';
-        nextRefFallback = '';
-      }
-      if (draftSpotRefImage.blob) {
-        if (existingSpot?.refImageRef) {
+        if (!spotData.name) return;
+
+        const existingSpot = editId ? trip.itinerary.find((s) => s.id === editId) : null;
+        let nextRefKey = existingSpot?.refImageRef || '';
+        let nextRefFallback = existingSpot?.refImageFallback || '';
+        if (draftSpotRefImage.removeExisting && existingSpot?.refImageRef) {
           await window.TravelStorage?.deleteImage?.(existingSpot.refImageRef);
+          nextRefKey = '';
+          nextRefFallback = '';
         }
-        const resId = `spotref_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
-        if (window.TravelStorage?.saveImage) {
-          const savedImg = await window.TravelStorage.saveImage(trip.id, resId, draftSpotRefImage.blob, 'spot_ref');
-          nextRefKey = savedImg.key;
-          nextRefFallback = savedImg.fallbackDataUrl || '';
+        if (draftSpotRefImage.blob) {
+          if (existingSpot?.refImageRef) {
+            await window.TravelStorage?.deleteImage?.(existingSpot.refImageRef);
+          }
+          const resId = `spotref_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
+          if (window.TravelStorage?.saveImage) {
+            try {
+              const savedImg = await window.TravelStorage.saveImage(trip.id, resId, draftSpotRefImage.blob, 'spot_ref');
+              nextRefKey = savedImg.key;
+              nextRefFallback = savedImg.fallbackDataUrl || '';
+            } catch (imgErr) {
+              console.warn('[SpotForm] 景點參考圖儲存失敗，繼續儲存景點文字資料：', imgErr);
+              showToast('參考圖儲存失敗（儲存空間可能不足），景點文字資料已保留', 'warning');
+            }
+          }
         }
-      }
-      spotData.refImageRef = nextRefKey;
-      if (nextRefFallback) spotData.refImageFallback = nextRefFallback;
-      else delete spotData.refImageFallback;
+        spotData.refImageRef = nextRefKey;
+        if (nextRefFallback) spotData.refImageFallback = nextRefFallback;
+        else delete spotData.refImageFallback;
 
-      let savedSpotId = editId;
-      let shouldCascade = false;
+        let savedSpotId = editId;
+        let shouldCascade = false;
 
-      if (editId) {
-        const idx = trip.itinerary.findIndex((s) => s.id === editId);
-        if (idx !== -1) {
-          const prevSpot = trip.itinerary[idx];
-          const prevDur = normalizeDurationMins(prevSpot.durationMins);
-          const prevTime = prevSpot.time || '';
-          const timeChanged = (spotData.time || '') !== prevTime;
-          const durChanged = durationMins !== prevDur;
-          shouldCascade = timeChanged || durChanged;
-          trip.itinerary[idx] = { ...prevSpot, ...spotData };
-        }
-      } else {
-        savedSpotId = uid('spot');
-        trip.itinerary.push({ id: savedSpotId, ...spotData });
-        shouldCascade = Boolean(durationMins && durationMins > 0);
-      }
-
-      uiState.activeDay = spotData.day;
-
-      let cascadeResult = { shiftedCount: 0, conflict: null, snapshot: null };
-      if (shouldCascade && savedSpotId) {
-        cascadeResult = autoCascadeAfterSpotSave(trip, spotData.day, savedSpotId);
-      }
-
-      saveState();
-      renderAll();
-      window.TravelMapUI?.refresh?.();
-      closeSpotModal();
-
-      if (cascadeResult.shiftedCount > 0 && Array.isArray(cascadeResult.snapshot)) {
-        const undoSnapshot = cascadeResult.snapshot;
-        const targetDay = spotData.day;
-        showToast(`已依停留時間自動順推後續 ${cascadeResult.shiftedCount} 個行程`, 'success', {
-          actionLabel: '復原',
-          durationMs: 6500,
-          onAction: () => {
-            const activeTrip = getActiveTrip();
-            const snapMap = new Map(undoSnapshot.map((item) => [item.id, item.time]));
-            for (const s of activeTrip.itinerary || []) {
-              if (Number(s.day) === targetDay && snapMap.has(s.id)) {
-                s.time = snapMap.get(s.id);
+        if (editId) {
+          const idx = trip.itinerary.findIndex((s) => s.id === editId);
+          if (idx !== -1) {
+            const prevSpot = trip.itinerary[idx];
+            const prevDay = Number(prevSpot.day) || 1;
+            const dayChanged = spotData.day !== prevDay;
+            const prevDur = normalizeDurationMins(prevSpot.durationMins);
+            const prevTime = prevSpot.time || '';
+            const timeChanged = (spotData.time || '') !== prevTime;
+            const durChanged = durationMins !== prevDur;
+            shouldCascade = timeChanged || durChanged;
+            const updatedSpot = { ...prevSpot, ...spotData };
+            if (dayChanged) {
+              delete updatedSpot.order;
+              if (isDayManuallyOrdered(trip, spotData.day)) {
+                const targetDaySpots = getSortedDaySpots(spotData.day, trip);
+                const maxOrder = targetDaySpots.reduce(
+                  (max, s) => (typeof s.order === 'number' && Number.isFinite(s.order) ? Math.max(max, s.order) : max),
+                  -1
+                );
+                updatedSpot.order = maxOrder + 1;
               }
             }
-            saveState();
-            renderAll();
-            window.TravelMapUI?.refresh?.();
-            showToast('已復原順推前的行程時間', 'info');
-          },
-        });
-      } else {
-        showToast(editId ? '已更新行程景點' : '已新增行程景點', 'success');
-      }
+            trip.itinerary[idx] = updatedSpot;
+            if (dayChanged && isDayManuallyOrdered(trip, prevDay)) {
+              getSortedDaySpots(prevDay, trip).forEach((s, i) => {
+                s.order = i;
+              });
+            }
+          }
+        } else {
+          savedSpotId = uid('spot');
+          const newSpot = { id: savedSpotId, ...spotData };
+          if (isDayManuallyOrdered(trip, spotData.day)) {
+            const existingDaySpots = getSortedDaySpots(spotData.day, trip);
+            const maxOrder = existingDaySpots.reduce(
+              (max, s) => (typeof s.order === 'number' && Number.isFinite(s.order) ? Math.max(max, s.order) : max),
+              -1
+            );
+            newSpot.order = maxOrder + 1;
+          }
+          trip.itinerary.push(newSpot);
+          shouldCascade = Boolean(durationMins && durationMins > 0);
+        }
 
-      if (cascadeResult.conflict) {
-        const c = cascadeResult.conflict;
-        showToast(
-          `⚠️ 與固定行程「${c.spotName}（${c.fixedTime}）」衝突：前段預計 ${c.arriveTime} 抵達（超出 ${c.overMins} 分鐘）`,
-          'warning',
-          { durationMs: 6500 }
-        );
+        uiState.activeDay = spotData.day;
+
+        let cascadeResult = { shiftedCount: 0, conflict: null, snapshot: null };
+        if (shouldCascade && savedSpotId) {
+          cascadeResult = autoCascadeAfterSpotSave(trip, spotData.day, savedSpotId);
+        }
+
+        saveState();
+        renderAll();
+        closeSpotModal();
+
+        if (cascadeResult.shiftedCount > 0 && Array.isArray(cascadeResult.snapshot)) {
+          const undoSnapshot = cascadeResult.snapshot;
+          const targetDay = spotData.day;
+          showToast(`已依停留時間自動順推後續 ${cascadeResult.shiftedCount} 個行程`, 'success', {
+            actionLabel: '復原',
+            durationMs: 6500,
+            onAction: () => {
+              const activeTrip = getActiveTrip();
+              const snapMap = new Map(undoSnapshot.map((item) => [item.id, item.time]));
+              for (const s of activeTrip.itinerary || []) {
+                if (Number(s.day) === targetDay && snapMap.has(s.id)) {
+                  s.time = snapMap.get(s.id);
+                }
+              }
+              saveState();
+              renderAll();
+              showToast('已復原順推前的行程時間', 'info');
+            },
+          });
+        } else {
+          showToast(editId ? '已更新行程景點' : '已新增行程景點', 'success');
+        }
+
+        if (cascadeResult.conflict) {
+          const c = cascadeResult.conflict;
+          showToast(
+            `⚠️ 與固定行程「${c.spotName}（${c.fixedTime}）」衝突：前段預計 ${c.arriveTime} 抵達（超出 ${c.overMins} 分鐘）`,
+            'warning',
+            { durationMs: 6500 }
+          );
+        }
+      } finally {
+        isSavingSpot = false;
+        if (submitBtn) submitBtn.disabled = false;
       }
     });
 
@@ -6347,7 +6611,10 @@
           const cleanTitle = preferredName.replace(/^[✈️🚂🏨🎟️🛬🛫🍳]+\s*/, '').trim();
           const estAmt = Number(spot.estimatedCost) > 0 ? Number(spot.estimatedCost) : undefined;
           prefillExpenseForm({ title: cleanTitle, date: dayIso, category: expCat, amount: estAmt });
-          showToast(`已帶入「${cleanTitle}」，輸入金額即可記帳`, 'info');
+          showToast(
+            estAmt ? `已帶入「${cleanTitle}」與預估金額，確認即可記帳` : `已帶入「${cleanTitle}」，輸入金額即可記帳`,
+            'info'
+          );
         }
         return;
       }
@@ -6514,15 +6781,19 @@
       syncLiveExchangeRate({ allowCacheFallback: true });
     });
 
+    let rateInputTimer = null;
     document.getElementById('trip-exchange-rate')?.addEventListener('input', (e) => {
       const val = Number(e.target.value);
       if (val > 0) {
         const trip = getActiveTrip();
         trip.exchangeRate = val;
         trip.rateSource = 'manual';
-        saveState();
-        renderTripHeader();
-        renderExpenses();
+        clearTimeout(rateInputTimer);
+        rateInputTimer = setTimeout(() => {
+          saveState();
+          renderTripHeader();
+          renderExpenses();
+        }, 300);
       }
     });
 
@@ -6535,11 +6806,15 @@
     document.getElementById('expense-currency')?.addEventListener('change', updateExpenseFormPreview);
 
     // Expenses: Budget, Add/Edit, Delete, Filter
+    let budgetInputTimer = null;
     document.getElementById('trip-budget-input').addEventListener('input', (e) => {
       const trip = getActiveTrip();
       trip.budget = Math.max(0, Number(e.target.value) || 0);
-      saveState();
-      renderExpenses();
+      clearTimeout(budgetInputTimer);
+      budgetInputTimer = setTimeout(() => {
+        saveState();
+        renderExpenses();
+      }, 300);
     });
 
     document.getElementById('expense-form').addEventListener('submit', (e) => {
@@ -6548,24 +6823,24 @@
       const editId = document.getElementById('expense-edit-id').value;
       const currency = document.getElementById('expense-currency')?.value || getHomeCurrency();
       const home = getHomeCurrency();
-      const rateToHome =
-        currency === home
-          ? 1
-          : currency === getLocalCurrency()
-          ? getExchangeRate()
-          : getReferenceRate(currency, home);
+      const rateToHome = getRateToHome(currency);
 
+      const parsedAmt = Number(document.getElementById('expense-amount').value);
       const expenseData = {
         date: document.getElementById('expense-date').value,
         category: document.getElementById('expense-category').value,
         title: document.getElementById('expense-title').value.trim(),
-        amount: Math.max(0.01, Number(document.getElementById('expense-amount').value) || 0),
+        amount: Number.isFinite(parsedAmt) && parsedAmt > 0 ? Math.round(parsedAmt * 100) / 100 : 0,
         currency,
         rateToHome,
         method: document.getElementById('expense-method').value,
       };
 
-      if (!expenseData.title || !expenseData.amount) return;
+      if (!expenseData.title) return;
+      if (!expenseData.amount) {
+        showToast('請輸入大於 0 的有效金額', 'error');
+        return;
+      }
 
       if (editId) {
         const idx = trip.expenses.findIndex((item) => item.id === editId);
@@ -6583,6 +6858,7 @@
       }
 
       saveState();
+      renderTripHeader();
       renderExpenses();
     });
 
@@ -6640,6 +6916,7 @@
           resetExpenseForm();
         }
         saveState();
+        renderTripHeader();
         renderExpenses();
         showToast('已刪除該筆旅費紀錄', 'info');
       }
@@ -6669,7 +6946,8 @@
     const totalDays = getTripDays();
     const day = Math.min(Math.max(Number(spotData.day) || 1, 1), totalDays);
     const validCategories = getAllSpotCategoryNames();
-    const category = validCategories.includes(spotData.category) ? spotData.category : '景點';
+    const normCat = normalizeSpotCategory(spotData.category);
+    const category = validCategories.includes(normCat) ? normCat : '景點體驗';
     const cleanName = String(spotData.name || '').trim();
     if (!cleanName) return null;
 
@@ -6678,10 +6956,17 @@
     const daySpots = getSortedDaySpots(day, trip);
 
     const mergeNotesStr = (a, b) => {
-      const sa = String(a || '').trim();
+      let sa = String(a || '').trim();
       const sb = String(b || '').trim();
       if (!sa) return sb;
       if (!sb) return sa;
+      // 若新備註包含「預計抵達：HH:MM」，先移除舊備註中的過期抵達時間避免重複與誤判
+      if (/預計抵達[:：]\s*\d{1,2}:\d{2}/.test(sb)) {
+        sa = sa
+          .replace(/(?:^|\n)[^\n]*預計抵達[:：]\s*\d{1,2}:\d{2}[^\n]*/g, '')
+          .trim();
+        if (!sa) return sb;
+      }
       if (sa.includes(sb)) return sa;
       if (sb.includes(sa)) return sb;
       return `${sa}\n${sb}`;
@@ -6706,6 +6991,9 @@
     if (existing) {
       existing.name = cleanName;
       existing.category = category;
+      if (spotData.time && !isHotelCheckin) {
+        existing.time = spotData.time;
+      }
       if (cleanLocation) existing.location = cleanLocation;
       existing.notes = mergeNotesStr(existing.notes, cleanNotes);
       if (spotData.voucherId) existing.voucherId = spotData.voucherId;
@@ -6788,7 +7076,7 @@
         let bfSpot = findExistingHotelRoleSpot(bfDaySpots, 'breakfast');
         if (bfSpot) {
           bfSpot.name = `🍳 ${hotelTitle} 早餐（酒店提供）`;
-          bfSpot.category = '美食';
+          bfSpot.category = '美食餐飲';
           bfSpot.mealType = '早餐';
           if (cleanLocation) bfSpot.location = cleanLocation;
         } else {
@@ -6843,12 +7131,13 @@
         ? `${String(Math.min(23, Math.max(0, Number(timeMatch[1])))).padStart(2, '0')}:${String(Math.min(59, Math.max(0, Number(timeMatch[2])))).padStart(2, '0')}`
         : '10:00';
 
+      const normCat = normalizeSpotCategory(raw?.category);
       const spot = {
         id: uid('spot'),
         day,
         time,
         name,
-        category: validCategories.includes(raw?.category) ? raw.category : '景點',
+        category: validCategories.includes(normCat) ? normCat : '景點體驗',
         location: String(raw?.address || raw?.location || '').trim(),
         notes: String(raw?.notes || '').trim(),
       };
@@ -6976,6 +7265,21 @@
           }
         }
       }
+
+      // 保留本機既有行程景點參考圖片（IndexedDB refImageRef / refImageFallback）
+      if (Array.isArray(nextTrip.itinerary) && Array.isArray(prevTrip.itinerary)) {
+        const prevSpotMap = new Map(prevTrip.itinerary.filter((s) => s && s.id).map((s) => [s.id, s]));
+        for (const spot of nextTrip.itinerary) {
+          const prevSpot = spot && spot.id ? prevSpotMap.get(spot.id) : null;
+          if (!prevSpot) continue;
+          if (!spot.refImageRef && prevSpot.refImageRef) {
+            spot.refImageRef = prevSpot.refImageRef;
+          }
+          if (!spot.refImageFallback && prevSpot.refImageFallback) {
+            spot.refImageFallback = prevSpot.refImageFallback;
+          }
+        }
+      }
     }
   }
 
@@ -6991,13 +7295,9 @@
     setLocalUpdatedAt(cloudUpdatedAt);
     window.TravelMapUI?.resetForTrip?.();
     renderAll();
-    window.TravelVouchers?.render?.();
-    window.TravelJournal?.render?.();
-    window.TravelReminders?.refresh?.();
-    window.TravelMapUI?.refresh?.();
   }
 
-  function prefillExpenseForm({ title = '', date = '', category = '' } = {}) {
+  function prefillExpenseForm({ title = '', date = '', category = '', amount = '' } = {}) {
     switchMainTab('manager');
     switchSubTab('expenses');
     resetExpenseForm();
@@ -7021,7 +7321,8 @@
         curEl.value = localCur;
       }
     }
-    if (amtEl) amtEl.value = '';
+    const parsedAmt = Number(amount);
+    if (amtEl) amtEl.value = Number.isFinite(parsedAmt) && parsedAmt > 0 ? String(parsedAmt) : '';
     updateExpenseFormPreview();
 
     requestAnimationFrame(() => {
@@ -7047,7 +7348,11 @@
       link.rel = 'stylesheet';
       link.href = JOURNAL_EXTRA_FONTS_HREF;
       link.onload = () => resolve(true);
-      link.onerror = () => resolve(false);
+      link.onerror = () => {
+        link.remove();
+        journalExtraFontsPromise = null;
+        resolve(false);
+      };
       document.head.appendChild(link);
     });
     return journalExtraFontsPromise;
@@ -7094,7 +7399,19 @@
     },
   };
 
+  function getActiveJournalFontId() {
+    let stored = '';
+    try {
+      stored = localStorage.getItem(JOURNAL_HANDWRITING_STORAGE_KEY) || '';
+    } catch {}
+    return normalizeJournalFontId(stored || getActiveTrip()?.journal?.font || 'default');
+  }
+
   async function ensureActiveJournalFontReady() {
+    const activeId = getActiveJournalFontId();
+    if (JOURNAL_HANDWRITING_FONTS[activeId]?.needsExtraFonts) {
+      await ensureJournalExtraFontsLoaded();
+    }
     if (!document.fonts) return;
     try {
       await document.fonts.ready;
@@ -7112,13 +7429,6 @@
   function applyHandwritingFont(fontId, { persist = true, rerender = false } = {}) {
     const resolvedId = normalizeJournalFontId(fontId);
     const spec = JOURNAL_HANDWRITING_FONTS[resolvedId];
-    if (spec.needsExtraFonts) {
-      ensureJournalExtraFontsLoaded().then(() => {
-        if (uiState.mainTab === 'journal') {
-          window.TravelJournal?.render?.();
-        }
-      });
-    }
     const rootStyle = document.documentElement.style;
     rootStyle.setProperty('--handwriting-latin-num', spec.latinNum);
     rootStyle.setProperty('--handwriting-cjk', spec.cjk);
@@ -7145,9 +7455,16 @@
 
     if (rerender) {
       window.TravelJournal?.render?.();
-      if (document.fonts && document.fonts.ready) {
-        document.fonts.ready.then(() => window.TravelJournal?.render?.());
-      }
+    }
+
+    if (spec.needsExtraFonts) {
+      ensureJournalExtraFontsLoaded()
+        .then(() => (document.fonts && document.fonts.ready ? document.fonts.ready : null))
+        .then(() => {
+          if (uiState.mainTab === 'journal') {
+            window.TravelJournal?.render?.();
+          }
+        });
     }
   }
 
@@ -7778,8 +8095,8 @@
     setElText('fare-calc-free-ages', b.freeAges.length ? ` · ${b.freeAges.join(', ')}` : '');
     if (freeInput) freeInput.placeholder = b.freePlaceholder;
 
-    document.getElementById('fare-calc-student-wrap')?.classList.toggle('hidden', b.midCount <= 0);
-    document.getElementById('fare-calc-child-wrap')?.classList.toggle('hidden', b.lowCount <= 0);
+    document.getElementById('fare-calc-student-wrap')?.classList.toggle('hidden', expenseFareCalcMode !== 'tiered' || b.midCount <= 0);
+    document.getElementById('fare-calc-child-wrap')?.classList.toggle('hidden', expenseFareCalcMode !== 'tiered' || b.lowCount <= 0);
     document.getElementById('fare-calc-free-wrap')?.classList.toggle('hidden', expenseFareCalcMode !== 'tiered' || b.freeCount <= 0);
 
     if (hintEl) {
@@ -7792,6 +8109,10 @@
       }
     }
 
+    const activeExpCur = document.getElementById('expense-currency')?.value || getLocalCurrency();
+    const isZeroDecimalCur = ['JPY', 'KRW', 'VND', 'TWD'].includes(activeExpCur);
+    const roundUnitPrice = (val) => (isZeroDecimalCur ? Math.round(val) : Math.round(val * 100) / 100);
+
     let total = 0;
     if (expenseFareCalcMode === 'same') {
       total = adultPrice * t.total;
@@ -7803,11 +8124,11 @@
       if (chiInput) chiInput.disabled = false;
       if (freeInput) freeInput.disabled = false;
       const midPrice =
-        stuInput && stuInput.value !== '' ? Math.max(0, Number(stuInput.value) || 0) : Math.round(adultPrice * b.midFactor);
+        stuInput && stuInput.value !== '' ? Math.max(0, Number(stuInput.value) || 0) : roundUnitPrice(adultPrice * b.midFactor);
       const lowPrice =
-        chiInput && chiInput.value !== '' ? Math.max(0, Number(chiInput.value) || 0) : Math.round(adultPrice * b.lowFactor);
+        chiInput && chiInput.value !== '' ? Math.max(0, Number(chiInput.value) || 0) : roundUnitPrice(adultPrice * b.lowFactor);
       const freePrice =
-        freeInput && freeInput.value !== '' ? Math.max(0, Number(freeInput.value) || 0) : Math.round(adultPrice * b.freeFactor);
+        freeInput && freeInput.value !== '' ? Math.max(0, Number(freeInput.value) || 0) : roundUnitPrice(adultPrice * b.freeFactor);
       total = adultPrice * b.adultCount + midPrice * b.midCount + lowPrice * b.lowCount + freePrice * b.freeCount;
     }
     const previewEl = document.getElementById('fare-calc-total-preview');
@@ -7843,6 +8164,10 @@
     if (ruleBtn) {
       const nextRule = ruleBtn.dataset.fareRule;
       expenseFareCalcRule = nextRule === 'flight' || nextRule === 'rail' ? nextRule : 'general';
+      ['fare-calc-student', 'fare-calc-child', 'fare-calc-free'].forEach((id) => {
+        const el = document.getElementById(id);
+        if (el) el.value = '';
+      });
       document.querySelectorAll('#expense-fare-calc-panel [data-fare-rule]').forEach((b) => {
         const act = b.dataset.fareRule === expenseFareCalcRule;
         b.classList.toggle('bg-forest-sage', act);
@@ -7863,6 +8188,7 @@
     const amtInput = document.getElementById('expense-amount');
     if (amtInput && total > 0) {
       amtInput.value = String(total);
+      updateExpenseFormPreview();
       amtInput.focus();
       showToast(`已代入全團試算金額：${total.toLocaleString()}`, 'success');
     }
@@ -7897,6 +8223,7 @@
     if (amtEl) amtEl.value = String(totalAmt);
     if (catEl) catEl.value = '交通移動';
     if (curEl) curEl.value = getLocalCurrency();
+    updateExpenseFormPreview();
     document.getElementById('expense-form')?.scrollIntoView({ behavior: 'smooth', block: 'center' });
     showToast(`已帶入車資（${totalAmt.toLocaleString()} ${getLocalCurrency()}），可直接確認記帳`, 'success');
   });
@@ -7960,7 +8287,7 @@
     if (!file) return;
     try {
       const blob = window.TravelStorage?.compressImageToBlob
-        ? await window.TravelStorage.compressImageToBlob(file, { maxWidth: 1200, maxHeight: 1200, quality: 0.78 })
+        ? await window.TravelStorage.compressImageToBlob(file, { maxEdge: 1200, targetBytes: 250 * 1024 })
         : file;
       if (draftSpotRefImage.previewUrl && draftSpotRefImage.previewUrl.startsWith('blob:')) {
         URL.revokeObjectURL(draftSpotRefImage.previewUrl);
@@ -8003,6 +8330,12 @@
     });
   }
 
+  function normalizeSpotSplitPeopleCount(rawVal, fallback = 1) {
+    const parsed = Number(rawVal);
+    const base = Number.isFinite(parsed) && parsed > 0 ? parsed : fallback;
+    return Math.max(1, Math.min(20, Math.round(Number(base) || 1)));
+  }
+
   function updateSpotCostSplitPreview() {
     const trip = getActiveTrip();
     const t = normalizeTripTravelers(trip);
@@ -8013,7 +8346,7 @@
     const previewEl = document.getElementById('spot-split-summary-preview');
 
     const total = Math.max(0, Number(estEl?.value) || 0);
-    const count = Math.max(1, Number(peopleEl?.value) || t.total || 1);
+    const count = normalizeSpotSplitPeopleCount(peopleEl?.value, t.total || 1);
     const extra = (extraEl?.value || '').trim();
 
     if (!activeSpotSplitMode && total <= 0 && !extra) {
@@ -8026,6 +8359,17 @@
       return '';
     }
 
+    // 僅填寫補充備註、未選擇拆帳模式亦未填預估總額時，直接顯示備註，不強制加上 AA 前綴
+    if (!activeSpotSplitMode && total <= 0 && extra) {
+      if (chipEl) {
+        chipEl.textContent = '已備註';
+        chipEl.className = 'text-[10px] font-semibold px-2 py-0.5 rounded-full bg-forest-sage-soft text-forest-sage-dark';
+      }
+      if (previewEl) previewEl.textContent = extra;
+      syncSpotModalDrawerBadges();
+      return extra;
+    }
+
     const mode = activeSpotSplitMode || 'aa';
     const modeNames = {
       aa: `${count}人 AA 分攤`,
@@ -8036,11 +8380,13 @@
     const base = modeNames[mode] || `${count}人 AA 分攤`;
     let perText = '';
     if (total > 0 && mode === 'aa') {
-      const per = Math.round((total / count) * 10) / 10;
+      const per = Math.round((total / count) * 100) / 100;
       perText = `約 ${per.toLocaleString()}/人`;
     } else if (total > 0 && mode === 'age') {
-      const weight = t.adults + t.students * 0.8 + t.children * 0.5 || 1;
-      const perAdult = Math.round((total / weight) * 10) / 10;
+      const b = computeExpenseFareBuckets(trip, t, 'general');
+      const weight =
+        b.adultCount + b.midCount * b.midFactor + b.lowCount * b.lowFactor + b.freeCount * b.freeFactor || 1;
+      const perAdult = Math.round((total / weight) * 100) / 100;
       perText = `成人約 ${perAdult.toLocaleString()}/人`;
     } else if (total > 0) {
       perText = `預估 ${total.toLocaleString()}`;
@@ -8077,15 +8423,19 @@
 
     activeSpotSplitMode = spot?.splitMode || '';
     if (estEl) estEl.value = Number(spot?.estimatedCost) > 0 ? String(spot.estimatedCost) : '';
-    if (peopleEl) peopleEl.value = String(Number(spot?.splitPeopleCount) > 0 ? spot.splitPeopleCount : t.total || 1);
-    if (extraEl) extraEl.value = spot?.costSplitExtra ?? spot?.costSplitNote ?? '';
+    if (peopleEl) peopleEl.value = String(normalizeSpotSplitPeopleCount(spot?.splitPeopleCount, t.total || 1));
+    if (extraEl) {
+      const hasStructuredSplit = Boolean(spot?.splitMode || Number(spot?.estimatedCost) > 0);
+      extraEl.value = spot?.costSplitExtra ?? (hasStructuredSplit ? '' : spot?.costSplitNote ?? '');
+    }
     renderSpotSplitChips(activeSpotSplitMode);
     updateSpotCostSplitPreview();
   }
 
   function readSpotCostSplitPayload() {
+    const t = normalizeTripTravelers(getActiveTrip());
     const estVal = Number(document.getElementById('spot-split-est-total')?.value) || 0;
-    const peopleVal = Math.max(1, Number(document.getElementById('spot-split-people-count')?.value) || 1);
+    const peopleVal = normalizeSpotSplitPeopleCount(document.getElementById('spot-split-people-count')?.value, t.total || 1);
     const extraVal = document.getElementById('spot-cost-split')?.value.trim() || '';
     const summary = updateSpotCostSplitPreview();
     return {
@@ -8151,7 +8501,11 @@
       const statusVal = document.getElementById('spot-booking-status')?.value;
       const statusMap = { booked_paid: '已付款', booked_onsite: '已訂位', to_book: '待預訂', onsite_pay: '現場付' };
       const bits = [mealVal, statusMap[statusVal] || ''].filter(Boolean);
-      if (activeSpotSplitMode || Number(document.getElementById('spot-split-est-total')?.value) > 0) {
+      if (
+        activeSpotSplitMode ||
+        Number(document.getElementById('spot-split-est-total')?.value) > 0 ||
+        document.getElementById('spot-cost-split')?.value?.trim()
+      ) {
         bits.push('已設拆帳');
       }
       diningBadge.textContent = bits.length ? bits.join(' · ') : '選填';
@@ -8195,6 +8549,12 @@
       alsoChk.checked = Boolean(spot?.mealType || spot?.actualMeal);
     } else if (alsoChk && !isEdit && !allowAlsoDining) {
       alsoChk.checked = false;
+    } else if (alsoChk && !isEdit && allowAlsoDining) {
+      const hasMealValues = Boolean(
+        document.getElementById('spot-meal-type')?.value ||
+          document.getElementById('spot-actual-meal')?.value?.trim()
+      );
+      if (hasMealValues) alsoChk.checked = true;
     }
 
     const nameLbl = document.getElementById('label-spot-name');

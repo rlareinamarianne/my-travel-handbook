@@ -12,7 +12,9 @@
    */
 
   const LEAFLET_CSS_URL = 'https://unpkg.com/leaflet@1.9.4/dist/leaflet.css';
+  const LEAFLET_CSS_SRI = 'sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=';
   const LEAFLET_JS_URL = 'https://unpkg.com/leaflet@1.9.4/dist/leaflet.js';
+  const LEAFLET_JS_SRI = 'sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=';
   const OSM_TILE_URL = 'https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png';
   const OSRM_BASE_URL = 'https://router.project-osrm.org/route/v1';
 
@@ -23,8 +25,14 @@
     if (typeof window.L !== 'undefined' && typeof window.L.map === 'function') {
       return window.L;
     }
-    await window.TravelMapCore.loadStylesheetOnce('leaflet-css-v194', LEAFLET_CSS_URL);
-    await window.TravelMapCore.loadScriptOnce('leaflet-js-v194', LEAFLET_JS_URL, 10000);
+    await window.TravelMapCore.loadStylesheetOnce('leaflet-css-v194', LEAFLET_CSS_URL, {
+      integrity: LEAFLET_CSS_SRI,
+      crossOrigin: 'anonymous',
+    });
+    await window.TravelMapCore.loadScriptOnce('leaflet-js-v194', LEAFLET_JS_URL, 10000, {
+      integrity: LEAFLET_JS_SRI,
+      crossOrigin: 'anonymous',
+    });
     if (typeof window.L === 'undefined' || typeof window.L.map !== 'function') {
       throw new Error('Leaflet 地圖庫載入未完成');
     }

@@ -629,8 +629,8 @@ out center 60;`;
                 <div class="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-[11px] text-forest-sage-dark font-medium">
                   <span>📍 ${app().escapeHtml(distText)}</span>
                   ${
-                    item.sourceUrl
-                      ? `<a href="${app().escapeHtml(item.sourceUrl)}" target="_blank" rel="noopener noreferrer" class="text-ink-light hover:text-forest-sage-dark underline underline-offset-2 font-normal">維基百科 ↗</a>`
+                    item.sourceUrl && /^https?:\/\//i.test(String(item.sourceUrl).trim())
+                      ? `<a href="${app().escapeHtml(String(item.sourceUrl).trim())}" target="_blank" rel="noopener noreferrer" class="text-ink-light hover:text-forest-sage-dark underline underline-offset-2 font-normal">維基百科 ↗</a>`
                       : ''
                   }
                 </div>
@@ -746,7 +746,7 @@ out center 60;`;
     "day": 1,
     "time": "09:30",
     "name": "官方正式完整地標名稱（例如：南京博物院、清水寺）",
-    "category": "景點",
+    "category": "景點體驗",
     "address": "完整城市＋區＋街道門牌地址（例如：南京市玄武區中山東路321號）",
     "lat": 32.0405,
     "lng": 118.8249,
@@ -759,7 +759,7 @@ out center 60;`;
 2. name 必須填寫官方正式完整地標或餐廳名稱，避免籠統描述（如「市區逛街」、「附近午餐」），以便地圖精準定位。
 3. address 請盡量提供完整「城市＋行政區＋街道門牌地址」。
 4. lat 與 lng 請填寫標準 WGS-84 經緯度數字（選填；若不確定準確座標請直接省略或填 null，系統會自動查詢補齊）。
-5. category 只能是以下之一：景點、美食、體驗、咖啡、交通、住宿、購物；每天安排 3 到 5 個順路行程即可。`;
+5. category 只能是以下之一：景點體驗、美食餐飲、購物逛街、住宿入住、航班／班次、通關／交通樞紐、寄放行李、自由／備忘；每天安排 3 到 5 個順路行程即可。`;
   }
 
   function parseExternalAiJson(rawText) {
