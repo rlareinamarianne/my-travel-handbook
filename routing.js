@@ -795,13 +795,66 @@
     return collectTimelineDiagnostics(daySpots, trip, squeezedSpots);
   }
 
+  function evaluateDayScheduleHealth(daySpots, trip = null) {
+    const deps = getDeps();
+    const mainSpots = (Array.isArray(daySpots) ? daySpots : []).filter((s) => !isPlanBSpot(s));
+    const prefs = getEffectiveSchedulePrefs(trip);
+    const paceMeta = getPacePresetMeta(prefs.pace);
+    if (mainSpots.length < 2) {
+      return {
+        status: 'empty',
+        spotCount: mainSpots.length,
+        totalSpanMins: 0,
+        spanHoursText: '0.0',
+        paceMeta,
+        isOvertime: false,
+        missingCoordsCount: 0,
+        warnings: [],
+      };
+    }
+
+    const overlapWarnings = [];
+    for (let i = 1; i < mainSpots.length; i++) {
+      const prev = mainSpots[i - 1];
+      const cur = mainSpots[i];
+      if (shouldSkipIntracityLeg(prev, cur)) continue;
+      const prevM = deps?.parseTimeToMinutes(prev.time) ?? null;
+      const curM = deps?.parseTimeToMinutes(cur.time) ?? null;
+      if (prevM === null || curM === null) continue;
+      const prevStay = parseStayMinutes(prev, trip);
+      if (prevStay > 0 && prevM + prevStay > curM) {
+        overlapWarnings.push(
+          `「${prev.name}」預計停留至 ${formatExactMinutesToTime(prevM + prevStay, true)}，與下一站「${cur.name}（${cur.time}）」重疊`
+        );
+      }
+    }
+
+    const diag = collectTimelineDiagnostics(mainSpots, trip, overlapWarnings);
+    const missingCoordsCount = mainSpots.filter(
+      (s) => deps?.spotNeedsLocation(s) && !deps?.hasValidCoords(s) && !isFlightOrIntercitySpot(s)
+    ).length;
+
+    return {
+      status: diag.allWarnings.length > 0 ? 'warn' : 'ok',
+      spotCount: mainSpots.length,
+      totalSpanMins: diag.totalSpanMins,
+      spanHoursText: (diag.totalSpanMins / 60).toFixed(1),
+      paceMeta: diag.paceMeta,
+      isOvertime: diag.overtimeMins > 0,
+      missingCoordsCount,
+      warnings: diag.allWarnings,
+    };
+  }
+
   function recalculateActiveDayWithLegs(resolvedLegs, options = {}) {
     const deps = getDeps();
     if (!deps) return;
     const trip = deps.getActiveTrip();
-    const daySpots = deps.getSortedDaySpots(deps.uiState.activeDay, trip);
+    const daySpots = deps.getSortedDaySpots(deps.uiState.activeDay, trip).filter((s) => !isPlanBSpot(s));
     if (daySpots.length < 2) return;
 
+    const prefs = getEffectiveSchedulePrefs(trip);
+    const paceMeta = getPacePresetMeta(prefs.pace);
     const beforeTimes = daySpots.map((s) => s.time || '');
     const cascadeFromSpotId = options?.cascadeFromSpotId || null;
 
@@ -817,15 +870,24 @@
           let nextMins;
           if (prevFlightArrival !== null) {
             nextMins = isArrivalAirportSpot(cur)
-              ? prevFlightArrival
-              : prevFlightArrival + 60 + estimateIntracityTravelMinutes(prev, cur, resolvedLegs, trip);
+              ? roundToNearest5(prevFlightArrival)
+              : roundToNearest5(prevFlightArrival + 60 + estimateIntracityTravelMinutes(prev, cur, resolvedLegs, trip));
           } else {
             const prevMins = deps.parseTimeToMinutes(prev.time) ?? 9 * 60;
             const stayMins = parseStayMinutes(prev, trip);
             const travelMins = estimateIntracityTravelMinutes(prev, cur, resolvedLegs, trip);
-            nextMins = prevMins + stayMins + travelMins;
+            const interSpotBuffer =
+              stayMins > 0 && cur.hotelRole !== 'return' && !isArrivalAirportSpot(cur) ? paceMeta.bufferMins : 0;
+            nextMins = roundToNearest5(prevMins + stayMins + travelMins + interSpotBuffer);
           }
-          cur.time = formatExactMinutesToTime(nextMins);
+
+          const openM = deps.parseTimeToMinutes(cur.openTime);
+          const closeM = deps.parseTimeToMinutes(cur.closeTime);
+          const isOvernightVenue = openM !== null && closeM !== null && closeM <= openM;
+          if (openM !== null && !isOvernightVenue && nextMins < openM) {
+            nextMins = roundToNearest5(openM);
+          }
+          cur.time = formatMinutesToTime(nextMins);
         }
       }
     } else {
@@ -1266,6 +1328,7 @@
     extractFlightArrivalMinutes,
     shouldSkipIntracityLeg,
     recalculateDayTimeline,
+    evaluateDayScheduleHealth,
     recalculateActiveDayWithLegs,
     calibrateAllTripDaysTimes,
     planOptimizedDayRoute,

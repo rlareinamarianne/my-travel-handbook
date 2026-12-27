@@ -705,6 +705,59 @@
     `;
   }
 
+  function renderDayHealthBar(trip, spots) {
+    const barEl = document.getElementById('itinerary-health-bar');
+    if (!barEl) return;
+    const health = window.TravelRouting?.evaluateDayScheduleHealth?.(spots, trip);
+    if (!health || health.status === 'empty') {
+      barEl.className = 'hidden';
+      barEl.innerHTML = '';
+      return;
+    }
+
+    const pacePillClass = health.isOvertime
+      ? 'bg-forest-rose-soft text-forest-rose-dark border-forest-rose/35'
+      : 'bg-cream-100 text-ink-muted border-cream-300/80 hover:border-forest-sage/50';
+    const pacePill = `
+      <button
+        type="button"
+        data-open-hotel-from-health
+        title="點擊調整旅行節奏、緩衝與車程參數"
+        class="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-medium border transition-colors ${pacePillClass}"
+      >
+        <span>⏱️ ${escapeHtml(health.paceMeta.label)} · ${escapeHtml(health.spanHoursText)}h / ${escapeHtml(String(health.paceMeta.maxHours))}h</span>
+      </button>
+    `;
+
+    const missingPill =
+      health.missingCoordsCount > 0
+        ? `<span class="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-medium bg-cream-100 text-ink-muted border border-cream-300/80">📍 ${health.missingCoordsCount} 站未定位</span>`
+        : '';
+
+    let statusPill = '';
+    if (health.warnings.length > 0) {
+      statusPill = `
+        <button
+          type="button"
+          data-open-optimize-from-health
+          title="${escapeHtml(health.warnings.join('；'))}"
+          class="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-semibold bg-forest-ochre-soft text-forest-ochre-dark border border-forest-ochre/35 hover:brightness-95 transition-all"
+        >
+          <span>⚠️ ${health.warnings.length} 項排程提醒 · 檢視建議 →</span>
+        </button>
+      `;
+    } else {
+      statusPill = `
+        <span class="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-medium bg-forest-sage-soft/75 text-forest-sage-dark border border-forest-sage/25">
+          ✓ 排程節奏良好
+        </span>
+      `;
+    }
+
+    barEl.className = 'flex flex-wrap items-center gap-1.5 px-1';
+    barEl.innerHTML = `${pacePill}${missingPill}${statusPill}`;
+  }
+
   function renderItinerary() {
     window.TravelWeather?.refresh?.();
     const trip = getActiveTrip();
@@ -744,6 +797,7 @@
     const spots = getSortedDaySpots(uiState.activeDay, trip);
     const { bySpotId: vouchersBySpotId, unmatched: unmatchedDayVouchers } = matchDayVouchersToSpots(spots, dayVouchers);
     renderDayVouchersBar(trip, uiState.activeDay, unmatchedDayVouchers);
+    renderDayHealthBar(trip, spots);
 
     const completedCount = spots.filter((s) => Boolean(s.completed)).length;
     const remainingCount = spots.length - completedCount;
