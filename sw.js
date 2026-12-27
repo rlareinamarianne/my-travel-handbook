@@ -1,4 +1,4 @@
-const CACHE_NAME = 'voyage-journal-shell-v6';
+const CACHE_NAME = 'voyage-journal-shell-v7';
 const CDN_CACHE_NAME = 'voyage-journal-cdn-v1';
 
 const APP_SHELL_ASSETS = [
@@ -17,6 +17,7 @@ const APP_SHELL_ASSETS = [
   './map-osm.js',
   './map-amap.js',
   './app.js',
+  './routing.js',
   './itinerary.js',
   './spot-modal.js',
   './trip-modal.js',
