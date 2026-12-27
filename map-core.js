@@ -48,7 +48,7 @@
   let activeContainerEl = null;
 
   // ==================== SINGLETON SCRIPT & CSS LOADER ====================
-  function loadScriptOnce(id, src, timeoutMs = 10000) {
+  function loadScriptOnce(id, src, timeoutMs = 10000, options = {}) {
     if (scriptLoadPromises.has(id)) return scriptLoadPromises.get(id);
 
     const existing = document.getElementById(id);
@@ -63,6 +63,8 @@
       script.id = id;
       script.src = src;
       script.async = true;
+      if (options.integrity) script.integrity = options.integrity;
+      if (options.crossOrigin) script.crossOrigin = options.crossOrigin;
 
       const timer = setTimeout(() => {
         script.remove();
@@ -89,7 +91,7 @@
     return promise;
   }
 
-  function loadStylesheetOnce(id, href) {
+  function loadStylesheetOnce(id, href, options = {}) {
     if (styleLoadPromises.has(id)) return styleLoadPromises.get(id);
     if (document.getElementById(id)) {
       const resolved = Promise.resolve(true);
@@ -101,6 +103,8 @@
       link.id = id;
       link.rel = 'stylesheet';
       link.href = href;
+      if (options.integrity) link.integrity = options.integrity;
+      if (options.crossOrigin) link.crossOrigin = options.crossOrigin;
       link.onload = () => resolve(true);
       link.onerror = () => {
         styleLoadPromises.delete(id);

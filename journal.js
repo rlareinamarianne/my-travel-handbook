@@ -1776,9 +1776,10 @@
         `<span class="inline-flex items-center px-2 py-0.5 rounded-full text-[10px]" style="background-color: var(--j-soft); color: var(--j-muted);">👥 ${app().escapeHtml(spot.costSplitNote)}</span>`
       );
     }
-    if (spot.cutoffAlert) {
+    const cutoffText = spot.cutoffAlert || spot.closingNote;
+    if (cutoffText) {
       pills.push(
-        `<span class="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-medium border" style="border-color: var(--j-secondary); color: var(--j-secondary);">⏰ ${app().escapeHtml(spot.cutoffAlert)}</span>`
+        `<span class="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-medium border" style="border-color: var(--j-secondary); color: var(--j-secondary);">⏰ ${app().escapeHtml(cutoffText)}</span>`
       );
     }
     if (spot.isPlanB) {
@@ -2199,6 +2200,7 @@
       `;
     }
 
+    let renderedCanvas = null;
     try {
       await hydrateImagesInContainer(canvasEl);
       await waitForImagesLoaded(canvasEl);
@@ -2209,10 +2211,19 @@
         await document.fonts.ready;
       }
 
-      const renderedCanvas = await window.html2canvas(canvasEl, {
-        scale: 2.5,
+      // 依畫布尺寸動態限制匯出倍率（上限 ~12MP），避免手機 Safari 超出 16MP 記憶體限制導致空白或閃退
+      const rect = canvasEl.getBoundingClientRect();
+      const baseW = Math.max(1, Math.ceil(rect.width || canvasEl.scrollWidth || 800));
+      const baseH = Math.max(1, Math.ceil(rect.height || canvasEl.scrollHeight || 1100));
+      const isNarrowDevice = window.innerWidth <= 768;
+      const preferredScale = isNarrowDevice ? 2 : 2.5;
+      const maxScaleByPixels = Math.sqrt(12000000 / (baseW * baseH));
+      const safeScale = Math.max(1, Math.min(preferredScale, maxScaleByPixels));
+
+      renderedCanvas = await window.html2canvas(canvasEl, {
+        scale: safeScale,
         useCORS: true,
-        allowTaint: true,
+        allowTaint: false,
         backgroundColor: null,
         logging: false,
       });
@@ -2223,18 +2234,40 @@
       const subSuffix = activeSubPageIndex > 0 ? `_p${activeSubPageIndex + 1}` : '';
       const filename = `${safeTitle}_Day${dayPadded}${subSuffix}.png`;
 
+      const blob = await new Promise((resolve) => {
+        if (typeof renderedCanvas.toBlob === 'function') {
+          renderedCanvas.toBlob((b) => resolve(b), 'image/png', 1.0);
+        } else {
+          resolve(null);
+        }
+      });
+
       const link = document.createElement('a');
       link.download = filename;
-      link.href = renderedCanvas.toDataURL('image/png', 1.0);
+      let objectUrl = '';
+      if (blob) {
+        objectUrl = URL.createObjectURL(blob);
+        link.href = objectUrl;
+      } else {
+        link.href = renderedCanvas.toDataURL('image/png', 1.0);
+      }
       document.body.appendChild(link);
       link.click();
       link.remove();
+      if (objectUrl) {
+        setTimeout(() => URL.revokeObjectURL(objectUrl), 10000);
+      }
 
       app().showToast(`已下載 Day ${activeJournalDay} 手帳圖片！`, 'success');
     } catch (err) {
       console.error('匯出 PNG 失敗：', err);
       app().showToast('匯出圖片失敗，請稍後再試', 'error');
     } finally {
+      if (renderedCanvas) {
+        renderedCanvas.width = 0;
+        renderedCanvas.height = 0;
+        renderedCanvas = null;
+      }
       if (btn) {
         btn.disabled = false;
         btn.innerHTML = originalHtml;

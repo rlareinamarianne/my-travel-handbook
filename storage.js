@@ -94,22 +94,28 @@
     });
   }
 
-  async function init() {
-    if (initialized) return { ok: !fallbackMode, fallbackMode, fallbackReason };
-    try {
-      db = await openDatabase();
-      // 驗證實際寫入能力（部分瀏覽器無痕模式允許 open 但寫入時會拋出 InvalidStateError）
-      await setMeta('health_check', { lastOpenedAt: new Date().toISOString() });
-      fallbackMode = false;
-      fallbackReason = '';
-    } catch (err) {
-      console.warn('[TravelStorage] IndexedDB 不可用，自動降級為 localStorage 模式：', err);
-      db = null;
-      fallbackMode = true;
-      fallbackReason = err?.message || '瀏覽器隱私模式或停用了 IndexedDB';
-    }
-    initialized = true;
-    return { ok: !fallbackMode, fallbackMode, fallbackReason };
+  let initPromise = null;
+
+  function init() {
+    if (initialized) return Promise.resolve({ ok: !fallbackMode, fallbackMode, fallbackReason });
+    if (initPromise) return initPromise;
+    initPromise = (async () => {
+      try {
+        db = await openDatabase();
+        // 驗證實際寫入能力（部分瀏覽器無痕模式允許 open 但寫入時會拋出 InvalidStateError）
+        await setMeta('health_check', { lastOpenedAt: new Date().toISOString() });
+        fallbackMode = false;
+        fallbackReason = '';
+      } catch (err) {
+        console.warn('[TravelStorage] IndexedDB 不可用，自動降級為 localStorage 模式：', err);
+        db = null;
+        fallbackMode = true;
+        fallbackReason = err?.message || '瀏覽器隱私模式或停用了 IndexedDB';
+      }
+      initialized = true;
+      return { ok: !fallbackMode, fallbackMode, fallbackReason };
+    })();
+    return initPromise;
   }
 
   // ==================== META STORE HELPERS ====================
@@ -433,6 +439,28 @@
           await migrateVoucherImgArr(voucher.images, voucher.id || 'vch');
           if (voucher.returnLeg && Array.isArray(voucher.returnLeg.images)) {
             await migrateVoucherImgArr(voucher.returnLeg.images, `${voucher.id || 'vch'}_ret`);
+          }
+        }
+      }
+
+      // 3. 遷移行程景點參考圖片（refImageFallback / 匯出打包的 base64）
+      if (Array.isArray(trip.itinerary)) {
+        for (const spot of trip.itinerary) {
+          if (spot && isDataUrl(spot.refImageFallback)) {
+            const resId = `spotref_${spot.id || Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
+            try {
+              const blob = dataUrlToBlob(spot.refImageFallback);
+              const saved = await saveImage(tripId, resId, blob, 'spot_ref');
+              if (saved.storedInIdb) {
+                spot.refImageRef = saved.key;
+                delete spot.refImageFallback;
+                migrated++;
+                dirty = true;
+              }
+            } catch (err) {
+              console.warn('[TravelStorage] 景點參考圖片遷移失敗，保留原資料待下次重試：', spot.id, err);
+              failed++;
+            }
           }
         }
       }

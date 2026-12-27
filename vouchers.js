@@ -110,7 +110,7 @@
     const target = parseYmd(dateStr);
     const totalDays = app().getTripDays();
     if (!start || !target) return 1;
-    const diff = Math.floor((target.getTime() - start.getTime()) / 86400000) + 1;
+    const diff = Math.round((target.getTime() - start.getTime()) / 86400000) + 1;
     return Math.min(Math.max(diff, 1), totalDays);
   }
 
@@ -810,7 +810,16 @@
     const isRoundTrip = v.tripMode === 'roundtrip' && v.returnLeg;
     const typeBadge = isFlight ? '✈️ 航班登機證' : '🚂 高鐵 / 火車票';
     const accentBg = isFlight ? 'bg-forest-sage' : 'bg-forest-slate';
-    const timeRange = [v.startTime, v.endTime].filter(Boolean).join(' ➔ ') || '--:--';
+    const formatLegTimeRange = (startT, endT) => {
+      const s = String(startT || '').trim();
+      const e = String(endT || '').trim();
+      if (!s && !e) return '--:--';
+      if (s && !e) return s;
+      if (!s && e) return `--:-- ➔ ${e}`;
+      const overnightSuffix = e < s ? ' (+1)' : '';
+      return `${s} ➔ ${e}${overnightSuffix}`;
+    };
+    const timeRange = formatLegTimeRange(v.startTime, v.endTime);
     const fmtRem = (mins) =>
       window.TravelReminders?.formatMinutesBeforeLabel
         ? window.TravelReminders.formatMinutesBeforeLabel(mins)
@@ -819,7 +828,7 @@
     const ret = isRoundTrip ? v.returnLeg : null;
     const retOrigin = ret?.origin || v.destination || '未填寫';
     const retDest = ret?.destination || v.origin || '未填寫';
-    const retTimeRange = ret ? [ret.startTime, ret.endTime].filter(Boolean).join(' ➔ ') || '--:--' : '';
+    const retTimeRange = ret ? formatLegTimeRange(ret.startTime, ret.endTime) : '';
 
     return `
       <article class="bg-cream-50 rounded-3xl border border-cream-300/90 shadow-card overflow-hidden flex flex-col justify-between min-w-0">
