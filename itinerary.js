@@ -20,12 +20,14 @@
     getConfiguredTravelMinutesBetween,
     getDateForDay,
     getIsoDateForDay,
+    getSchedulePrefs,
     getSortedDaySpots,
     getSpotCategoryMeta,
     getTripDays,
     hasValidCoords,
     haversineKm,
     isAirportTransferSpot,
+    isDayManuallyOrdered,
     isFixedTimeAnchor,
     isFlightOrIntercitySpot,
     isFlightOrTransitMoveCategory,
@@ -62,12 +64,14 @@
       getConfiguredTravelMinutesBetween,
       getDateForDay,
       getIsoDateForDay,
+      getSchedulePrefs,
       getSortedDaySpots,
       getSpotCategoryMeta,
       getTripDays,
       hasValidCoords,
       haversineKm,
       isAirportTransferSpot,
+      isDayManuallyOrdered,
       isFixedTimeAnchor,
       isFlightOrIntercitySpot,
       isFlightOrTransitMoveCategory,
@@ -227,13 +231,19 @@
     }
 
     // 1. 早晨：退房（Check-out）或從酒店出發
+    const prefs = typeof getSchedulePrefs === 'function'
+      ? getSchedulePrefs(trip)
+      : { checkinBufferMins: 25, fallbackTravelMins: 25, pace: 'balanced', travelMode: 'transit', onlineRouting: true, fallbackHotelName: '' };
+    const checkinBuf = prefs.checkinBufferMins;
+    const fallbackTravel = prefs.fallbackTravelMins;
+
     if (checkOutHotel) {
       const { spot, isNew } = upsertRoleSpot('checkout', {
         name: `🏨 ${checkOutHotel.name} 退房／寄放行李`,
         location: checkOutHotel.address,
         notes: checkOutHotel.isPlaceholder
-          ? '預留退房與寄放行李緩衝約 25 分鐘（日後預訂酒店後可隨時更新名稱與地址）'
-          : `預計 ${checkOutHotel.checkOutTime} 前辦理退房，預留退房／寄放行李約 25 分鐘`,
+          ? `預留退房與寄放行李緩衝約 ${checkinBuf} 分鐘（日後預訂酒店後可隨時更新名稱與地址）`
+          : `預計 ${checkOutHotel.checkOutTime} 前辦理退房，預留退房／寄放行李約 ${checkinBuf} 分鐘`,
         defaultTime: '08:30',
       });
       if (isNew) {
@@ -242,12 +252,12 @@
       }
     } else if (stayingHotel) {
       const firstSpotTime = parseTimeToMinutes(nextOrder[0]?.time);
-      const departDefault = firstSpotTime !== null ? formatMinutesToTime(Math.max(360, firstSpotTime - 30)) : '08:30';
+      const departDefault = firstSpotTime !== null ? formatMinutesToTime(Math.max(360, firstSpotTime - fallbackTravel)) : '08:30';
       const { spot, isNew } = upsertRoleSpot('depart', {
         name: `🏨 從 ${stayingHotel.name} 出發`,
         location: stayingHotel.address,
         notes: stayingHotel.isPlaceholder
-          ? '每日出發起點占位，已預留往返市區約 25 分鐘車程緩衝'
+          ? `每日出發起點占位，已預留往返市區約 ${fallbackTravel} 分鐘車程緩衝`
           : '從住宿酒店出發，已預留前往首站之交通時間',
         defaultTime: departDefault,
       });
@@ -263,8 +273,8 @@
         name: `🏨 ${checkInHotel.name} Check-in 入住`,
         location: checkInHotel.address,
         notes: checkInHotel.isPlaceholder
-          ? '預留 Check-in 辦理與放行李約 25 分鐘（待預訂酒店後可替換為實際酒店名稱與地址）'
-          : `辦理入住（${checkInHotel.checkInTime} 起），預留辦理與整理行李約 25 分鐘`,
+          ? `預留 Check-in 辦理與放行李約 ${checkinBuf} 分鐘（待預訂酒店後可替換為實際酒店名稱與地址）`
+          : `辦理入住（${checkInHotel.checkInTime} 起），預留辦理與整理行李約 ${checkinBuf} 分鐘`,
         defaultTime: formatMinutesToTime(checkInTargetMins),
       });
       if (isNew) {
@@ -351,6 +361,9 @@
     if (!modal) return;
     const trip = getActiveTrip();
     const hotelVouchers = (trip.vouchers || []).filter((v) => v && v.type === 'hotel');
+    const prefs = typeof getSchedulePrefs === 'function'
+      ? getSchedulePrefs(trip)
+      : { pace: 'balanced', checkinBufferMins: 25, travelMode: 'transit', fallbackTravelMins: 25, onlineRouting: true, fallbackHotelName: '' };
 
     const dayLabel = document.getElementById('hotel-schedule-day-radio-label');
     if (dayLabel) dayLabel.textContent = `僅套用 Day ${uiState.activeDay}`;
@@ -366,12 +379,28 @@
     }
 
     const fallbackInput = document.getElementById('hotel-schedule-fallback-name');
-    if (fallbackInput && !fallbackInput.value.trim()) {
-      fallbackInput.value = '酒店（待定）';
+    if (fallbackInput) {
+      fallbackInput.value = prefs.fallbackHotelName || fallbackInput.value.trim() || '酒店（待定）';
     }
     const breakfastCb = document.getElementById('hotel-schedule-includes-breakfast');
     if (breakfastCb) {
       breakfastCb.checked = hotelVouchers.some((v) => Boolean(v.includesBreakfast));
+    }
+
+    const paceEl = document.getElementById('hotel-schedule-pace');
+    if (paceEl) paceEl.value = prefs.pace;
+    const checkinBufEl = document.getElementById('hotel-schedule-checkin-buffer');
+    if (checkinBufEl) checkinBufEl.value = String(prefs.checkinBufferMins);
+    const travelModeEl = document.getElementById('hotel-schedule-travel-mode');
+    if (travelModeEl) travelModeEl.value = prefs.travelMode;
+    const fallbackTravelEl = document.getElementById('hotel-schedule-fallback-travel');
+    if (fallbackTravelEl) fallbackTravelEl.value = String(prefs.fallbackTravelMins);
+    const onlineRoutingEl = document.getElementById('hotel-schedule-online-routing');
+    if (onlineRoutingEl) {
+      onlineRoutingEl.checked =
+        typeof trip.schedulePrefs?.onlineRouting === 'boolean'
+          ? prefs.onlineRouting
+          : window.TravelMapCore?.isOnlineRoutingEnabled?.() ?? prefs.onlineRouting;
     }
 
     modal.classList.remove('hidden');
@@ -1094,103 +1123,28 @@
   }
 
   function buildOptimizeRoutePreview(daySpots, startMode = 'auto', customStartId = '', trip = null) {
-    const clonedSpots = daySpots.map((s) => ({ ...s }));
-    const segments = [];
-    let currentFlex = [];
-    for (const spot of clonedSpots) {
-      if (isRouteAnchorSpot(spot)) {
-        if (currentFlex.length > 0) {
-          segments.push({ type: 'flex', items: currentFlex });
-          currentFlex = [];
-        }
-        segments.push({ type: 'anchor', item: spot });
-      } else {
-        currentFlex.push(spot);
-      }
+    if (window.TravelRouting?.planOptimizedDayRoute) {
+      return window.TravelRouting.planOptimizedDayRoute(daySpots, { startMode, customStartId, trip });
     }
-    if (currentFlex.length > 0) segments.push({ type: 'flex', items: currentFlex });
-
-    const finalOrder = [];
-    let totalKm = 0;
-    let anchorCount = 0;
-
-    for (const seg of segments) {
-      if (seg.type === 'anchor') {
-        anchorCount++;
-        finalOrder.push(seg.item);
-        continue;
-      }
-      const block = seg.items;
-      const withCoords = block.filter((s) => hasValidCoords(s));
-      const withoutCoords = block.filter((s) => !hasValidCoords(s));
-      if (withCoords.length < 2) {
-        block.forEach((s) => finalOrder.push(s));
-        continue;
-      }
-
-      const prevPlaced = [...finalOrder].reverse().find((s) => hasValidCoords(s));
-      let startSpot = hasValidCoords(block[0]) ? block[0] : withCoords[0];
-      if (startMode === 'custom' && customStartId) {
-        const customHit = withCoords.find((s) => s.id === customStartId);
-        if (customHit) startSpot = customHit;
-      } else if (startMode === 'hotel') {
-        const hotelHit = withCoords.find((s) => s.hotelRole || isHotelCategory(s.category));
-        if (hotelHit) startSpot = hotelHit;
-      } else if (startMode === 'auto' && prevPlaced) {
-        let bestDist = Infinity;
-        for (const cand of withCoords) {
-          const d = haversineKm(prevPlaced.lat, prevPlaced.lon, cand.lat, cand.lon);
-          if (d < bestDist) {
-            bestDist = d;
-            startSpot = cand;
-          }
-        }
-      }
-
-      const remaining = withCoords.filter((s) => s.id !== startSpot.id);
-      const ordered = [startSpot];
-      while (remaining.length > 0) {
-        const current = ordered[ordered.length - 1];
-        let bestIdx = 0;
-        let bestDist = Infinity;
-        for (let i = 0; i < remaining.length; i++) {
-          const d = haversineKm(current.lat, current.lon, remaining[i].lat, remaining[i].lon);
-          if (d < bestDist) {
-            bestDist = d;
-            bestIdx = i;
-          }
-        }
-        totalKm += bestDist;
-        ordered.push(remaining.splice(bestIdx, 1)[0]);
-      }
-      [...ordered, ...withoutCoords].forEach((s) => finalOrder.push(s));
-    }
-
+    const finalOrder = (Array.isArray(daySpots) ? daySpots : []).map((s) => ({ ...s }));
     recalculateDayTimeline(finalOrder, trip);
-
-    const conflicts = [];
-    for (const s of finalOrder) {
-      const startM = parseTimeToMinutes(s.time);
-      if (startM === null) continue;
-      const stayM = parseStayMinutes(s);
-      const openM = parseTimeToMinutes(s.openTime);
-      const closeM = parseTimeToMinutes(s.closeTime);
-      const isOvernightVenue = openM !== null && closeM !== null && closeM <= openM;
-      const effectiveCloseM = isOvernightVenue ? closeM + 1440 : closeM;
-      const effectiveStartM = isOvernightVenue && startM < closeM ? startM + 1440 : startM;
-      if (openM !== null && effectiveStartM < openM) {
-        conflicts.push(`「${s.name}」預計 ${s.time} 抵達，早於開始營業時間 ${s.openTime}`);
-      }
-      if (effectiveCloseM !== null && effectiveStartM + stayM > effectiveCloseM) {
-        conflicts.push(`「${s.name}」預計停留至 ${formatExactMinutesToTime(effectiveStartM + stayM, true)}，晚於打烊時間 ${s.closeTime}`);
-      }
-    }
-
-    return { finalOrder, totalKm, anchorCount, conflicts };
+    return {
+      finalOrder,
+      totalKm: 0,
+      anchorCount: 0,
+      optimizedBlocks: 0,
+      conflicts: [],
+      missingCoordsCount: 0,
+      orderChanged: false,
+      totalSpanMins: 0,
+      paceMeta: { maxHours: 11, bufferMins: 10, label: '標準平衡' },
+      beforeById: new Map(),
+    };
   }
 
   function renderOptimizeConfirmPreview() {
     const trip = getActiveTrip();
+    const prefs = typeof getSchedulePrefs === 'function' ? getSchedulePrefs(trip) : { onlineRouting: true };
     const daySpots = getSortedDaySpots(uiState.activeDay, trip).filter((s) => !isPlanBSpot(s));
     const startModeEl = document.getElementById('optimize-start-mode');
     const customWrap = document.getElementById('optimize-custom-start-wrap');
@@ -1208,7 +1162,7 @@
     }
     const customStartId = customSpotEl?.value || '';
 
-    const { finalOrder, totalKm, anchorCount, conflicts } = buildOptimizeRoutePreview(
+    const { finalOrder, totalKm, anchorCount, conflicts, missingCoordsCount, beforeById } = buildOptimizeRoutePreview(
       daySpots,
       startMode,
       customStartId,
@@ -1233,22 +1187,35 @@
     }
 
     if (conflictsEl) {
+      const blocks = [];
+      if (missingCoordsCount > 0) {
+        blocks.push(`
+          <div class="rounded-2xl bg-cream-100 border border-cream-300/90 px-3.5 py-2 text-[11px] text-ink-muted leading-relaxed">
+            📍 其中 <strong class="text-ink">${missingCoordsCount}</strong> 個景點尚未定位；${
+              prefs.onlineRouting !== false
+                ? '按下「套用順路建議」時將自動嘗試補齊座標並重算最短順序。'
+                : '目前已關閉線上路線，僅依現有座標與時間軸整理。'
+            }
+          </div>
+        `);
+      }
       if (conflicts.length > 0) {
-        conflictsEl.innerHTML = `
+        blocks.push(`
           <div class="rounded-2xl bg-forest-ochre-soft/85 border border-forest-ochre/35 px-3.5 py-2.5 text-xs text-forest-ochre-dark space-y-1">
-            <div class="font-semibold">⚠️ 偵測到 ${conflicts.length} 項營業時間衝突提醒</div>
+            <div class="font-semibold">⚠️ 偵測到 ${conflicts.length} 項排程提醒</div>
             <ul class="list-disc pl-4 space-y-0.5 text-[11px]">
               ${conflicts.map((c) => `<li>${escapeHtml(c)}</li>`).join('')}
             </ul>
           </div>
-        `;
+        `);
       } else {
-        conflictsEl.innerHTML = `
+        blocks.push(`
           <div class="rounded-2xl bg-forest-sage-soft/65 border border-forest-sage/25 px-3.5 py-2 text-[11px] font-medium text-forest-sage-dark">
-            ✓ 未偵測到與固定錨點或營業時間之衝突
+            ✓ 未偵測到與固定錨點、營業時間或節奏上限之衝突
           </div>
-        `;
+        `);
       }
+      conflictsEl.innerHTML = blocks.join('');
     }
 
     if (metaEl) {
@@ -1259,11 +1226,16 @@
       listEl.innerHTML = finalOrder
         .map((s, idx) => {
           const locked = isFixedTimeAnchor(s);
+          const prev = beforeById instanceof Map ? beforeById.get(s.id) : null;
+          const timeChanged = Boolean(prev && prev.time && prev.time !== (s.time || ''));
+          const timeHtml = timeChanged
+            ? `<span class="font-mono text-[11px] text-ink-light line-through shrink-0">${escapeHtml(prev.time)}</span><span class="text-[10px] text-ink-muted shrink-0">→</span><span class="font-mono font-semibold text-forest-sage-dark shrink-0">${escapeHtml(s.time || '--:--')}</span>`
+            : `<span class="font-mono font-semibold text-forest-sage-dark shrink-0">${escapeHtml(s.time || '--:--')}</span>`;
           return `
             <div class="px-3 py-2 flex items-center justify-between gap-2 text-xs">
-              <div class="flex items-center gap-2 min-w-0">
+              <div class="flex items-center gap-1.5 min-w-0">
                 <span class="w-5 h-5 rounded-full bg-cream-200 text-ink-muted text-[10px] font-semibold inline-flex items-center justify-center shrink-0">${idx + 1}</span>
-                <span class="font-mono font-semibold text-forest-sage-dark shrink-0">${escapeHtml(s.time || '--:--')}</span>
+                ${timeHtml}
                 <span class="font-medium text-ink truncate">${escapeHtml(s.name)}</span>
               </div>
               <span class="text-[10px] px-2 py-0.5 rounded-full shrink-0 ${
@@ -1280,10 +1252,13 @@
     const modal = document.getElementById('optimize-confirm-modal');
     if (!modal) return;
     const trip = getActiveTrip();
-    const daySpots = getSortedDaySpots(uiState.activeDay, trip);
+    const daySpots = getSortedDaySpots(uiState.activeDay, trip).filter((s) => !isPlanBSpot(s));
     const descEl = document.getElementById('optimize-confirm-desc');
     if (descEl) {
-      descEl.textContent = `您已手動調整過 Day ${uiState.activeDay} 的行程順序，確認預覽無誤後才會套用至時間軸（航班與固定錨點將保持原時段）。`;
+      const manuallyOrdered = typeof isDayManuallyOrdered === 'function' && isDayManuallyOrdered(trip, uiState.activeDay);
+      descEl.textContent = manuallyOrdered
+        ? `您已手動調整過 Day ${uiState.activeDay} 的行程順序，確認預覽無誤後才會套用至時間軸（套用後亦可一鍵復原）。`
+        : `已自動保護航班、預約與固定時間錨點，請先預覽 Day ${uiState.activeDay} 的順路與時間建議，確認後才會套用（套用後亦可一鍵復原）。`;
     }
     const customSpotEl = document.getElementById('optimize-custom-start-spot');
     if (customSpotEl) {

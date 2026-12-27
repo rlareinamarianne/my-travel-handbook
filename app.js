@@ -372,6 +372,43 @@
     }
   }
 
+  // ==================== SMART SCHEDULE PREFERENCES ====================
+  const SCHEDULE_PACE_PRESETS = {
+    relaxed: { maxHours: 9, bufferMins: 15, label: '悠閒慢旅' },
+    balanced: { maxHours: 11, bufferMins: 10, label: '標準平衡' },
+    intensive: { maxHours: 13.5, bufferMins: 5, label: '特種兵打卡' },
+  };
+
+  function normalizeSchedulePrefs(raw) {
+    const src = raw && typeof raw === 'object' ? raw : {};
+    const pace = SCHEDULE_PACE_PRESETS[src.pace] ? src.pace : 'balanced';
+    const rawCheckin = Number(src.checkinBufferMins);
+    const checkinBufferMins = Number.isFinite(rawCheckin)
+      ? Math.max(10, Math.min(90, Math.round(rawCheckin)))
+      : 25;
+    const travelMode = ['driving', 'transit', 'walking'].includes(src.travelMode) ? src.travelMode : 'transit';
+    const rawFallbackTravel = Number(src.fallbackTravelMins);
+    const fallbackTravelMins = Number.isFinite(rawFallbackTravel)
+      ? Math.max(5, Math.min(120, Math.round(rawFallbackTravel)))
+      : 25;
+    const onlineRouting = typeof src.onlineRouting === 'boolean' ? src.onlineRouting : true;
+    const fallbackHotelName =
+      typeof src.fallbackHotelName === 'string' ? src.fallbackHotelName.trim().slice(0, 60) : '';
+    return {
+      pace,
+      checkinBufferMins,
+      travelMode,
+      fallbackTravelMins,
+      onlineRouting,
+      fallbackHotelName,
+    };
+  }
+
+  function getSchedulePrefs(trip = null) {
+    const target = trip || getActiveTrip();
+    return normalizeSchedulePrefs(target?.schedulePrefs);
+  }
+
   // ==================== DEFAULT BLANK TRIP TEMPLATE ====================
   function createBlankTrip(overrides = {}) {
     const today = new Date();
@@ -409,6 +446,7 @@
       rateSource: ['live', 'manual', 'cache'].includes(overrides.rateSource) ? overrides.rateSource : '',
       itinerary: [],
       manualOrderDays: [],
+      schedulePrefs: normalizeSchedulePrefs(overrides.schedulePrefs),
       packing: [],
       expenses: [],
       vouchers: [],
@@ -927,9 +965,12 @@
     return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
   }
 
-  function resolveLegTransportMode(fromSpot, km) {
+  function resolveLegTransportMode(fromSpot, km, trip = null) {
     const saved = fromSpot?.legTransportMode;
     if (saved === 'walk' || saved === 'transit' || saved === 'drive') return saved;
+    const prefMode = getSchedulePrefs(trip).travelMode;
+    if (prefMode === 'driving') return km <= 0.6 ? 'walk' : 'drive';
+    if (prefMode === 'walking') return 'walk';
     return km <= 1.2 ? 'walk' : 'transit';
   }
 
@@ -1252,8 +1293,8 @@
   function getDefaultStayMinutes(spot) {
     return window.TravelRouting?.getDefaultStayMinutes(spot) ?? 90;
   }
-  function parseStayMinutes(spot) {
-    return window.TravelRouting?.parseStayMinutes(spot) ?? 90;
+  function parseStayMinutes(spot, trip = null) {
+    return window.TravelRouting?.parseStayMinutes(spot, trip) ?? 90;
   }
   function estimateIntracityTravelMinutes(fromSpot, toSpot, resolvedLegs = null, trip = null) {
     return window.TravelRouting?.estimateIntracityTravelMinutes(fromSpot, toSpot, resolvedLegs, trip) ?? 20;
@@ -1351,6 +1392,28 @@
     setTimeout(dismiss, durationMs);
   }
 
+  function captureItinerarySnapshot(trip = null) {
+    const t = trip || getActiveTrip();
+    return {
+      tripId: t.id,
+      itinerary: JSON.parse(JSON.stringify(t.itinerary || [])),
+      manualOrderDays: Array.isArray(t.manualOrderDays) ? [...t.manualOrderDays] : [],
+    };
+  }
+
+  function restoreItinerarySnapshot(snapshot, restoredMessage = '已復原排程前的行程狀態') {
+    if (!snapshot || !Array.isArray(snapshot.itinerary)) return false;
+    const targetTrip = (store?.trips || []).find((t) => t.id === snapshot.tripId) || getActiveTrip();
+    if (!targetTrip) return false;
+    targetTrip.itinerary = JSON.parse(JSON.stringify(snapshot.itinerary));
+    targetTrip.manualOrderDays = Array.isArray(snapshot.manualOrderDays) ? [...snapshot.manualOrderDays] : [];
+    saveState();
+    renderAll();
+    window.TravelMapUI?.refresh?.();
+    showToast(restoredMessage, 'info');
+    return true;
+  }
+
   // ==================== STORAGE & LEGACY V1 MIGRATION ====================
   function normalizeTrip(raw) {
     const today = formatDateInput(new Date());
@@ -1426,6 +1489,7 @@
       manualOrderDays: Array.isArray(raw.manualOrderDays)
         ? raw.manualOrderDays.map(Number).filter((d) => Number.isInteger(d) && d >= 1)
         : [],
+      schedulePrefs: normalizeSchedulePrefs(raw.schedulePrefs),
       packing: sanitizeEntityList(raw.packing, 'pack'),
       expenses: sanitizeEntityList(raw.expenses, 'exp'),
       vouchers: sanitizeEntityList(raw.vouchers, 'vch'),
@@ -2501,6 +2565,19 @@
         document.getElementById('hotel-schedule-fallback-name')?.value.trim() || '酒店（待定）';
       const forceBreakfast = Boolean(document.getElementById('hotel-schedule-includes-breakfast')?.checked);
 
+      const prevSnapshot = captureItinerarySnapshot(trip);
+      const prevPrefs = normalizeSchedulePrefs(trip.schedulePrefs);
+      const nextPrefs = normalizeSchedulePrefs({
+        pace: document.getElementById('hotel-schedule-pace')?.value || prevPrefs.pace,
+        checkinBufferMins: document.getElementById('hotel-schedule-checkin-buffer')?.value ?? prevPrefs.checkinBufferMins,
+        travelMode: document.getElementById('hotel-schedule-travel-mode')?.value || prevPrefs.travelMode,
+        fallbackTravelMins: document.getElementById('hotel-schedule-fallback-travel')?.value ?? prevPrefs.fallbackTravelMins,
+        onlineRouting: Boolean(document.getElementById('hotel-schedule-online-routing')?.checked),
+        fallbackHotelName: fallbackName,
+      });
+      trip.schedulePrefs = nextPrefs;
+      window.TravelMapCore?.setOnlineRoutingEnabled?.(nextPrefs.onlineRouting);
+
       const targetDays =
         scope === 'day' ? [uiState.activeDay] : Array.from({ length: totalDays }, (_, i) => i + 1);
 
@@ -2517,14 +2594,33 @@
       window.TravelMapUI?.refresh?.();
       closeHotelScheduleModal();
 
+      const paceLabel = SCHEDULE_PACE_PRESETS[nextPrefs.pace]?.label || '標準平衡';
+      const undoOpts = {
+        actionLabel: '復原',
+        durationMs: 8000,
+        onAction: () => {
+          const activeTrip = (store?.trips || []).find((t) => t.id === prevSnapshot.tripId) || getActiveTrip();
+          if (activeTrip) {
+            activeTrip.schedulePrefs = prevPrefs;
+            window.TravelMapCore?.setOnlineRoutingEnabled?.(prevPrefs.onlineRouting);
+          }
+          restoreItinerarySnapshot(prevSnapshot, '已復原酒店排程前的行程與參數');
+        },
+      };
+
       if (totalAdded === 0 && totalUpdated === 0) {
-        showToast('單日行程無需安排過夜酒店節點', 'info');
+        showToast(`已儲存排程參數（${paceLabel}）；單日行程無需安排過夜酒店節點`, 'info');
       } else if (totalAdded === 0) {
-        showToast(`🏨 已更新 ${totalUpdated} 個既有酒店排程節點並重新校準時間（無重複堆疊）`, 'success');
+        showToast(
+          `🏨 已更新 ${totalUpdated} 個既有酒店排程節點並依「${paceLabel}」重新校準時間`,
+          'success',
+          undoOpts
+        );
       } else {
         showToast(
-          `🏨 已套用酒店排程（新增 ${totalAdded} 個${totalUpdated > 0 ? `、更新 ${totalUpdated} 個` : ''}節點）並完成時間校準`,
-          'success'
+          `🏨 已套用酒店排程（新增 ${totalAdded} 個${totalUpdated > 0 ? `、更新 ${totalUpdated} 個` : ''}節點 · ${paceLabel}）並完成時間校準`,
+          'success',
+          undoOpts
         );
       }
     });
@@ -2537,12 +2633,12 @@
     document.getElementById('btn-optimize-route')?.addEventListener('click', () => {
       closeSmartScheduleMenu();
       const trip = getActiveTrip();
-      const daySpots = getSortedDaySpots(uiState.activeDay, trip);
-      if (daySpots.length >= 2 && isDayManuallyOrdered(trip, uiState.activeDay)) {
-        openOptimizeConfirmModal();
-      } else {
-        optimizeActiveDayRoute();
+      const daySpots = getSortedDaySpots(uiState.activeDay, trip).filter((s) => !isPlanBSpot(s));
+      if (daySpots.length < 2) {
+        showToast(`Day ${uiState.activeDay} 至少需要 2 個景點才能進行順路排序`, 'info');
+        return;
       }
+      openOptimizeConfirmModal();
     });
 
     document.getElementById('optimize-start-mode')?.addEventListener('change', renderOptimizeConfirmPreview);
@@ -3726,12 +3822,14 @@
       getConfiguredTravelMinutesBetween,
       getDateForDay,
       getIsoDateForDay,
+      getSchedulePrefs,
       getSortedDaySpots,
       getSpotCategoryMeta,
       getTripDays,
       hasValidCoords,
       haversineKm,
       isAirportTransferSpot,
+      isDayManuallyOrdered,
       isFixedTimeAnchor,
       isFlightOrIntercitySpot,
       isFlightOrTransitMoveCategory,
@@ -3794,10 +3892,14 @@
     _routingDeps: {
       uiState,
       SPOT_CATEGORIES,
+      SCHEDULE_PACE_PRESETS,
       getActiveTrip,
+      getSchedulePrefs,
       getTripDays,
       getSortedDaySpots,
       clearDayManuallyOrdered,
+      captureItinerarySnapshot,
+      restoreItinerarySnapshot,
       hasValidCoords,
       haversineKm,
       parseTimeToMinutes,
