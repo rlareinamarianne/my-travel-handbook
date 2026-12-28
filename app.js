@@ -2500,6 +2500,21 @@
       openOptimizeConfirmModal();
     });
 
+    document.getElementById('btn-open-cluster-modal')?.addEventListener('click', () => {
+      closeSmartScheduleMenu();
+      window.TravelItinerary?.openClusterScheduleModal?.();
+    });
+
+    document.getElementById('btn-close-cluster-modal')?.addEventListener('click', () => {
+      window.TravelItinerary?.closeClusterScheduleModal?.();
+    });
+    document.getElementById('btn-cancel-cluster-schedule')?.addEventListener('click', () => {
+      window.TravelItinerary?.closeClusterScheduleModal?.();
+    });
+    document.getElementById('btn-confirm-cluster-schedule')?.addEventListener('click', () => {
+      window.TravelItinerary?.confirmClusterSchedule?.();
+    });
+
     document.getElementById('btn-open-ai-import-modal')?.addEventListener('click', () => {
       closeSmartScheduleMenu();
     });
@@ -2507,6 +2522,14 @@
     document.getElementById('itinerary-health-bar')?.addEventListener('click', (e) => {
       if (e.target.closest('[data-open-hotel-from-health]')) {
         openHotelScheduleModal();
+        return;
+      }
+      if (e.target.closest('[data-fix-closed-days]')) {
+        window.TravelRouting?.fixClosedDayConflictsForDay?.(getActiveTrip(), uiState.activeDay);
+        return;
+      }
+      if (e.target.closest('[data-autofix-schedule]')) {
+        window.TravelRouting?.autoFixDayScheduleOverlapAndOvertime?.(getActiveTrip(), uiState.activeDay);
         return;
       }
       if (e.target.closest('[data-open-optimize-from-health]')) {
@@ -2540,6 +2563,7 @@
       if (isOpen('trip-modal')) closeTripModal();
       if (isOpen('delete-trip-modal')) closeDeleteTripModal();
       if (isOpen('optimize-confirm-modal')) closeOptimizeConfirmModal();
+      if (isOpen('cluster-schedule-modal')) window.TravelItinerary?.closeClusterScheduleModal?.();
       if (isOpen('hotel-schedule-modal')) closeHotelScheduleModal();
       if (isOpen('transit-leg-modal')) closeTransitLegModal();
     });
@@ -2700,6 +2724,7 @@
           planB: document.getElementById('spot-plan-b')?.value.trim() || '',
           isPlanB: Boolean(document.getElementById('spot-is-plan-b')?.checked),
           alertNote: document.getElementById('spot-alert-note')?.value.trim() || '',
+          closedDays: window.TravelSpotModal?.getSpotClosedDaysFromUi?.() || [],
           cutoffAlert: cutoffVal,
           closingNote: cutoffVal,
           bookingStatus: document.getElementById('spot-booking-status')?.value || '',
@@ -2902,6 +2927,14 @@
     });
 
     document.getElementById('itinerary-timeline').addEventListener('click', async (e) => {
+      const moveClosedBtn = e.target.closest('[data-move-closed-spot]');
+      if (moveClosedBtn) {
+        const spotId = moveClosedBtn.dataset.moveClosedSpot;
+        const targetDay = Number(moveClosedBtn.dataset.targetDay);
+        window.TravelRouting?.moveClosedSpotToDay?.(getActiveTrip(), spotId, targetDay);
+        return;
+      }
+
       const openTransitBtn = e.target.closest('[data-open-transit-leg]');
       if (openTransitBtn) {
         openTransitLegModal(openTransitBtn.dataset.openTransitLeg);

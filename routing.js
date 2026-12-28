@@ -572,15 +572,104 @@
     return false;
   }
 
+  const CLOSED_WEEKDAY_LABELS = ['日', '一', '二', '三', '四', '五', '六'];
+
+  function normalizeClosedDaysArray(raw) {
+    if (!Array.isArray(raw)) return [];
+    const seen = new Set();
+    for (const v of raw) {
+      const n = Number(v);
+      if (Number.isInteger(n) && n >= 0 && n <= 6) seen.add(n);
+    }
+    return Array.from(seen);
+  }
+
+  function getWeekdayForTripDay(dayNum, trip) {
+    const startStr = String(trip?.startDate || '').trim();
+    const m = startStr.match(/^(\d{4})-(\d{2})-(\d{2})/);
+    if (!m) return null;
+    const dNum = Math.max(1, Number(dayNum) || 1);
+    const dt = new Date(Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3]) + (dNum - 1)));
+    if (Number.isNaN(dt.getTime())) return null;
+    return dt.getUTCDay();
+  }
+
+  function isSpotClosedOnDay(spot, dayNum, trip) {
+    const closed = normalizeClosedDaysArray(spot?.closedDays);
+    if (closed.length === 0) return false;
+    const wd = getWeekdayForTripDay(dayNum, trip);
+    if (wd === null) return false;
+    return closed.includes(wd);
+  }
+
+  function findOpenAlternativeDay(spot, currentDay, trip) {
+    const deps = getDeps();
+    if (!deps || !trip || !spot) return null;
+    const totalDays = Math.max(1, Number(deps.getTripDays?.(trip)) || 1);
+    const curDay = Math.max(1, Number(currentDay) || 1);
+    const openDays = [];
+    for (let d = 1; d <= totalDays; d++) {
+      if (d === curDay) continue;
+      if (!isSpotClosedOnDay(spot, d, trip)) openDays.push(d);
+    }
+    if (openDays.length === 0) return null;
+
+    let best = null;
+    const hasCoords = deps.hasValidCoords(spot);
+    for (const d of openDays) {
+      let detourKm = 0;
+      let insertIndex = null;
+      if (hasCoords) {
+        const evalRes = evaluateDayInsertionForSpot(spot, d, trip);
+        detourKm = Number.isFinite(evalRes?.detourKm) ? evalRes.detourKm : 999;
+        insertIndex = evalRes?.insertIndex ?? null;
+      }
+      const spotCount = deps.getSortedDaySpots(d, trip).filter((s) => !isPlanBSpot(s)).length;
+      // 權重：有座標時以順路繞路距離為主，搭配當日景點數與日期鄰近度作微調
+      const score = hasCoords
+        ? detourKm * 10 + spotCount * 0.8 + Math.abs(d - curDay) * 0.2
+        : spotCount * 2 + Math.abs(d - curDay) * 0.5;
+      if (!best || score < best.score) {
+        const wd = getWeekdayForTripDay(d, trip);
+        best = {
+          day: d,
+          weekday: wd,
+          weekdayLabel: wd !== null ? `週${CLOSED_WEEKDAY_LABELS[wd]}` : '',
+          detourKm: hasCoords ? detourKm : null,
+          insertIndex,
+          score,
+        };
+      }
+    }
+    return best;
+  }
+
   function collectTimelineDiagnostics(daySpots, trip = null, squeezedSpots = []) {
     const deps = getDeps();
     const prefs = getEffectiveSchedulePrefs(trip);
     const paceMeta = getPacePresetMeta(prefs.pace);
     const hoursConflicts = [];
+    const closedDayConflicts = [];
     let firstStartM = null;
     let lastEndM = null;
 
     for (const s of daySpots || []) {
+      const spotDay = Number(s.day) || Number(deps?.uiState?.activeDay) || 1;
+      if (trip && isSpotClosedOnDay(s, spotDay, trip)) {
+        const wd = getWeekdayForTripDay(spotDay, trip);
+        const wdLabel = wd !== null ? `週${CLOSED_WEEKDAY_LABELS[wd]}` : '';
+        const alt = findOpenAlternativeDay(s, spotDay, trip);
+        closedDayConflicts.push({
+          spotId: s.id,
+          spotName: s.name || '未命名景點',
+          day: spotDay,
+          weekday: wd,
+          weekdayLabel: wdLabel,
+          altDay: alt ? alt.day : null,
+          altWeekdayLabel: alt ? alt.weekdayLabel : '',
+        });
+      }
+
       const startM = deps?.parseTimeToMinutes(s.time) ?? null;
       if (startM === null) continue;
       const stayM = parseStayMinutes(s, trip);
@@ -600,9 +689,15 @@
       }
     }
 
+    const closedWarnings = closedDayConflicts.map((c) =>
+      c.altDay
+        ? `「${c.spotName}」逢${c.weekdayLabel}公休（建議移至 Day ${c.altDay}${c.altWeekdayLabel ? `・${c.altWeekdayLabel}` : ''}）`
+        : `「${c.spotName}」逢${c.weekdayLabel}公休`
+    );
+
     const totalSpanMins = firstStartM !== null && lastEndM !== null ? Math.max(0, lastEndM - firstStartM) : 0;
     const overtimeMins = Math.max(0, totalSpanMins - paceMeta.maxHours * 60);
-    const allWarnings = [...hoursConflicts, ...squeezedSpots];
+    const allWarnings = [...closedWarnings, ...hoursConflicts, ...squeezedSpots];
     if (overtimeMins > 0) {
       const spanHrs = (totalSpanMins / 60).toFixed(1);
       allWarnings.push(`當日總跨距約 ${spanHrs} 小時，超過目前「${paceMeta.label}」上限（${paceMeta.maxHours} 小時）`);
@@ -611,6 +706,7 @@
     return {
       squeezedSpots,
       hoursConflicts,
+      closedDayConflicts,
       overtimeMins,
       totalSpanMins,
       paceMeta,
@@ -957,16 +1053,54 @@
     const mainSpots = (Array.isArray(daySpots) ? daySpots : []).filter((s) => !isPlanBSpot(s));
     const prefs = getEffectiveSchedulePrefs(trip);
     const paceMeta = getPacePresetMeta(prefs.pace);
-    if (mainSpots.length < 2) {
+    if (mainSpots.length === 0) {
       return {
         status: 'empty',
-        spotCount: mainSpots.length,
+        spotCount: 0,
         totalSpanMins: 0,
         spanHoursText: '0.0',
         paceMeta,
         isOvertime: false,
+        overtimeMins: 0,
+        overlapCount: 0,
+        hasOverlapOrOvertime: false,
+        closedDayConflicts: [],
         missingCoordsCount: 0,
         warnings: [],
+      };
+    }
+
+    if (mainSpots.length < 2) {
+      const singleDiag = collectTimelineDiagnostics(mainSpots, trip, []);
+      if (singleDiag.closedDayConflicts.length === 0 && singleDiag.hoursConflicts.length === 0) {
+        return {
+          status: 'empty',
+          spotCount: mainSpots.length,
+          totalSpanMins: singleDiag.totalSpanMins,
+          spanHoursText: (singleDiag.totalSpanMins / 60).toFixed(1),
+          paceMeta,
+          isOvertime: false,
+          overtimeMins: 0,
+          overlapCount: 0,
+          hasOverlapOrOvertime: false,
+          closedDayConflicts: [],
+          missingCoordsCount: 0,
+          warnings: [],
+        };
+      }
+      return {
+        status: 'warn',
+        spotCount: mainSpots.length,
+        totalSpanMins: singleDiag.totalSpanMins,
+        spanHoursText: (singleDiag.totalSpanMins / 60).toFixed(1),
+        paceMeta: singleDiag.paceMeta,
+        isOvertime: false,
+        overtimeMins: 0,
+        overlapCount: 0,
+        hasOverlapOrOvertime: false,
+        closedDayConflicts: singleDiag.closedDayConflicts,
+        missingCoordsCount: 0,
+        warnings: singleDiag.allWarnings,
       };
     }
 
@@ -998,6 +1132,10 @@
       spanHoursText: (diag.totalSpanMins / 60).toFixed(1),
       paceMeta: diag.paceMeta,
       isOvertime: diag.overtimeMins > 0,
+      overtimeMins: diag.overtimeMins,
+      overlapCount: overlapWarnings.length,
+      hasOverlapOrOvertime: overlapWarnings.length > 0 || diag.overtimeMins > 0,
+      closedDayConflicts: diag.closedDayConflicts || [],
       missingCoordsCount,
       warnings: diag.allWarnings,
     };
@@ -1751,6 +1889,524 @@
     return { shiftedCount, conflict, snapshot };
   }
 
+  // ==================== PHASE 2: CLOSED-DAY MOVE, AUTO-FIX & MULTI-DAY CLUSTERING ====================
+
+  function insertSpotIntoDayByBestSlot(spot, targetDay, trip) {
+    const deps = getDeps();
+    if (!deps || !trip || !spot) return;
+    const prevDay = Number(spot.day) || 1;
+    const targetMain = deps.getSortedDaySpots(targetDay, trip).filter((s) => !isPlanBSpot(s) && s.id !== spot.id);
+    const targetPlanB = deps.getSortedDaySpots(targetDay, trip).filter((s) => isPlanBSpot(s) && s.id !== spot.id);
+
+    let insertIdx = targetMain.length;
+    if (deps.hasValidCoords(spot) && targetMain.length > 0) {
+      const evalRes = evaluateDayInsertionForSpot(spot, targetDay, trip);
+      if (evalRes && Number.isInteger(evalRes.insertIndex)) {
+        insertIdx = Math.max(0, Math.min(targetMain.length, evalRes.insertIndex));
+      }
+    }
+
+    spot.day = targetDay;
+    const nextMain = [...targetMain.slice(0, insertIdx), spot, ...targetMain.slice(insertIdx)];
+    nextMain.forEach((s, idx) => {
+      s.order = idx;
+    });
+    targetPlanB.forEach((s, idx) => {
+      s.order = nextMain.length + idx;
+    });
+
+    if (nextMain.length >= 2) {
+      recalculateDayTimeline(nextMain, trip);
+    }
+    deps.clearDayManuallyOrdered?.(trip, targetDay);
+
+    if (prevDay !== targetDay) {
+      const origMain = deps.getSortedDaySpots(prevDay, trip).filter((s) => !isPlanBSpot(s));
+      origMain.forEach((s, idx) => {
+        s.order = idx;
+      });
+      if (origMain.length >= 2) {
+        recalculateDayTimeline(origMain, trip);
+      }
+      deps.clearDayManuallyOrdered?.(trip, prevDay);
+    }
+  }
+
+  function moveClosedSpotToDay(trip, spotId, targetDay) {
+    const deps = getDeps();
+    if (!deps || !trip || !spotId) return false;
+    const spot = (trip.itinerary || []).find((s) => s.id === spotId);
+    if (!spot) return false;
+    const destDay = Number(targetDay);
+    const totalDays = Math.max(1, Number(deps.getTripDays?.(trip)) || 1);
+    if (!Number.isInteger(destDay) || destDay < 1 || destDay > totalDays || destDay === Number(spot.day)) {
+      return false;
+    }
+
+    const prevSnapshot = deps.captureItinerarySnapshot?.(trip) || null;
+    const origDay = Number(spot.day) || 1;
+    insertSpotIntoDayByBestSlot(spot, destDay, trip);
+    deps.saveState?.();
+    deps.renderAll?.();
+    window.TravelMapUI?.refresh?.();
+
+    const wd = getWeekdayForTripDay(destDay, trip);
+    const wdTag = wd !== null ? `（週${CLOSED_WEEKDAY_LABELS[wd]}）` : '';
+    const undoOpts = prevSnapshot
+      ? {
+          actionLabel: '復原',
+          durationMs: 8000,
+          onAction: () => deps.restoreItinerarySnapshot?.(prevSnapshot, `已復原「${spot.name}」回 Day ${origDay}`),
+        }
+      : {};
+    deps.showToast?.(`已將「${spot.name}」移至 Day ${destDay}${wdTag}並自動找順路插位`, 'success', undoOpts);
+    return true;
+  }
+
+  function fixClosedDayConflictsForDay(trip, dayNum) {
+    const deps = getDeps();
+    if (!deps || !trip) return { movedCount: 0 };
+    const activeDay = Math.max(1, Number(dayNum) || Number(deps.uiState?.activeDay) || 1);
+    const daySpots = deps.getSortedDaySpots(activeDay, trip).filter((s) => !isPlanBSpot(s));
+    const health = evaluateDayScheduleHealth(daySpots, trip);
+    const movable = (health.closedDayConflicts || []).filter((c) => Number.isInteger(c.altDay));
+    if (movable.length === 0) {
+      deps.showToast?.('目前沒有可自動移至其他營業日的公休衝突站點', 'info');
+      return { movedCount: 0 };
+    }
+
+    const prevSnapshot = deps.captureItinerarySnapshot?.(trip) || null;
+    const movedSummary = [];
+    for (const conflict of movable) {
+      const spot = (trip.itinerary || []).find((s) => s.id === conflict.spotId);
+      if (!spot) continue;
+      // 每次移動前重新找最適合的開放日，確保多站移動時仍維持平衡與順路
+      const alt = findOpenAlternativeDay(spot, activeDay, trip);
+      const targetDay = alt?.day || conflict.altDay;
+      if (!targetDay || targetDay === activeDay) continue;
+      insertSpotIntoDayByBestSlot(spot, targetDay, trip);
+      movedSummary.push(`${spot.name} → Day ${targetDay}`);
+    }
+
+    if (movedSummary.length === 0) {
+      deps.showToast?.('找不到合適的營業日可移動', 'info');
+      return { movedCount: 0 };
+    }
+
+    deps.saveState?.();
+    deps.renderAll?.();
+    window.TravelMapUI?.refresh?.();
+
+    const undoOpts = prevSnapshot
+      ? {
+          actionLabel: '復原',
+          durationMs: 8000,
+          onAction: () => deps.restoreItinerarySnapshot?.(prevSnapshot, `已復原 Day ${activeDay} 公休移日前的行程`),
+        }
+      : {};
+    deps.showToast?.(
+      `已避開公休並移動 ${movedSummary.length} 站（${movedSummary.slice(0, 2).join('、')}${movedSummary.length > 2 ? ' 等' : ''}）`,
+      'success',
+      undoOpts
+    );
+    return { movedCount: movedSummary.length, movedSummary };
+  }
+
+  function isFlexibleSpotForAutoTrim(spot) {
+    if (!spot) return false;
+    if (isFixedTimeAnchor(spot) || isPlanBSpot(spot)) return false;
+    if (isFlightOrIntercitySpot(spot) || isAirportTransferSpot(spot)) return false;
+    if (spot.category === '住宿' || spot.hotelRole) return false;
+    return true;
+  }
+
+  function getMinAutoTrimMinutes(spot) {
+    const cat = String(spot?.category || '');
+    if (cat === '購物血拼' || cat === '其他') return 20;
+    return 30;
+  }
+
+  function autoFixDayScheduleOverlapAndOvertime(trip, dayNum) {
+    const deps = getDeps();
+    if (!deps || !trip) return { fixed: false, trimmedSpots: 0, totalSavedMins: 0 };
+    const activeDay = Math.max(1, Number(dayNum) || Number(deps.uiState?.activeDay) || 1);
+    const mainSpots = deps.getSortedDaySpots(activeDay, trip).filter((s) => !isPlanBSpot(s));
+    if (mainSpots.length < 2) {
+      return { fixed: false, trimmedSpots: 0, totalSavedMins: 0 };
+    }
+
+    const beforeHealth = evaluateDayScheduleHealth(mainSpots, trip);
+    if (!beforeHealth.hasOverlapOrOvertime) {
+      deps.showToast?.(`Day ${activeDay} 目前沒有時間重疊或超時需要微調`, 'info');
+      return { fixed: false, trimmedSpots: 0, totalSavedMins: 0 };
+    }
+
+    const prevSnapshot = deps.captureItinerarySnapshot?.(trip) || null;
+    const trimmedById = new Map();
+    let totalSavedMins = 0;
+
+    for (let iter = 0; iter < 40; iter++) {
+      recalculateDayTimeline(mainSpots, trip);
+      const curHealth = evaluateDayScheduleHealth(mainSpots, trip);
+      if (!curHealth.hasOverlapOrOvertime) break;
+
+      // 找出第一個發生重疊的區段索引，若存在重疊優先壓縮重疊點之前的彈性站點
+      let firstOverlapIdx = -1;
+      if (curHealth.overlapCount > 0) {
+        for (let i = 1; i < mainSpots.length; i++) {
+          const prev = mainSpots[i - 1];
+          const cur = mainSpots[i];
+          if (shouldSkipIntracityLeg(prev, cur)) continue;
+          const prevM = deps.parseTimeToMinutes(prev.time);
+          const curM = deps.parseTimeToMinutes(cur.time);
+          if (prevM === null || curM === null) continue;
+          if (prevM + parseStayMinutes(prev, trip) > curM) {
+            firstOverlapIdx = i;
+            break;
+          }
+        }
+      }
+
+      const pickCandidate = (limitIdx) => {
+        let bestSpot = null;
+        let bestSlack = 0;
+        const end = limitIdx > 0 ? limitIdx : mainSpots.length;
+        for (let i = 0; i < end; i++) {
+          const s = mainSpots[i];
+          if (!isFlexibleSpotForAutoTrim(s)) continue;
+          const curStay = parseStayMinutes(s, trip);
+          const minFloor = getMinAutoTrimMinutes(s);
+          const slack = curStay - minFloor;
+          if (slack >= 10 && slack > bestSlack) {
+            bestSlack = slack;
+            bestSpot = s;
+          }
+        }
+        return bestSpot ? { spot: bestSpot, slack: bestSlack } : null;
+      };
+
+      const chosen = (firstOverlapIdx > 0 ? pickCandidate(firstOverlapIdx) : null) || pickCandidate(mainSpots.length);
+      if (!chosen) break;
+
+      const curStay = parseStayMinutes(chosen.spot, trip);
+      const step = chosen.slack >= 15 ? 15 : chosen.slack;
+      chosen.spot.durationMins = curStay - step;
+      trimmedById.set(chosen.spot.id, (trimmedById.get(chosen.spot.id) || 0) + step);
+      totalSavedMins += step;
+    }
+
+    // 最後同步一次時間軸
+    recalculateDayTimeline(mainSpots, trip);
+    const afterHealth = evaluateDayScheduleHealth(mainSpots, trip);
+
+    if (totalSavedMins === 0) {
+      if (prevSnapshot) deps.restoreItinerarySnapshot?.(prevSnapshot, '');
+      deps.showToast?.('目前衝突多來自固定時間錨點或停留時間已達下限，建議手動微調或將部分景點移至其他天', 'info');
+      return { fixed: false, trimmedSpots: 0, totalSavedMins: 0 };
+    }
+
+    deps.saveState?.();
+    deps.renderAll?.();
+    window.TravelMapUI?.refresh?.();
+
+    const undoOpts = prevSnapshot
+      ? {
+          actionLabel: '復原',
+          durationMs: 8000,
+          onAction: () => deps.restoreItinerarySnapshot?.(prevSnapshot, `已復原 Day ${activeDay} 自動微調前的停留時間`),
+        }
+      : {};
+    const resolvedAll = !afterHealth.hasOverlapOrOvertime;
+    deps.showToast?.(
+      resolvedAll
+        ? `已自動微調 ${trimmedById.size} 站停留時間（共精簡 ${totalSavedMins} 分鐘），成功消除重疊與超時`
+        : `已微調 ${trimmedById.size} 站停留時間（共精簡 ${totalSavedMins} 分鐘），大幅紓緩排程壓力`,
+      'success',
+      undoOpts
+    );
+    return {
+      fixed: true,
+      resolvedAll,
+      trimmedSpots: trimmedById.size,
+      totalSavedMins,
+      afterHealth,
+    };
+  }
+
+  function isPinnedForMultiDayCluster(spot, deps) {
+    if (!spot) return true;
+    if (isPlanBSpot(spot)) return true;
+    if (isFixedTimeAnchor(spot)) return true;
+    if (isFlightOrIntercitySpot(spot) || isAirportTransferSpot(spot)) return true;
+    if (spot.category === '住宿' || Boolean(spot.hotelRole)) return true;
+    if (!deps?.hasValidCoords(spot)) return true;
+    return false;
+  }
+
+  function planMultiDayClusterSchedule(trip) {
+    const deps = getDeps();
+    if (!deps || !trip) return { ok: false, reason: '找不到目前旅程資料' };
+    const totalDays = Math.max(1, Number(deps.getTripDays?.(trip)) || 1);
+    if (totalDays < 2) {
+      return { ok: false, reason: '旅程天數至少需要 2 天才能進行跨日地理分區排程' };
+    }
+
+    const pinnedByDay = new Map();
+    for (let d = 1; d <= totalDays; d++) pinnedByDay.set(d, []);
+    const flexSpots = [];
+    let skippedNoCoords = 0;
+
+    for (const s of trip.itinerary || []) {
+      const d = Math.max(1, Math.min(totalDays, Number(s.day) || 1));
+      if (isPinnedForMultiDayCluster(s, deps)) {
+        pinnedByDay.get(d).push(s);
+        if (!isPlanBSpot(s) && !isFixedTimeAnchor(s) && !isFlightOrIntercitySpot(s) && !isAirportTransferSpot(s) && s.category !== '住宿' && !s.hotelRole && !deps.hasValidCoords(s)) {
+          skippedNoCoords++;
+        }
+      } else {
+        flexSpots.push(s);
+      }
+    }
+
+    if (flexSpots.length < 2) {
+      return { ok: false, reason: '至少需要 2 個以上「已定位且非固定錨點」的彈性景點才能跨日地理分區' };
+    }
+
+    // 1. 建立各日初始質心：優先採用該日固定錨點／酒店／機場平均座標
+    const anchorCentroids = new Map();
+    const centroids = new Map();
+    for (let d = 1; d <= totalDays; d++) {
+      const pinned = pinnedByDay.get(d) || [];
+      const geoAnchors = pinned.filter((s) => !isPlanBSpot(s) && deps.hasValidCoords(s) && !isFlightOrIntercitySpot(s));
+      const fallbackAnchors = geoAnchors.length > 0 ? geoAnchors : pinned.filter((s) => !isPlanBSpot(s) && deps.hasValidCoords(s));
+      if (fallbackAnchors.length > 0) {
+        const lat = fallbackAnchors.reduce((acc, s) => acc + Number(s.lat), 0) / fallbackAnchors.length;
+        const lon = fallbackAnchors.reduce((acc, s) => acc + Number(s.lon), 0) / fallbackAnchors.length;
+        anchorCentroids.set(d, { lat, lon });
+        centroids.set(d, { lat, lon });
+      }
+    }
+
+    // 2. K-Means++ 遠距播種（確定性排序，避免每次預覽跳動）
+    const sortedFlex = [...flexSpots].sort((a, b) => {
+      const dayDiff = (Number(a.day) || 1) - (Number(b.day) || 1);
+      if (dayDiff !== 0) return dayDiff;
+      if (Number(a.lat) !== Number(b.lat)) return Number(a.lat) - Number(b.lat);
+      if (Number(a.lon) !== Number(b.lon)) return Number(a.lon) - Number(b.lon);
+      return String(a.id || '').localeCompare(String(b.id || ''));
+    });
+
+    const usedSeedIds = new Set();
+    for (let d = 1; d <= totalDays; d++) {
+      if (centroids.has(d)) continue;
+      const existingCentroids = Array.from(centroids.values());
+      let chosen = null;
+      if (existingCentroids.length === 0) {
+        chosen = sortedFlex.find((s) => !isSpotClosedOnDay(s, d, trip)) || sortedFlex[0];
+      } else {
+        let bestScore = -1;
+        for (const s of sortedFlex) {
+          if (usedSeedIds.has(s.id)) continue;
+          let minDist = Infinity;
+          for (const c of existingCentroids) {
+            const dist = deps.haversineKm(Number(s.lat), Number(s.lon), c.lat, c.lon);
+            if (dist < minDist) minDist = dist;
+          }
+          const openBonus = isSpotClosedOnDay(s, d, trip) ? 0.1 : 1;
+          const score = minDist * openBonus;
+          if (score > bestScore) {
+            bestScore = score;
+            chosen = s;
+          }
+        }
+        if (!chosen) chosen = sortedFlex[0];
+      }
+      if (chosen) {
+        usedSeedIds.add(chosen.id);
+        centroids.set(d, { lat: Number(chosen.lat), lon: Number(chosen.lon) });
+      }
+    }
+
+    // 3. 平衡型 K-Means 迭代（兼顧地理距離、公休日迴避與每日容量上限）
+    const softCap = Math.max(3, Math.ceil(flexSpots.length / totalDays) + 1);
+    const assignment = new Map(); // spotId -> day
+
+    for (let iter = 0; iter < 15; iter++) {
+      const nextAssignment = new Map();
+      const dayCounts = new Map();
+      for (let d = 1; d <= totalDays; d++) dayCounts.set(d, 0);
+
+      // 依「次佳天與最佳天距離差（regret）」由大到小分配，邊界景點更準確
+      const rankedFlex = sortedFlex.map((s) => {
+        const costs = [];
+        for (let d = 1; d <= totalDays; d++) {
+          const c = centroids.get(d);
+          const dist = c ? deps.haversineKm(Number(s.lat), Number(s.lon), c.lat, c.lon) : 0;
+          const closedPenalty = isSpotClosedOnDay(s, d, trip) ? 500 : 0;
+          costs.push({ day: d, cost: dist + closedPenalty });
+        }
+        costs.sort((a, b) => a.cost - b.cost);
+        const regret = costs.length >= 2 ? costs[1].cost - costs[0].cost : 0;
+        return { spot: s, regret };
+      });
+      rankedFlex.sort((a, b) => b.regret - a.regret);
+
+      for (const { spot } of rankedFlex) {
+        let bestDay = Number(spot.day) || 1;
+        let bestScore = Infinity;
+        for (let d = 1; d <= totalDays; d++) {
+          const c = centroids.get(d);
+          const dist = c ? deps.haversineKm(Number(spot.lat), Number(spot.lon), c.lat, c.lon) : 0;
+          const closedPenalty = isSpotClosedOnDay(spot, d, trip) ? 500 : 0;
+          const count = dayCounts.get(d) || 0;
+          const capPenalty = count >= softCap ? 8 + (count - softCap) * 4 : 0;
+          // 輕微穩定偏好：距離幾乎相同時保留原本天數減少無謂搬動
+          const stayBias = d === Number(spot.day) ? -0.15 : 0;
+          const totalScore = dist + closedPenalty + capPenalty + stayBias;
+          if (totalScore < bestScore) {
+            bestScore = totalScore;
+            bestDay = d;
+          }
+        }
+        nextAssignment.set(spot.id, bestDay);
+        dayCounts.set(bestDay, (dayCounts.get(bestDay) || 0) + 1);
+      }
+
+      let changed = false;
+      for (const s of sortedFlex) {
+        if (assignment.get(s.id) !== nextAssignment.get(s.id)) {
+          changed = true;
+          break;
+        }
+      }
+      assignment.clear();
+      nextAssignment.forEach((d, id) => assignment.set(id, d));
+
+      // 重新計算每日質心
+      for (let d = 1; d <= totalDays; d++) {
+        const assignedSpots = sortedFlex.filter((s) => assignment.get(s.id) === d);
+        if (assignedSpots.length === 0) continue;
+        const meanLat = assignedSpots.reduce((acc, s) => acc + Number(s.lat), 0) / assignedSpots.length;
+        const meanLon = assignedSpots.reduce((acc, s) => acc + Number(s.lon), 0) / assignedSpots.length;
+        const anchor = anchorCentroids.get(d);
+        if (anchor) {
+          centroids.set(d, {
+            lat: anchor.lat * 0.45 + meanLat * 0.55,
+            lon: anchor.lon * 0.45 + meanLon * 0.55,
+          });
+        } else {
+          centroids.set(d, { lat: meanLat, lon: meanLon });
+        }
+      }
+
+      if (!changed) break;
+    }
+
+    // 4. 逐日以 dry-run 呼叫既有單日 2-opt 排程並彙整預覽結果
+    const days = [];
+    const movedSpots = [];
+    for (let d = 1; d <= totalDays; d++) {
+      const pinned = pinnedByDay.get(d) || [];
+      const pinnedMain = pinned.filter((s) => !isPlanBSpot(s));
+      const pinnedPlanB = pinned.filter((s) => isPlanBSpot(s));
+      const assignedFlex = sortedFlex.filter((s) => assignment.get(s.id) === d);
+
+      for (const s of assignedFlex) {
+        const origDay = Number(s.day) || 1;
+        if (origDay !== d) {
+          movedSpots.push({
+            spotId: s.id,
+            spotName: s.name || '未命名景點',
+            fromDay: origDay,
+            toDay: d,
+          });
+        }
+      }
+
+      const dayClones = [...pinnedMain, ...assignedFlex].map((s) => ({ ...s, day: d }));
+      let finalSpots = dayClones;
+      let totalKm = 0;
+      if (dayClones.length >= 2) {
+        const dayPlan = planOptimizedDayRoute(dayClones, { startMode: 'auto', trip });
+        finalSpots = dayPlan.finalOrder || dayClones;
+        totalKm = Number(dayPlan.totalKm) || 0;
+      }
+
+      const wd = getWeekdayForTripDay(d, trip);
+      days.push({
+        day: d,
+        weekdayLabel: wd !== null ? `週${CLOSED_WEEKDAY_LABELS[wd]}` : '',
+        spots: finalSpots.map((s) => ({
+          id: s.id,
+          name: s.name || '未命名景點',
+          time: s.time || '',
+          category: s.category || '景點體驗',
+          origDay: Number((trip.itinerary || []).find((orig) => orig.id === s.id)?.day) || d,
+          isPinned: isPinnedForMultiDayCluster((trip.itinerary || []).find((orig) => orig.id === s.id), deps),
+        })),
+        planBCount: pinnedPlanB.length,
+        totalKm,
+        movedInCount: assignedFlex.filter((s) => (Number(s.day) || 1) !== d).length,
+      });
+    }
+
+    return {
+      ok: true,
+      totalDays,
+      days,
+      movedSpots,
+      totalMoved: movedSpots.length,
+      totalFlex: flexSpots.length,
+      skippedNoCoords,
+    };
+  }
+
+  function applyMultiDayClusterSchedule(trip, plan) {
+    const deps = getDeps();
+    if (!deps || !trip || !plan?.ok || !Array.isArray(plan.days)) return false;
+
+    const prevSnapshot = deps.captureItinerarySnapshot?.(trip) || null;
+    const realById = new Map((trip.itinerary || []).map((s) => [s.id, s]));
+
+    for (const dayEntry of plan.days) {
+      const d = dayEntry.day;
+      dayEntry.spots.forEach((plannedSpot, idx) => {
+        const real = realById.get(plannedSpot.id);
+        if (!real) return;
+        real.day = d;
+        if (!isFixedTimeAnchor(real) && plannedSpot.time) {
+          real.time = plannedSpot.time;
+        }
+        real.order = idx;
+      });
+      const planBOnDay = (trip.itinerary || []).filter((s) => Number(s.day) === d && isPlanBSpot(s));
+      planBOnDay.forEach((s, offset) => {
+        s.order = dayEntry.spots.length + offset;
+      });
+      deps.clearDayManuallyOrdered?.(trip, d);
+    }
+
+    deps.saveState?.();
+    deps.renderAll?.();
+    window.TravelMapUI?.refresh?.();
+
+    const undoOpts = prevSnapshot
+      ? {
+          actionLabel: '復原',
+          durationMs: 9000,
+          onAction: () => deps.restoreItinerarySnapshot?.(prevSnapshot, '已復原跨日地理分區排程前的行程'),
+        }
+      : {};
+    deps.showToast?.(
+      plan.totalMoved > 0
+        ? `已完成跨日地理分區排程（調整 ${plan.totalMoved} 站日次並重算順路時間軸）`
+        : '各日景點地理分區已屬順路，已同步重算各日順路時間軸',
+      'success',
+      undoOpts
+    );
+    return true;
+  }
+
   function attach(deps) {
     d = deps;
   }
@@ -1780,6 +2436,14 @@
     extractAirportBufferMinutes,
     extractFlightArrivalMinutes,
     shouldSkipIntracityLeg,
+    getWeekdayForTripDay,
+    isSpotClosedOnDay,
+    findOpenAlternativeDay,
+    moveClosedSpotToDay,
+    fixClosedDayConflictsForDay,
+    autoFixDayScheduleOverlapAndOvertime,
+    planMultiDayClusterSchedule,
+    applyMultiDayClusterSchedule,
     recalculateDayTimeline,
     evaluateDayScheduleHealth,
     recalculateActiveDayWithLegs,
