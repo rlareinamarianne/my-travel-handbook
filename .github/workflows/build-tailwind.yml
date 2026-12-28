@@ -1,0 +1,47 @@
+name: Build Static Tailwind CSS
+
+on:
+  push:
+    branches:
+      - main
+      - 'feat/**'
+    paths:
+      - 'index.html'
+      - '*.js'
+      - 'tailwind.config.js'
+      - 'tailwind.input.css'
+      - '.github/workflows/build-tailwind.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-tailwind:
+    if: github.actor != 'github-actions[bot]'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.ref_name }}
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Compile minified Tailwind CSS v3
+        run: npx --yes tailwindcss@3.4.17 -i tailwind.input.css -o tailwind.generated.css --minify
+
+      - name: Commit tailwind.generated.css if changed
+        run: |
+          if git diff --quiet tailwind.generated.css && git ls-files --error-unmatch tailwind.generated.css >/dev/null 2>&1; then
+            echo "No changes in tailwind.generated.css"
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add tailwind.generated.css
+          git commit -m "chore: build static tailwind.generated.css [skip ci]"
+          git push origin HEAD:${{ github.ref_name }}
