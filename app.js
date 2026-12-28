@@ -2822,7 +2822,32 @@
             },
           });
         } else {
-          showToast(editId ? '已更新行程景點' : '已新增行程景點', 'success');
+          const savedObj = !editId ? trip.itinerary.find((s) => s.id === savedSpotId) : null;
+          const slotSuggestion =
+            savedObj &&
+            !savedObj.isFixed &&
+            !savedObj.isPlanB &&
+            hasValidCoords(savedObj) &&
+            window.TravelRouting?.findBestInsertionSlot
+              ? window.TravelRouting.findBestInsertionSlot(savedObj, spotData.day, trip)
+              : null;
+
+          if (slotSuggestion && slotSuggestion.hasCoordsContext && (slotSuggestion.savedKm >= 0.8 || slotSuggestion.avoidsAfterReturn)) {
+            showToast(`已新增景點・建議${slotSuggestion.reason}`, 'success', {
+              actionLabel: '改插最順路位',
+              durationMs: 7500,
+              onAction: () => moveSpotToSmartSlot(savedSpotId, spotData.day),
+            });
+          } else if (slotSuggestion?.betterDayHint) {
+            const alt = slotSuggestion.betterDayHint;
+            showToast(`已新增至 Day ${spotData.day}（放 Day ${alt.day} 可少繞 ${alt.savedVsTargetKm} km）`, 'success', {
+              actionLabel: `改放 Day ${alt.day}`,
+              durationMs: 7500,
+              onAction: () => moveSpotToSmartSlot(savedSpotId, alt.day),
+            });
+          } else {
+            showToast(editId ? '已更新行程景點' : '已新增行程景點', 'success');
+          }
         }
 
         if (cascadeResult.conflict) {
@@ -3120,7 +3145,36 @@
         targetSpot.lat = spotData.lat;
         targetSpot.lon = spotData.lon;
       }
-      trip.itinerary.push(targetSpot);
+
+      const useSmartInsert =
+        Boolean(spotData.smartInsert) &&
+        !isHotelCheckin &&
+        !spotData.voucherId &&
+        !spotData.isPlanB &&
+        hasValidCoords(targetSpot) &&
+        typeof window.TravelRouting?.findBestInsertionSlot === 'function';
+
+      if (useSmartInsert) {
+        const slot = window.TravelRouting.findBestInsertionSlot(targetSpot, day, trip);
+        trip.itinerary.push(targetSpot);
+        if (slot && slot.hasCoordsContext) {
+          const curDayAll = getSortedDaySpots(day, trip);
+          const mainWithoutNew = curDayAll.filter((s) => !isPlanBSpot(s) && s.id !== targetSpot.id);
+          const planBs = curDayAll.filter((s) => isPlanBSpot(s) && s.id !== targetSpot.id);
+          const idx = Math.max(0, Math.min(slot.insertIndex, mainWithoutNew.length));
+          mainWithoutNew.splice(idx, 0, targetSpot);
+          recalculateDayTimeline(mainWithoutNew, trip);
+          mainWithoutNew.forEach((s, i) => {
+            s.order = i;
+          });
+          planBs.forEach((s, off) => {
+            s.order = mainWithoutNew.length + off;
+          });
+          targetSpot._smartSlot = slot;
+        }
+      } else {
+        trip.itinerary.push(targetSpot);
+      }
     }
 
     // 2. 尊重當日抵達航班時間：若為酒店入住且當日有抵達航班，自動排在航班（及抵達機場）之後並順延至合理時間
@@ -3195,6 +3249,56 @@
     renderAll();
     window.TravelMapUI?.refresh?.();
     return Object.assign(targetSpot, { _merged: wasMerged });
+  }
+
+  function moveSpotToSmartSlot(spotId, targetDay = null) {
+    const trip = getActiveTrip();
+    const spot = (trip.itinerary || []).find((s) => s.id === spotId);
+    if (!spot || !window.TravelRouting?.findBestInsertionSlot) return null;
+    const prevSnapshot = captureItinerarySnapshot(trip);
+    const oldDay = Number(spot.day) || 1;
+    const destDay = targetDay ? Math.min(Math.max(Number(targetDay) || 1, 1), getTripDays()) : oldDay;
+
+    spot.day = destDay;
+    const slot = window.TravelRouting.findBestInsertionSlot(spot, destDay, trip);
+    if (!slot) return null;
+
+    const destAll = getSortedDaySpots(destDay, trip);
+    const mainWithout = destAll.filter((s) => !isPlanBSpot(s) && s.id !== spot.id);
+    const planBs = destAll.filter((s) => isPlanBSpot(s) && s.id !== spot.id);
+    const idx = Math.max(0, Math.min(slot.insertIndex, mainWithout.length));
+    mainWithout.splice(idx, 0, spot);
+    recalculateDayTimeline(mainWithout, trip);
+    mainWithout.forEach((s, i) => {
+      s.order = i;
+    });
+    planBs.forEach((s, off) => {
+      s.order = mainWithout.length + off;
+    });
+
+    if (oldDay !== destDay) {
+      const oldAll = getSortedDaySpots(oldDay, trip);
+      const oldMain = oldAll.filter((s) => !isPlanBSpot(s));
+      const oldPlanB = oldAll.filter((s) => isPlanBSpot(s));
+      if (oldMain.length >= 2) recalculateDayTimeline(oldMain, trip);
+      oldMain.forEach((s, i) => {
+        s.order = i;
+      });
+      oldPlanB.forEach((s, off) => {
+        s.order = oldMain.length + off;
+      });
+    }
+
+    uiState.activeDay = destDay;
+    saveState();
+    renderAll();
+    window.TravelMapUI?.refresh?.();
+    showToast(`🧭 已將「${spot.name}」移至 Day ${destDay}：${slot.reason}`, 'success', {
+      actionLabel: '復原',
+      durationMs: 7000,
+      onAction: () => restoreItinerarySnapshot(prevSnapshot, '已復原移動前的行程順序'),
+    });
+    return slot;
   }
 
   function importSpotsBatch(spotsArray, options = {}) {
@@ -3658,6 +3762,7 @@
     setActiveDay,
     getSortedDaySpots,
     addSpotToItinerary,
+    moveSpotToSmartSlot,
     importSpotsBatch,
     buildDualMapButtonsHtml,
     refreshStorageWarning,

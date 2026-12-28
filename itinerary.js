@@ -1167,9 +1167,17 @@
       .join('');
   }
 
-  function buildOptimizeRoutePreview(daySpots, startMode = 'auto', customStartId = '', trip = null) {
+  let optimizePreviewMatrix = null;
+  let optimizePreviewReqId = 0;
+
+  function buildOptimizeRoutePreview(daySpots, startMode = 'auto', customStartId = '', trip = null, travelMatrix = null) {
     if (window.TravelRouting?.planOptimizedDayRoute) {
-      return window.TravelRouting.planOptimizedDayRoute(daySpots, { startMode, customStartId, trip });
+      return window.TravelRouting.planOptimizedDayRoute(daySpots, {
+        startMode,
+        customStartId,
+        trip,
+        travelMatrix,
+      });
     }
     const finalOrder = (Array.isArray(daySpots) ? daySpots : []).map((s) => ({ ...s }));
     recalculateDayTimeline(finalOrder, trip);
@@ -1184,6 +1192,8 @@
       totalSpanMins: 0,
       paceMeta: { maxHours: 11, bufferMins: 10, label: '標準平衡' },
       beforeById: new Map(),
+      matrixUsed: false,
+      timeWindowSpotCount: 0,
     };
   }
 
@@ -1207,14 +1217,11 @@
     }
     const customStartId = customSpotEl?.value || '';
 
-    const { finalOrder, totalKm, anchorCount, conflicts, missingCoordsCount, beforeById } = buildOptimizeRoutePreview(
-      daySpots,
-      startMode,
-      customStartId,
-      trip
-    );
+    const { finalOrder, totalKm, anchorCount, conflicts, missingCoordsCount, beforeById, matrixUsed, timeWindowSpotCount } =
+      buildOptimizeRoutePreview(daySpots, startMode, customStartId, trip, optimizePreviewMatrix);
 
     if (summaryEl) {
+      const distLabel = matrixUsed ? '實際路網估算' : '市內直線參考';
       summaryEl.innerHTML = `
         <div class="rounded-2xl bg-cream-100 border border-cream-300/80 px-2.5 py-2">
           <div class="text-[10px] text-ink-muted">行程站點</div>
@@ -1225,7 +1232,7 @@
           <div class="font-serif text-sm font-semibold text-ink mt-0.5">${anchorCount} 個</div>
         </div>
         <div class="rounded-2xl bg-forest-sage-soft/75 border border-forest-sage/25 px-2.5 py-2">
-          <div class="text-[10px] text-forest-sage-dark">市內直線參考</div>
+          <div class="text-[10px] text-forest-sage-dark">${distLabel}</div>
           <div class="font-serif text-sm font-semibold text-forest-sage-dark mt-0.5">${totalKm.toFixed(1)} km</div>
         </div>
       `;
@@ -1254,9 +1261,10 @@
           </div>
         `);
       } else {
+        const smartNote = timeWindowSpotCount > 0 ? '（已兼顧營業時間與餐期時段）' : '';
         blocks.push(`
           <div class="rounded-2xl bg-forest-sage-soft/65 border border-forest-sage/25 px-3.5 py-2 text-[11px] font-medium text-forest-sage-dark">
-            ✓ 未偵測到與固定錨點、營業時間或節奏上限之衝突
+            ✓ 未偵測到與固定錨點、營業時間或節奏上限之衝突${smartNote}
           </div>
         `);
       }
@@ -1264,7 +1272,8 @@
     }
 
     if (metaEl) {
-      metaEl.textContent = `Day ${uiState.activeDay} · 共 ${finalOrder.length} 站`;
+      const engineBadge = matrixUsed ? ' · 🌐 實際路網' : '';
+      metaEl.textContent = `Day ${uiState.activeDay} · 共 ${finalOrder.length} 站${engineBadge}`;
     }
 
     if (listEl) {
@@ -1297,13 +1306,14 @@
     const modal = document.getElementById('optimize-confirm-modal');
     if (!modal) return;
     const trip = getActiveTrip();
+    const prefs = typeof getSchedulePrefs === 'function' ? getSchedulePrefs(trip) : { onlineRouting: true };
     const daySpots = getSortedDaySpots(uiState.activeDay, trip).filter((s) => !isPlanBSpot(s));
     const descEl = document.getElementById('optimize-confirm-desc');
     if (descEl) {
       const manuallyOrdered = typeof isDayManuallyOrdered === 'function' && isDayManuallyOrdered(trip, uiState.activeDay);
       descEl.textContent = manuallyOrdered
         ? `您已手動調整過 Day ${uiState.activeDay} 的行程順序，確認預覽無誤後才會套用至時間軸（套用後亦可一鍵復原）。`
-        : `已自動保護航班、預約與固定時間錨點，請先預覽 Day ${uiState.activeDay} 的順路與時間建議，確認後才會套用（套用後亦可一鍵復原）。`;
+        : `已自動保護航班、預約與固定時間錨點，並兼顧營業／餐期與順路距離，確認預覽後才會套用（套用後亦可一鍵復原）。`;
     }
     const customSpotEl = document.getElementById('optimize-custom-start-spot');
     if (customSpotEl) {
@@ -1315,9 +1325,28 @@
     const startModeEl = document.getElementById('optimize-start-mode');
     if (startModeEl) startModeEl.value = 'auto';
 
+    optimizePreviewMatrix = null;
+    const reqId = ++optimizePreviewReqId;
     renderOptimizeConfirmPreview();
     modal.classList.remove('hidden');
     modal.classList.add('flex');
+
+    // 背景非同步拉取實際路網矩陣（有 7 天快取，離線自動靜默退回直線距離）
+    if (prefs.onlineRouting !== false && window.TravelMapCore?.getTravelMatrix) {
+      const geoSpots = daySpots.filter((s) => hasValidCoords(s) && !isFlightOrIntercitySpot(s));
+      if (geoSpots.length >= 2) {
+        const mode = window.TravelRouting?.resolveMatrixModeForTrip?.(trip) || 'transit';
+        window.TravelMapCore.getTravelMatrix(geoSpots, mode, { fullMatrix: true })
+          .then((res) => {
+            if (reqId !== optimizePreviewReqId || modal.classList.contains('hidden')) return;
+            if (res?.pairs instanceof Map && res.pairs.size > 0) {
+              optimizePreviewMatrix = res.pairs;
+              renderOptimizeConfirmPreview();
+            }
+          })
+          .catch(() => {});
+      }
+    }
   }
 
   function closeOptimizeConfirmModal() {
