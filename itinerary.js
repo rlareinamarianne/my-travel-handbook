@@ -734,6 +734,35 @@
         ? `<span class="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-medium bg-cream-100 text-ink-muted border border-cream-300/80">📍 ${health.missingCoordsCount} 站未定位</span>`
         : '';
 
+    const closedConflicts = Array.isArray(health.closedDayConflicts) ? health.closedDayConflicts : [];
+    const movableClosed = closedConflicts.filter((c) => Number.isInteger(c.altDay));
+    const closedFixPill =
+      movableClosed.length > 0
+        ? `
+          <button
+            type="button"
+            data-fix-closed-days
+            title="${escapeHtml(movableClosed.map((c) => `${c.spotName}（${c.weekdayLabel}公休 → 建議 Day ${c.altDay}）`).join('；'))}"
+            class="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-semibold bg-forest-rose-soft text-forest-rose-dark border border-forest-rose/35 hover:brightness-95 transition-all"
+          >
+            <span>🚫 ${movableClosed.length} 站公休 · 一鍵移日 →</span>
+          </button>
+        `
+        : '';
+
+    const autoFixPill = health.hasOverlapOrOvertime
+      ? `
+        <button
+          type="button"
+          data-autofix-schedule
+          title="自動壓縮彈性景點停留時間以消除時間重疊與超時（支援一鍵復原）"
+          class="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-semibold bg-forest-sage-soft text-forest-sage-dark border border-forest-sage/35 hover:bg-forest-sage hover:text-white transition-all"
+        >
+          <span>🪄 一鍵微調停留</span>
+        </button>
+      `
+      : '';
+
     let statusPill = '';
     if (health.warnings.length > 0) {
       statusPill = `
@@ -755,7 +784,7 @@
     }
 
     barEl.className = 'flex flex-wrap items-center gap-1.5 px-1';
-    barEl.innerHTML = `${pacePill}${missingPill}${statusPill}`;
+    barEl.innerHTML = `${pacePill}${missingPill}${closedFixPill}${autoFixPill}${statusPill}`;
   }
 
   function renderItinerary() {
@@ -904,7 +933,22 @@
               : buildNoCoordTransitConnectorHtml(spot)
             : '';
 
+        const safeSpotId = escapeHtml(spot.id);
+        let closedDayChipHtml = '';
+        if (window.TravelRouting?.isSpotClosedOnDay?.(spot, uiState.activeDay, trip)) {
+          const wd = window.TravelRouting?.getWeekdayForTripDay?.(uiState.activeDay, trip);
+          const wdNames = ['日', '一', '二', '三', '四', '五', '六'];
+          const wdLabel = wd !== null && wd !== undefined ? `週${wdNames[wd]}` : '當日';
+          const alt = window.TravelRouting?.findOpenAlternativeDay?.(spot, uiState.activeDay, trip);
+          if (alt && Number.isInteger(alt.day)) {
+            closedDayChipHtml = `<button type="button" data-move-closed-spot="${safeSpotId}" data-target-day="${alt.day}" title="點擊一鍵移至有營業的 Day ${alt.day}${alt.weekdayLabel ? `（${alt.weekdayLabel}）` : ''}並自動找順路插位" class="inline-flex items-center gap-1 text-[10px] px-2 py-0.5 rounded-full bg-forest-rose text-white font-semibold hover:brightness-95 transition-all">🚫 ${escapeHtml(wdLabel)}公休 · 移至 Day ${alt.day} →</button>`;
+          } else {
+            closedDayChipHtml = `<span class="inline-flex items-center gap-1 text-[10px] px-2 py-0.5 rounded-full bg-forest-rose-soft text-forest-rose-dark border border-forest-rose/35 font-semibold" title="此景點逢${escapeHtml(wdLabel)}公休">🚫 ${escapeHtml(wdLabel)}公休</span>`;
+          }
+        }
+
         const secondaryChipsHtml = [
+          closedDayChipHtml,
           buildBookingStatusBadgeHtml(spot.bookingStatus, spot.costSplitNote),
           spot.cutoffAlert || spot.closingNote
             ? `<span class="inline-flex items-center gap-1 text-[10px] px-2 py-0.5 rounded-full bg-forest-rose-soft text-forest-rose-dark border border-forest-rose/25" title="關門／截止提醒">⏳ ${escapeHtml(spot.cutoffAlert || spot.closingNote)}</span>`
@@ -921,8 +965,6 @@
         ]
           .filter(Boolean)
           .join('');
-
-        const safeSpotId = escapeHtml(spot.id);
         return `
           <article class="relative pl-9 sm:pl-12 group min-w-0 ${isPlanBSpot(spot) ? 'opacity-80' : ''}" data-spot-card="${safeSpotId}">
             <!-- Timeline Dot -->
@@ -1540,6 +1582,106 @@
     });
   }
 
+  let pendingClusterPlan = null;
+
+  function renderClusterSchedulePreview(plan) {
+    const summaryBar = document.getElementById('cluster-summary-bar');
+    const listEl = document.getElementById('cluster-preview-list');
+    const confirmBtn = document.getElementById('btn-confirm-cluster-schedule');
+    if (!summaryBar || !listEl) return;
+
+    if (!plan || !plan.ok) {
+      summaryBar.innerHTML = '';
+      listEl.innerHTML = `<div class="rounded-2xl border border-cream-300 bg-cream-100/70 p-4 text-xs text-ink-muted text-center">${escapeHtml(plan?.reason || '無法產生跨日分區預覽')}</div>`;
+      if (confirmBtn) confirmBtn.disabled = true;
+      return;
+    }
+
+    if (confirmBtn) confirmBtn.disabled = false;
+    summaryBar.innerHTML = `
+      <div class="rounded-2xl bg-cream-100 border border-cream-300/80 px-2.5 py-2">
+        <div class="text-[10px] text-ink-muted">涵蓋天數</div>
+        <div class="text-sm font-bold text-ink mt-0.5">${plan.totalDays} 天</div>
+      </div>
+      <div class="rounded-2xl bg-forest-sage-soft/75 border border-forest-sage/25 px-2.5 py-2">
+        <div class="text-[10px] text-forest-sage-dark">重新分天站點</div>
+        <div class="text-sm font-bold text-forest-sage-dark mt-0.5">${plan.totalMoved} 站</div>
+      </div>
+      <div class="rounded-2xl bg-cream-100 border border-cream-300/80 px-2.5 py-2">
+        <div class="text-[10px] text-ink-muted">未定位保留</div>
+        <div class="text-sm font-bold text-ink mt-0.5">${plan.skippedNoCoords} 站</div>
+      </div>
+    `;
+
+    listEl.innerHTML = plan.days
+      .map((d) => {
+        const kmText = d.totalKm > 0 ? `約 ${d.totalKm.toFixed(1)} km` : '免估算';
+        const rowsHtml =
+          d.spots.length === 0
+            ? '<div class="px-3 py-2 text-[11px] text-ink-light italic">當日尚無主線景點</div>'
+            : d.spots
+                .map((s) => {
+                  const movedTag =
+                    s.origDay !== d.day
+                      ? `<span class="inline-flex items-center text-[10px] px-1.5 py-0.5 rounded-full bg-forest-ochre-soft text-forest-ochre-dark border border-forest-ochre/30 font-semibold shrink-0">Day ${s.origDay} → Day ${d.day}</span>`
+                      : s.isPinned
+                        ? '<span class="inline-flex items-center text-[10px] px-1.5 py-0.5 rounded-full bg-cream-200 text-ink-muted shrink-0">🔒 保留</span>'
+                        : '';
+                  return `
+                    <div class="px-3 py-2 flex items-center justify-between gap-2 text-xs">
+                      <div class="flex items-center gap-2 min-w-0">
+                        <span class="font-mono text-[11px] text-ink-muted shrink-0">${escapeHtml(s.time || '--:--')}</span>
+                        <span class="text-ink font-medium truncate">${escapeHtml(s.name)}</span>
+                      </div>
+                      ${movedTag}
+                    </div>
+                  `;
+                })
+                .join('');
+        return `
+          <div class="rounded-2xl border border-cream-300/80 bg-cream-100/50 overflow-hidden">
+            <div class="px-3 py-2 bg-cream-100 border-b border-cream-200/80 flex items-center justify-between gap-2">
+              <span class="text-xs font-semibold text-ink">Day ${d.day}${d.weekdayLabel ? ` · ${escapeHtml(d.weekdayLabel)}` : ''}</span>
+              <span class="text-[11px] text-ink-muted">${d.spots.length} 站 · ${escapeHtml(kmText)}${d.planBCount > 0 ? ` · 含 ${d.planBCount} 備案` : ''}</span>
+            </div>
+            <div class="divide-y divide-cream-200/70">${rowsHtml}</div>
+          </div>
+        `;
+      })
+      .join('');
+  }
+
+  function openClusterScheduleModal() {
+    const trip = getActiveTrip();
+    const plan = window.TravelRouting?.planMultiDayClusterSchedule?.(trip);
+    if (!plan || !plan.ok) {
+      showToast(plan?.reason || '目前行程條件不足，無法進行跨日地理分區排程', 'info');
+      return;
+    }
+    pendingClusterPlan = plan;
+    renderClusterSchedulePreview(plan);
+    const modal = document.getElementById('cluster-schedule-modal');
+    if (!modal) return;
+    modal.classList.remove('hidden');
+    modal.classList.add('flex');
+  }
+
+  function closeClusterScheduleModal() {
+    const modal = document.getElementById('cluster-schedule-modal');
+    if (modal) {
+      modal.classList.add('hidden');
+      modal.classList.remove('flex');
+    }
+    pendingClusterPlan = null;
+  }
+
+  function confirmClusterSchedule() {
+    const plan = pendingClusterPlan;
+    closeClusterScheduleModal();
+    if (!plan || !plan.ok) return;
+    window.TravelRouting?.applyMultiDayClusterSchedule?.(getActiveTrip(), plan);
+  }
+
   window.TravelItinerary = {
     attach,
     render: renderItinerary,
@@ -1549,6 +1691,9 @@
     renderOptimizeConfirmPreview,
     openOptimizeConfirmModal,
     closeOptimizeConfirmModal,
+    openClusterScheduleModal,
+    closeClusterScheduleModal,
+    confirmClusterSchedule,
     resolveDayHotelPlan,
     isSpotMatchingHotelRole,
     findExistingHotelRoleSpot,

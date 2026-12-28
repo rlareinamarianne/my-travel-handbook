@@ -388,6 +388,7 @@
       const isPlanBEl = document.getElementById('spot-is-plan-b');
       if (alertNoteEl) alertNoteEl.value = spot.alertNote || '';
       if (isPlanBEl) isPlanBEl.checked = Boolean(spot.isPlanB);
+      setSpotClosedDaysUi(spot.closedDays);
       loadSpotRefImagePreview(spot);
       if (closingEl) closingEl.value = spot.cutoffAlert || spot.closingNote || '';
       if (statusEl) statusEl.value = spot.bookingStatus || '';
@@ -418,6 +419,7 @@
       const isPlanBElNew = document.getElementById('spot-is-plan-b');
       if (alertNoteElNew) alertNoteElNew.value = '';
       if (isPlanBElNew) isPlanBElNew.checked = false;
+      setSpotClosedDaysUi([]);
       resetSpotRefImageDraft();
       syncDurationPresetPills(null);
       document.getElementById('spot-name').value = '';
@@ -675,8 +677,59 @@
     syncSpotModalDrawerBadges();
   }
 
+  const CLOSED_DAY_LABELS = { 0: '日', 1: '一', 2: '二', 3: '三', 4: '四', 5: '五', 6: '六' };
+  const CLOSED_DAY_DISPLAY_ORDER = [1, 2, 3, 4, 5, 6, 0];
+
+  function normalizeClosedDays(rawDays) {
+    if (!Array.isArray(rawDays)) return [];
+    const seen = new Set();
+    for (const v of rawDays) {
+      const n = Number(v);
+      if (Number.isInteger(n) && n >= 0 && n <= 6) seen.add(n);
+    }
+    return CLOSED_DAY_DISPLAY_ORDER.filter((d) => seen.has(d));
+  }
+
+  function renderSpotClosedDaysSummary(days) {
+    const summaryEl = document.getElementById('spot-closed-days-summary');
+    if (!summaryEl) return;
+    if (!days.length) {
+      summaryEl.textContent = '未設定';
+      summaryEl.className = 'text-[10px] text-ink-light';
+      return;
+    }
+    summaryEl.textContent = `週${days.map((d) => CLOSED_DAY_LABELS[d]).join('、')}休`;
+    summaryEl.className = 'text-[10px] font-medium text-forest-rose-dark';
+  }
+
+  function setSpotClosedDaysUi(rawDays) {
+    const days = normalizeClosedDays(rawDays);
+    const selectedSet = new Set(days);
+    document.querySelectorAll('#spot-closed-days-picker [data-spot-closed-day]').forEach((btn) => {
+      const dayVal = Number(btn.dataset.spotClosedDay);
+      const active = selectedSet.has(dayVal);
+      btn.setAttribute('aria-pressed', active ? 'true' : 'false');
+      btn.className = active
+        ? 'min-h-[32px] rounded-lg border border-forest-rose bg-forest-rose text-[11px] font-semibold text-white shadow-xs transition-colors'
+        : 'min-h-[32px] rounded-lg border border-cream-300 bg-white text-[11px] font-medium text-ink-muted hover:border-forest-rose/50 hover:text-ink transition-colors';
+    });
+    renderSpotClosedDaysSummary(days);
+  }
+
+  function getSpotClosedDaysFromUi() {
+    const selected = [];
+    document.querySelectorAll('#spot-closed-days-picker [data-spot-closed-day]').forEach((btn) => {
+      if (btn.getAttribute('aria-pressed') === 'true') {
+        const dayVal = Number(btn.dataset.spotClosedDay);
+        if (Number.isInteger(dayVal) && dayVal >= 0 && dayVal <= 6) selected.push(dayVal);
+      }
+    });
+    return normalizeClosedDays(selected);
+  }
+
   function syncSpotModalDrawerBadges() {
     const cutoff = document.getElementById('spot-cutoff-alert')?.value.trim();
+    const closedDays = getSpotClosedDaysFromUi();
     const alertNote = document.getElementById('spot-alert-note')?.value.trim();
     const isPlanB = Boolean(document.getElementById('spot-is-plan-b')?.checked);
     const planBNote = document.getElementById('spot-plan-b')?.value.trim();
@@ -684,6 +737,7 @@
     if (alertsBadge) {
       const bits = [];
       if (cutoff) bits.push('⏰');
+      if (closedDays.length) bits.push(`週${closedDays.map((d) => CLOSED_DAY_LABELS[d]).join('')}休`);
       if (alertNote) bits.push('※');
       if (isPlanB || planBNote) bits.push('Plan B');
       alertsBadge.textContent = bits.length ? bits.join(' · ') : '選填';
@@ -888,6 +942,17 @@
       document.getElementById(id)?.addEventListener('input', updateSpotCostSplitPreview);
     });
 
+    document.getElementById('spot-closed-days-picker')?.addEventListener('click', (e) => {
+      const btn = e.target.closest('[data-spot-closed-day]');
+      if (!btn) return;
+      const dayVal = Number(btn.dataset.spotClosedDay);
+      const current = new Set(getSpotClosedDaysFromUi());
+      if (current.has(dayVal)) current.delete(dayVal);
+      else current.add(dayVal);
+      setSpotClosedDaysUi(Array.from(current));
+      syncSpotModalDrawerBadges();
+    });
+
     [
       'spot-cutoff-alert',
       'spot-alert-note',
@@ -941,6 +1006,8 @@
     syncSpotMealFieldsVisibility,
     syncSpotModalDrawerBadges,
     applySpotModalContextMode,
+    setSpotClosedDaysUi,
+    getSpotClosedDaysFromUi,
   };
 
   if (window.TravelApp?._spotModalDeps) {

@@ -482,6 +482,17 @@
                   <span class="text-[11px] text-ink-muted">依經緯度距離與時間錨點重排當日</span>
                 </button>
 
+                <button
+                  id="btn-open-cluster-modal"
+                  type="button"
+                  role="menuitem"
+                  title="自動將整趟旅程未鎖定的景點依地理位置分天分區，並避開公休日"
+                  class="w-full min-h-[44px] text-left px-3 py-2 rounded-xl hover:bg-forest-sage-soft/80 transition-colors flex flex-col justify-center gap-0.5"
+                >
+                  <span class="text-xs font-semibold text-ink">🗺️ 跨日地理分區排程</span>
+                  <span class="text-[11px] text-ink-muted">依地點聚類自動分天（保留固定／酒店）</span>
+                </button>
+
                 <div class="my-1 border-t border-cream-200"></div>
 
                 <button
@@ -1909,6 +1920,21 @@
                 />
               </div>
               <div>
+                <div class="flex items-center justify-between gap-2 mb-1">
+                  <label class="block text-[11px] font-medium text-ink-muted">🚫 每週公休日（選填，撞期自動提醒移日）</label>
+                  <span id="spot-closed-days-summary" class="text-[10px] text-ink-light">未設定</span>
+                </div>
+                <div id="spot-closed-days-picker" class="grid grid-cols-7 gap-1" role="group" aria-label="每週公休日">
+                  <button type="button" data-spot-closed-day="1" aria-pressed="false" class="min-h-[32px] rounded-lg border border-cream-300 bg-white text-[11px] font-medium text-ink-muted hover:border-forest-rose/50 hover:text-ink transition-colors">一</button>
+                  <button type="button" data-spot-closed-day="2" aria-pressed="false" class="min-h-[32px] rounded-lg border border-cream-300 bg-white text-[11px] font-medium text-ink-muted hover:border-forest-rose/50 hover:text-ink transition-colors">二</button>
+                  <button type="button" data-spot-closed-day="3" aria-pressed="false" class="min-h-[32px] rounded-lg border border-cream-300 bg-white text-[11px] font-medium text-ink-muted hover:border-forest-rose/50 hover:text-ink transition-colors">三</button>
+                  <button type="button" data-spot-closed-day="4" aria-pressed="false" class="min-h-[32px] rounded-lg border border-cream-300 bg-white text-[11px] font-medium text-ink-muted hover:border-forest-rose/50 hover:text-ink transition-colors">四</button>
+                  <button type="button" data-spot-closed-day="5" aria-pressed="false" class="min-h-[32px] rounded-lg border border-cream-300 bg-white text-[11px] font-medium text-ink-muted hover:border-forest-rose/50 hover:text-ink transition-colors">五</button>
+                  <button type="button" data-spot-closed-day="6" aria-pressed="false" class="min-h-[32px] rounded-lg border border-cream-300 bg-white text-[11px] font-medium text-ink-muted hover:border-forest-rose/50 hover:text-ink transition-colors">六</button>
+                  <button type="button" data-spot-closed-day="0" aria-pressed="false" class="min-h-[32px] rounded-lg border border-cream-300 bg-white text-[11px] font-medium text-ink-muted hover:border-forest-rose/50 hover:text-ink transition-colors">日</button>
+                </div>
+              </div>
+              <div>
                 <label for="spot-alert-note" class="block text-[11px] font-medium text-ink-muted mb-1">※ 重點防踩雷提醒</label>
                 <input
                   id="spot-alert-note"
@@ -3092,6 +3118,60 @@
     </div>
   </div>
 
+  <!-- ==================== MODAL: 🗺️ 跨日地理分區排程預覽 ==================== -->
+  <div
+    id="cluster-schedule-modal"
+    class="modal-backdrop fixed inset-0 z-50 hidden items-center justify-center p-3 sm:p-4 bg-ink/40 backdrop-blur-[2px] overflow-y-auto"
+    role="dialog"
+    aria-modal="true"
+    aria-labelledby="cluster-schedule-title"
+  >
+    <div class="modal-sheet bg-cream-50 rounded-3xl border border-cream-300 shadow-xl w-full max-w-xl max-h-[90dvh] overflow-y-auto p-5 sm:p-6 space-y-4 animate-modal-in">
+      <div class="flex items-start justify-between gap-3">
+        <div class="flex items-start gap-3 min-w-0">
+          <div class="w-10 h-10 rounded-2xl bg-forest-sage-soft text-forest-sage-dark flex items-center justify-center shrink-0">
+            <span class="text-lg">🗺️</span>
+          </div>
+          <div class="space-y-1 min-w-0">
+            <h3 id="cluster-schedule-title" class="font-serif text-base sm:text-lg font-semibold text-ink">跨日地理分區排程預覽</h3>
+            <p class="text-xs text-ink-muted leading-relaxed">
+              自動依地理區塊為未鎖定景點重新分天（完整保留航班、酒店、固定時間與 Plan B），同時避開公休日並套用單日順路排序。套用後支援一鍵復原。
+            </p>
+          </div>
+        </div>
+        <button
+          id="btn-close-cluster-modal"
+          type="button"
+          aria-label="關閉預覽"
+          class="w-8 h-8 rounded-full text-ink-muted hover:text-ink hover:bg-cream-200 flex items-center justify-center shrink-0 transition-colors"
+        >
+          ✕
+        </button>
+      </div>
+
+      <div id="cluster-summary-bar" class="grid grid-cols-3 gap-2 text-center"></div>
+
+      <div id="cluster-preview-list" class="max-h-[46vh] overflow-y-auto space-y-2.5 pr-0.5"></div>
+
+      <div class="flex flex-wrap items-center justify-end gap-2 pt-2 border-t border-cream-200">
+        <button
+          id="btn-cancel-cluster-schedule"
+          type="button"
+          class="min-h-[40px] px-4 py-2 rounded-xl text-xs sm:text-sm font-medium text-ink-muted hover:bg-cream-200 transition-colors"
+        >
+          取消
+        </button>
+        <button
+          id="btn-confirm-cluster-schedule"
+          type="button"
+          class="min-h-[40px] px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold bg-forest-sage hover:bg-forest-sage-dark text-white transition-colors"
+        >
+          套用跨日分區方案
+        </button>
+      </div>
+    </div>
+  </div>
+
   <!-- ==================== MODAL: ⚙️ 地圖引擎與高德 BYO Key 設定 ==================== -->
   <div
     id="map-settings-modal"
@@ -3789,10 +3869,10 @@
   <script src="map-core.js?v=20261228b" defer></script>
   <script src="map-osm.js?v=20261212f" defer></script>
   <script src="map-amap.js?v=20261212f" defer></script>
-  <script src="app.js?v=20261228b" defer></script>
-  <script src="routing.js?v=20261228b" defer></script>
-  <script src="itinerary.js?v=20261228b" defer></script>
-  <script src="spot-modal.js?v=20261227k" defer></script>
+  <script src="app.js?v=20261228c" defer></script>
+  <script src="routing.js?v=20261228c" defer></script>
+  <script src="itinerary.js?v=20261228c" defer></script>
+  <script src="spot-modal.js?v=20261228c" defer></script>
   <script src="trip-modal.js?v=20261227d" defer></script>
   <script src="packing.js?v=20261227d" defer></script>
   <script src="transit-ui.js?v=20261227d" defer></script>
