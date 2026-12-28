@@ -20,55 +20,8 @@
     rel="stylesheet"
   />
 
-  <!-- Tailwind CSS CDN -->
-  <script src="https://cdn.tailwindcss.com"></script>
-  <script>
-    tailwind.config = {
-      theme: {
-        extend: {
-          colors: {
-            cream: {
-              50: '#FFFFFF',
-              100: '#F7F8F5',
-              200: '#E6EDE8',
-              300: '#DCE3DE',
-            },
-            ink: {
-              DEFAULT: '#2C3E35',
-              muted: '#64756C',
-              light: '#889990',
-            },
-            forest: {
-              sage: '#6B8E78',
-              'sage-dark': '#567561',
-              'sage-soft': '#E6EDE8',
-              rose: '#D98A6C',
-              'rose-dark': '#C27355',
-              'rose-soft': '#FBF0EC',
-              slate: '#6E8A82',
-              'slate-dark': '#4E6B62',
-              'slate-soft': '#E6EDE8',
-              ochre: '#B8986E',
-              'ochre-dark': '#9A7D56',
-              'ochre-soft': '#F3EFE7',
-              lavender: '#7E8F85',
-              'lavender-soft': '#ECF1EE',
-            },
-          },
-          fontFamily: {
-            sans: ['"Noto Sans TC"', 'system-ui', 'sans-serif'],
-            serif: ['"Noto Serif TC"', 'Georgia', 'serif'],
-            display: ['"Cormorant Garamond"', '"Noto Serif TC"', 'serif'],
-          },
-          boxShadow: {
-            soft: '0 10px 30px -12px rgba(44, 62, 53, 0.09)',
-            card: '0 2px 14px -4px rgba(44, 62, 53, 0.06)',
-          },
-        },
-      },
-    };
-  </script>
-
+  <!-- Pre-compiled Tailwind CSS (Zero runtime JIT overhead, 100% offline-ready) -->
+  <link rel="stylesheet" href="tailwind.generated.css?v=20261228a" />
   <link rel="stylesheet" href="styles.css?v=20261227j" />
   <!-- html2canvas for high-resolution PNG export -->
   <script src="https://cdn.jsdelivr.net/npm/html2canvas@1.4.1/dist/html2canvas.min.js" integrity="sha384-ZZ1pncU3bQe8y31yfZdMFdSpttDoPmOZg2wguVK9almUodir1PghgT0eY7Mrty8H" crossorigin="anonymous" defer></script>
@@ -3830,26 +3783,26 @@
   <!-- Dedicated Multi-Page Print Container (populated automatically for printing all days as 1 page/day) -->
   <div id="journal-print-all-pages" class="journal-print-only" aria-hidden="true"></div>
 
-  <script src="storage.js?v=20261227h"></script>
-  <script src="cities.js?v=20261212f"></script>
-  <script src="geo-transform.js?v=20261212f"></script>
-  <script src="map-core.js?v=20261212f"></script>
-  <script src="map-osm.js?v=20261212f"></script>
-  <script src="map-amap.js?v=20261212f"></script>
-  <script src="app.js?v=20261227i"></script>
-  <script src="routing.js?v=20261227g"></script>
-  <script src="itinerary.js?v=20261227i"></script>
-  <script src="spot-modal.js?v=20261227k"></script>
-  <script src="trip-modal.js?v=20261227d"></script>
-  <script src="packing.js?v=20261227d"></script>
-  <script src="transit-ui.js?v=20261227d"></script>
-  <script src="expenses.js?v=20261227d"></script>
-  <script src="map-ui.js?v=20261212f"></script>
-  <script src="journal.js?v=20261227j"></script>
-  <script src="advisor.js?v=20261212f"></script>
-  <script src="vouchers.js?v=20261227k"></script>
-  <script src="reminders.js?v=20261212f"></script>
-  <script src="weather.js?v=20261212f"></script>
+  <script src="storage.js?v=20261227h" defer></script>
+  <script src="cities.js?v=20261212f" defer></script>
+  <script src="geo-transform.js?v=20261212f" defer></script>
+  <script src="map-core.js?v=20261212f" defer></script>
+  <script src="map-osm.js?v=20261212f" defer></script>
+  <script src="map-amap.js?v=20261212f" defer></script>
+  <script src="app.js?v=20261228a" defer></script>
+  <script src="routing.js?v=20261227g" defer></script>
+  <script src="itinerary.js?v=20261227i" defer></script>
+  <script src="spot-modal.js?v=20261227k" defer></script>
+  <script src="trip-modal.js?v=20261227d" defer></script>
+  <script src="packing.js?v=20261227d" defer></script>
+  <script src="transit-ui.js?v=20261227d" defer></script>
+  <script src="expenses.js?v=20261227d" defer></script>
+  <script src="map-ui.js?v=20261212f" defer></script>
+  <script src="journal.js?v=20261227j" defer></script>
+  <script src="advisor.js?v=20261212f" defer></script>
+  <script src="vouchers.js?v=20261227k" defer></script>
+  <script src="reminders.js?v=20261212f" defer></script>
+  <script src="weather.js?v=20261212f" defer></script>
   <script type="module" src="cloud-sync.js?v=20261227h"></script>
   <script>
     if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.protocol === 'http:')) {

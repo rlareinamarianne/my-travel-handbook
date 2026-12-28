@@ -1,9 +1,10 @@
-const CACHE_NAME = 'voyage-journal-shell-v14';
+const CACHE_NAME = 'voyage-journal-shell-v15';
 const CDN_CACHE_NAME = 'voyage-journal-cdn-v1';
 
 const APP_SHELL_ASSETS = [
   './',
   './index.html',
+  './tailwind.generated.css',
   './styles.css',
   './manifest.json',
   './icon-192.png',
@@ -34,7 +35,6 @@ const APP_SHELL_ASSETS = [
 ];
 
 const CACHEABLE_CDN_PREFIXES = [
-  'https://cdn.tailwindcss.com',
   'https://cdn.jsdelivr.net/npm/html2canvas@1.4.1/',
 ];
 

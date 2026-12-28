@@ -1730,26 +1730,35 @@
     explore: true,
   };
 
+  function safeRender(panelName, fn) {
+    try {
+      fn();
+    } catch (err) {
+      console.error(`[TravelApp] 面板渲染異常（${panelName}）：`, err);
+      showToast(`${panelName} 顯示時發生異常，其他分頁仍可正常使用`, 'error');
+    }
+  }
+
   function flushActiveManagerSubTab() {
     const sub = uiState.subTab || 'itinerary';
     if (sub === 'itinerary' && dirtyTabs.itinerary) {
       dirtyTabs.itinerary = false;
-      renderItinerary();
+      safeRender('每日行程', () => renderItinerary());
     } else if (sub === 'packing' && dirtyTabs.packing) {
       dirtyTabs.packing = false;
-      renderPacking();
+      safeRender('行李清單', () => renderPacking());
     } else if (sub === 'expenses' && dirtyTabs.expenses) {
       dirtyTabs.expenses = false;
-      renderExpenses();
+      safeRender('旅費記帳', () => renderExpenses());
     } else if (sub === 'vouchers' && dirtyTabs.vouchers) {
       dirtyTabs.vouchers = false;
-      window.TravelVouchers?.render?.();
+      safeRender('憑證夾', () => window.TravelVouchers?.render?.());
     }
   }
 
   function renderAll() {
-    renderTripSwitcher();
-    renderTripHeader();
+    safeRender('旅程切換器', () => renderTripSwitcher());
+    safeRender('旅程概覽', () => renderTripHeader());
     dirtyTabs.itinerary = true;
     dirtyTabs.packing = true;
     dirtyTabs.expenses = true;
@@ -1757,19 +1766,19 @@
     dirtyTabs.journal = true;
     dirtyTabs.explore = true;
 
-    window.TravelReminders?.refresh?.();
-    window.TravelAdvisor?.refreshDayOptions?.();
+    safeRender('行程提醒', () => window.TravelReminders?.refresh?.());
+    safeRender('探索選單', () => window.TravelAdvisor?.refreshDayOptions?.());
 
     const main = uiState.mainTab || 'manager';
     if (main === 'manager') {
       flushActiveManagerSubTab();
     } else if (main === 'journal') {
       dirtyTabs.journal = false;
-      window.TravelJournal?.render?.();
+      safeRender('手帳生成器', () => window.TravelJournal?.render?.());
     } else if (main === 'explore') {
       dirtyTabs.explore = false;
-      window.TravelAdvisor?.refreshTripAnchors?.();
-      window.TravelMapUI?.refresh?.();
+      safeRender('地點探索', () => window.TravelAdvisor?.refreshTripAnchors?.());
+      safeRender('地圖檢視', () => window.TravelMapUI?.refresh?.());
     }
   }
 
