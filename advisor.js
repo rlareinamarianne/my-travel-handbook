@@ -603,6 +603,19 @@ out center 60;`;
         const distText = formatDistanceLabel(item.distanceKm);
         const existingDay = findExistingSpotDay(item.name);
 
+        const smartSlot =
+          !existingDay && window.TravelRouting?.findBestInsertionSlot
+            ? window.TravelRouting.findBestInsertionSlot(
+                { name: item.name, category: item.spotCategory || '景點體驗', lat: item.lat, lon: item.lon },
+                defaultDay
+              )
+            : null;
+        const slotHintText = smartSlot?.hasCoordsContext
+          ? smartSlot.betterDayHint
+            ? `🧭 順路插位：${smartSlot.reason}（💡 放 Day ${smartSlot.betterDayHint.day} 更順路）`
+            : `🧭 順路插位：${smartSlot.reason}`
+          : '';
+
         return `
           <article class="rounded-2xl bg-cream-100/75 hover:bg-cream-100 border border-cream-300/85 p-4 flex flex-col justify-between gap-3 transition-colors">
             <div class="flex items-start gap-3">
@@ -638,6 +651,12 @@ out center 60;`;
                 <p class="text-xs text-ink/85 leading-relaxed line-clamp-3">
                   ${app().escapeHtml(item.description)}
                 </p>
+                <div
+                  data-advisor-slot-hint="${origIdx}"
+                  class="${slotHintText ? '' : 'hidden '}text-[11px] text-forest-sage-dark bg-forest-sage-soft/55 border border-forest-sage/20 rounded-xl px-2.5 py-1 leading-snug"
+                >
+                  ${app().escapeHtml(slotHintText)}
+                </div>
               </div>
             </div>
 
@@ -657,7 +676,7 @@ out center 60;`;
                 ${existingDay ? 'data-added="1"' : ''}
                 class="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl text-xs font-medium ${existingDay ? 'bg-forest-slate-dark text-white' : 'bg-forest-sage hover:bg-forest-sage-dark text-white'} transition-colors shrink-0"
               >
-                ${existingDay ? `✓ 已排入 Day ${existingDay}` : `＋ 加入 Day ${defaultDay}`}
+                ${existingDay ? `✓ 已排入 Day ${existingDay}` : `＋ 順路加入 Day ${defaultDay}`}
               </button>
             </div>
           </article>
@@ -908,21 +927,39 @@ out center 60;`;
       renderFilteredCards();
     });
 
-    // Update "+ 加入 Day X" button label when Day dropdown changes
+    // Update "+ 順路加入 Day X" button label & Smart Slot hint when Day dropdown changes
     document.getElementById('advisor-results-grid')?.addEventListener('change', (e) => {
       const sel = e.target.closest('[data-advisor-day-select]');
       if (!sel) return;
       const idx = sel.dataset.advisorDaySelect;
+      const targetDay = Number(sel.value) || 1;
       const addBtn = document.querySelector(`[data-advisor-add="${idx}"]`);
       if (addBtn) {
         delete addBtn.dataset.added;
-        addBtn.textContent = `＋ 加入 Day ${sel.value}`;
+        addBtn.textContent = `＋ 順路加入 Day ${targetDay}`;
         addBtn.classList.remove('bg-forest-slate-dark');
         addBtn.classList.add('bg-forest-sage', 'hover:bg-forest-sage-dark');
       }
+      const item = allRecommendations[Number(idx)];
+      const hintEl = document.querySelector(`[data-advisor-slot-hint="${idx}"]`);
+      if (item && hintEl && window.TravelRouting?.findBestInsertionSlot) {
+        const slot = window.TravelRouting.findBestInsertionSlot(
+          { name: item.name, category: item.spotCategory || '景點體驗', lat: item.lat, lon: item.lon },
+          targetDay
+        );
+        if (slot?.hasCoordsContext) {
+          hintEl.textContent = slot.betterDayHint
+            ? `🧭 順路插位：${slot.reason}（💡 放 Day ${slot.betterDayHint.day} 更順路）`
+            : `🧭 順路插位：${slot.reason}`;
+          hintEl.classList.remove('hidden');
+        } else {
+          hintEl.textContent = '';
+          hintEl.classList.add('hidden');
+        }
+      }
     });
 
-    // One-Click Add to Itinerary (with real lat/lon coordinates)
+    // One-Click Smart Slot Add to Itinerary (with real lat/lon coordinates)
     document.getElementById('advisor-results-grid')?.addEventListener('click', (e) => {
       const addBtn = e.target.closest('[data-advisor-add]');
       if (!addBtn) return;
@@ -943,6 +980,7 @@ out center 60;`;
         lat: item.lat,
         lon: item.lon,
         notes: item.description || '',
+        smartInsert: true,
       });
 
       if (added) {
@@ -950,7 +988,25 @@ out center 60;`;
         addBtn.textContent = `✓ 已加入 Day ${targetDay}`;
         addBtn.classList.remove('bg-forest-sage', 'hover:bg-forest-sage-dark');
         addBtn.classList.add('bg-forest-slate-dark');
-        app().showToast(`已將「${item.name}」排入 Day ${targetDay}（已儲存經緯度座標）`, 'success');
+
+        const slot = added._smartSlot;
+        delete added._smartSlot;
+        if (slot?.hasCoordsContext && slot.betterDayHint) {
+          const alt = slot.betterDayHint;
+          app().showToast(`已將「${item.name}」${slot.reason}（改放 Day ${alt.day} 可少繞 ${alt.savedVsTargetKm} km）`, 'success', {
+            actionLabel: `改放 Day ${alt.day}`,
+            durationMs: 8000,
+            onAction: () => {
+              app().moveSpotToSmartSlot?.(added.id, alt.day);
+              addBtn.textContent = `✓ 已加入 Day ${alt.day}`;
+              if (daySelect) daySelect.value = String(alt.day);
+            },
+          });
+        } else if (slot?.hasCoordsContext) {
+          app().showToast(`已將「${item.name}」排入 Day ${targetDay}：${slot.reason}`, 'success');
+        } else {
+          app().showToast(`已將「${item.name}」排入 Day ${targetDay}（已儲存經緯度座標）`, 'success');
+        }
       }
     });
 

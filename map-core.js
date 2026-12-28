@@ -759,8 +759,88 @@
    * 統一按需批量車程引擎（僅傳送匿名經緯度，不傳景點名稱）：
    * L1 本機 7 天 LRU 快取 -> L2 OSRM Table 單次批量 API (3.5s timeout + 斷路器) -> L3 Haversine 離線降級
    */
-  async function getTravelMatrix(spots, mode = 'driving') {
+  function collectMatrixPairSpecs(validSpots, safeMode, fullMatrix = false) {
+    const specs = [];
+    if (fullMatrix) {
+      const capped = validSpots.slice(0, 20);
+      for (let i = 0; i < capped.length; i++) {
+        for (let j = 0; j < capped.length; j++) {
+          if (i === j) continue;
+          const from = capped[i];
+          const to = capped[j];
+          specs.push({
+            from,
+            to,
+            pairId: `${from.id}->${to.id}`,
+            cKey: makeMatrixPairCacheKey(safeMode, from, to),
+          });
+        }
+      }
+      return specs;
+    }
+    for (let i = 0; i < validSpots.length - 1; i++) {
+      const from = validSpots[i];
+      const to = validSpots[i + 1];
+      specs.push({
+        from,
+        to,
+        pairId: `${from.id}->${to.id}`,
+        cKey: makeMatrixPairCacheKey(safeMode, from, to),
+      });
+    }
+    return specs;
+  }
+
+  function getCachedTravelMatrixSync(spots, mode = 'driving', options = {}) {
     const safeMode = ['driving', 'transit', 'walking'].includes(mode) ? mode : 'driving';
+    const fullMatrix = Boolean(options?.fullMatrix);
+    const validSpots = (Array.isArray(spots) ? spots : []).filter(
+      (s) =>
+        s &&
+        s.id &&
+        Number.isFinite(Number(s.lat)) &&
+        Number.isFinite(Number(s.lon)) &&
+        Math.abs(Number(s.lat)) <= 90 &&
+        Math.abs(Number(s.lon)) <= 180 &&
+        !(Number(s.lat) === 0 && Number(s.lon) === 0)
+    );
+    const pairs = new Map();
+    let cacheHits = 0;
+    let missingCount = 0;
+    if (validSpots.length < 2) {
+      return { pairs, stats: { cacheHits, missingCount, totalPairs: 0, onlineEnabled: isOnlineRoutingEnabled() } };
+    }
+    const cacheMap = loadMatrixCacheMap();
+    const now = Date.now();
+    const specs = collectMatrixPairSpecs(validSpots, safeMode, fullMatrix);
+    for (const spec of specs) {
+      const cached = cacheMap[spec.cKey];
+      if (cached && now - (cached.ts || 0) < MATRIX_CACHE_TTL_MS && Number.isFinite(cached.durationMins)) {
+        pairs.set(spec.pairId, {
+          durationMins: cached.durationMins,
+          distanceKm: cached.distanceKm,
+          source: 'cache',
+        });
+        cacheHits++;
+      } else {
+        missingCount++;
+      }
+    }
+    return {
+      pairs,
+      stats: {
+        cacheHits,
+        missingCount,
+        totalPairs: specs.length,
+        onlineEnabled: isOnlineRoutingEnabled(),
+        circuitOpen: isRoutingCircuitOpen(),
+      },
+    };
+  }
+
+  async function getTravelMatrix(spots, mode = 'driving', options = {}) {
+    const safeMode = ['driving', 'transit', 'walking'].includes(mode) ? mode : 'driving';
+    const fullMatrix = Boolean(options?.fullMatrix);
     const validSpots = (Array.isArray(spots) ? spots : []).filter(
       (s) =>
         s &&
@@ -779,6 +859,7 @@
       haversineFallbacks: 0,
       onlineEnabled: isOnlineRoutingEnabled(),
       circuitOpen: isRoutingCircuitOpen(),
+      fullMatrix,
     };
 
     if (validSpots.length < 2) return { pairs, stats };
@@ -787,23 +868,20 @@
     const now = Date.now();
     let cacheDirty = false;
     const missingPairs = [];
+    const specs = collectMatrixPairSpecs(validSpots, safeMode, fullMatrix);
 
-    // 1. 先查 L1 本機 7 天快取（檢查相鄰對與常用起迄對）
-    for (let i = 0; i < validSpots.length - 1; i++) {
-      const from = validSpots[i];
-      const to = validSpots[i + 1];
-      const pairId = `${from.id}->${to.id}`;
-      const cKey = makeMatrixPairCacheKey(safeMode, from, to);
-      const cached = cacheMap[cKey];
+    // 1. 先查 L1 本機 7 天快取（依 fullMatrix 決定查相鄰對或完整 N×N 起迄對）
+    for (const spec of specs) {
+      const cached = cacheMap[spec.cKey];
       if (cached && now - (cached.ts || 0) < MATRIX_CACHE_TTL_MS && Number.isFinite(cached.durationMins)) {
-        pairs.set(pairId, {
+        pairs.set(spec.pairId, {
           durationMins: cached.durationMins,
           distanceKm: cached.distanceKm,
           source: 'cache',
         });
         stats.cacheHits++;
       } else {
-        missingPairs.push({ from, to, pairId, cKey });
+        missingPairs.push(spec);
       }
     }
 
@@ -817,7 +895,7 @@
       isNavigatorOnline &&
       !stats.circuitOpen
     ) {
-      const batchSpots = validSpots.slice(0, 25);
+      const batchSpots = validSpots.slice(0, fullMatrix ? 20 : 25);
       const spotIndexMap = new Map(batchSpots.map((s, idx) => [s.id, idx]));
       const table = await fetchOsrmTableMatrix(batchSpots, safeMode);
       stats.circuitOpen = isRoutingCircuitOpen();
@@ -958,6 +1036,7 @@
     isOnlineRoutingEnabled,
     setOnlineRoutingEnabled,
     getTravelMatrix,
+    getCachedTravelMatrixSync,
     getRoutingEngineStatus,
     isRoutingCircuitOpen,
     recordRoutingSuccess,
