@@ -21,15 +21,15 @@
   />
 
   <!-- Pre-compiled Tailwind CSS (Zero runtime JIT overhead, 100% offline-ready) -->
-  <link rel="stylesheet" href="tailwind.generated.css?v=20261228a" />
-  <link rel="stylesheet" href="styles.css?v=20261227j" />
+  <link rel="stylesheet" href="tailwind.generated.css?v=20261228d" />
+  <link rel="stylesheet" href="styles.css?v=20261228d" />
   <!-- html2canvas for high-resolution PNG export -->
   <script src="https://cdn.jsdelivr.net/npm/html2canvas@1.4.1/dist/html2canvas.min.js" integrity="sha384-ZZ1pncU3bQe8y31yfZdMFdSpttDoPmOZg2wguVK9almUodir1PghgT0eY7Mrty8H" crossorigin="anonymous" defer></script>
 </head>
 <body class="bg-cream-100 text-ink font-sans antialiased min-h-[100dvh] overflow-x-clip selection:bg-forest-sage/25 selection:text-ink">
   <!-- Top Navigation Header with Left-Aligned Physical Folder Tabs -->
   <header class="sticky top-0 z-30 bg-cream-100/95 backdrop-blur-md border-b border-cream-300/90">
-    <div class="max-w-5xl mx-auto px-3.5 sm:px-6 pt-2.5 pb-0 space-y-2">
+    <div class="max-w-5xl xl:max-w-6xl mx-auto px-3.5 sm:px-6 pt-2.5 pb-0 space-y-2">
       <!-- Top Row: Mobile 2-Row Clean Stack (Row 1: Brand + Utilities / Row 2: Full-width Trip Switcher + New Trip); Desktop 1-Row -->
       <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
         <!-- Brand + Mobile Utilities Row -->
@@ -137,7 +137,7 @@
   </header>
 
   <!-- Main Content Container -->
-  <main class="max-w-5xl mx-auto px-4 sm:px-6 py-6 sm:py-8 pb-20">
+  <main class="max-w-5xl xl:max-w-6xl mx-auto px-4 sm:px-6 py-6 sm:py-8 pb-20">
     <!-- Storage Quota / IndexedDB Fallback Warning Banner -->
     <div
       id="storage-warning-banner"
@@ -253,7 +253,7 @@
           </div>
 
           <!-- Quick Summary Metrics -->
-          <div class="grid grid-cols-3 gap-2 sm:gap-2.5 lg:w-[372px] shrink-0">
+          <div class="grid grid-cols-3 gap-2 sm:gap-2.5 lg:w-[320px] xl:w-[372px] shrink-0">
             <div class="rounded-2xl bg-forest-slate-soft/75 border border-forest-slate/20 px-2 sm:px-3 py-2.5 text-center min-w-0">
               <div class="text-[11px] text-forest-slate-dark font-medium">已排景點</div>
               <div id="stat-itinerary-count" class="font-serif stat-metric-num font-semibold tracking-tight text-ink mt-0.5 whitespace-nowrap">0</div>
@@ -1098,7 +1098,7 @@
         </div>
 
         <!-- Vouchers List Container -->
-        <div id="voucher-list-container" class="grid grid-cols-1 lg:grid-cols-2 gap-3.5">
+        <div id="voucher-list-container" class="grid grid-cols-1 md:grid-cols-2 gap-3.5">
           <!-- Rendered by vouchers.js -->
         </div>
       </div>
@@ -1263,7 +1263,7 @@
 
           <!-- Side-by-Side Map Canvas + Day Route/Controls Panel (Side-by-side on Desktop & iPad Landscape; Stacked on Mobile/iPad Portrait) -->
           <div id="route-map-body" class="pt-2.5 border-t border-cream-200">
-            <div id="route-map-side-by-side" class="grid grid-cols-1 md:grid-cols-[minmax(0,1fr)_225px] xl:grid-cols-[minmax(0,1fr)_240px] gap-3 items-start">
+            <div id="route-map-side-by-side" class="grid grid-cols-1 md:grid-cols-[minmax(0,1fr)_225px] lg:grid-cols-1 xl:grid-cols-[minmax(0,1fr)_240px] gap-3 items-start">
               <!-- Main Map Canvas -->
               <div
                 id="route-map-canvas"
@@ -1456,7 +1456,7 @@
         <!-- Row 3: Compact Handwritten Font Selector (Live Font Stroke Preview) -->
         <div class="flex flex-col sm:flex-row sm:items-center gap-1.5 pt-1 border-t border-cream-200/80">
           <span class="text-[11px] font-medium text-ink-muted mr-1 shrink-0">字體</span>
-          <div id="journal-handwriting-switcher" class="grid grid-cols-2 lg:grid-cols-4 gap-1.5 flex-1 min-w-0">
+          <div id="journal-handwriting-switcher" class="grid grid-cols-2 md:grid-cols-4 gap-1.5 flex-1 min-w-0">
             <button
               type="button"
               data-font-id="default"
@@ -1505,7 +1505,7 @@
       </div>
 
       <!-- Studio Workspace: Compact Sticky Left Editor (336px on Desktop/iPad Landscape) + Centered Canvas Hero -->
-      <div class="space-y-3 lg:space-y-0 lg:grid lg:grid-cols-[336px_minmax(0,1fr)] lg:gap-5 items-start">
+      <div class="space-y-3 lg:space-y-0 lg:grid lg:grid-cols-[296px_minmax(0,1fr)] xl:grid-cols-[336px_minmax(0,1fr)] lg:gap-5 items-start">
         <!-- Mobile / iPad Portrait Collapsible Toolbox Trigger -->
         <div class="journal-no-print lg:hidden">
           <button
@@ -2154,12 +2154,12 @@
   <!-- ==================== MODAL: 新增 / 編輯旅程 ==================== -->
   <div
     id="trip-modal"
-    class="fixed inset-0 z-50 hidden items-center justify-center p-4 bg-ink/35 backdrop-blur-[2px]"
+    class="modal-backdrop fixed inset-0 z-50 hidden items-center justify-center p-3 sm:p-4 bg-ink/35 backdrop-blur-[2px] overflow-y-auto"
     role="dialog"
     aria-modal="true"
     aria-labelledby="trip-modal-title"
   >
-    <div class="bg-cream-50 rounded-3xl border border-cream-300 shadow-xl w-full max-w-md p-5 sm:p-7 space-y-5 animate-modal-in max-h-[90dvh] overflow-y-auto">
+    <div class="modal-sheet bg-cream-50 rounded-3xl border border-cream-300 shadow-xl w-full max-w-md p-5 sm:p-6 space-y-5 animate-modal-in max-h-[90dvh] overflow-y-auto">
       <div class="flex items-center justify-between border-b border-cream-200 pb-3.5">
         <h3 id="trip-modal-title" class="font-serif text-lg font-semibold text-ink">新增旅程</h3>
         <button
@@ -2330,11 +2330,11 @@
           <input type="hidden" id="trip-modal-color" value="sage" />
         </div>
 
-        <div class="flex items-center justify-between gap-2.5 pt-3 border-t border-cream-200">
+        <div class="sticky bottom-0 -mx-5 sm:-mx-6 -mb-5 sm:-mb-6 px-5 sm:px-6 py-3 bg-cream-50/95 backdrop-blur-xs border-t border-cream-200 flex items-center justify-between gap-2.5 z-10">
           <button
             id="btn-delete-trip"
             type="button"
-            class="hidden inline-flex items-center gap-1 px-3 py-2 rounded-xl text-xs font-medium text-forest-rose-dark hover:bg-forest-rose-soft transition-colors"
+            class="hidden min-h-[40px] inline-flex items-center gap-1 px-3 py-2 rounded-xl text-xs font-medium text-forest-rose-dark hover:bg-forest-rose-soft transition-colors"
           >
             <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
               <polyline points="3 6 5 6 21 6" />
@@ -2347,14 +2347,14 @@
             <button
               id="btn-cancel-trip-modal"
               type="button"
-              class="px-4 py-2 rounded-xl text-sm font-medium text-ink-muted hover:bg-cream-200 transition-colors"
+              class="min-h-[40px] px-4 py-2 rounded-xl text-sm font-medium text-ink-muted hover:bg-cream-200 transition-colors"
             >
               取消
             </button>
             <button
               id="btn-submit-trip-modal"
               type="submit"
-              class="px-5 py-2 rounded-xl text-sm font-medium bg-forest-sage hover:bg-forest-sage-dark text-white transition-colors"
+              class="min-h-[40px] px-5 py-2 rounded-xl text-sm font-medium bg-forest-sage hover:bg-forest-sage-dark text-white transition-colors"
             >
               建立旅程
             </button>
@@ -2411,12 +2411,12 @@
   <!-- ==================== MODAL: 📋 AI 智慧行程匯入助手 ==================== -->
   <div
     id="ai-import-modal"
-    class="fixed inset-0 z-50 hidden items-center justify-center p-4 bg-ink/35 backdrop-blur-[2px]"
+    class="modal-backdrop fixed inset-0 z-50 hidden items-center justify-center p-3 sm:p-4 bg-ink/35 backdrop-blur-[2px] overflow-y-auto"
     role="dialog"
     aria-modal="true"
     aria-labelledby="ai-import-modal-title"
   >
-    <div class="bg-cream-50 rounded-3xl border border-cream-300 shadow-xl w-full max-w-xl p-6 sm:p-7 space-y-5 animate-modal-in max-h-[90dvh] overflow-y-auto">
+    <div class="modal-sheet bg-cream-50 rounded-3xl border border-cream-300 shadow-xl w-full max-w-xl p-5 sm:p-6 space-y-5 animate-modal-in max-h-[90dvh] overflow-y-auto">
       <div class="flex items-center justify-between border-b border-cream-200 pb-3.5">
         <div>
           <h3 id="ai-import-modal-title" class="font-serif text-lg font-semibold text-ink flex items-center gap-2">
@@ -2528,12 +2528,12 @@
   <!-- ==================== MODAL: 🎫 新增 / 編輯交通與住宿憑證 ==================== -->
   <div
     id="voucher-modal"
-    class="fixed inset-0 z-50 hidden items-center justify-center p-4 bg-ink/35 backdrop-blur-[2px]"
+    class="modal-backdrop fixed inset-0 z-50 hidden items-center justify-center p-3 sm:p-4 bg-ink/35 backdrop-blur-[2px] overflow-y-auto"
     role="dialog"
     aria-modal="true"
     aria-labelledby="voucher-modal-title"
   >
-    <div class="bg-cream-50 rounded-3xl border border-cream-300 shadow-xl w-full max-w-xl p-5 sm:p-6 space-y-4 animate-modal-in max-h-[90dvh] overflow-y-auto">
+    <div class="modal-sheet bg-cream-50 rounded-3xl border border-cream-300 shadow-xl w-full max-w-xl p-5 sm:p-6 space-y-4 animate-modal-in max-h-[90dvh] overflow-y-auto">
       <div class="flex items-center justify-between border-b border-cream-200 pb-3">
         <h3 id="voucher-modal-title" class="font-serif text-lg font-semibold text-ink flex items-center gap-2">
           <span>🎫</span>
@@ -2925,18 +2925,18 @@
           </div>
         </div>
 
-        <div class="flex items-center justify-end gap-2.5 pt-2 border-t border-cream-200">
+        <div class="sticky bottom-0 -mx-5 sm:-mx-6 -mb-5 sm:-mb-6 px-5 sm:px-6 py-3 bg-cream-50/95 backdrop-blur-xs border-t border-cream-200 flex items-center justify-end gap-2.5 z-10">
           <button
             id="btn-cancel-voucher-modal"
             type="button"
-            class="px-4 py-2 rounded-xl text-sm font-medium text-ink-muted hover:bg-cream-200 transition-colors"
+            class="min-h-[40px] px-4 py-2 rounded-xl text-sm font-medium text-ink-muted hover:bg-cream-200 transition-colors"
           >
             取消
           </button>
           <button
             id="btn-submit-voucher"
             type="submit"
-            class="px-5 py-2 rounded-xl text-sm font-medium bg-forest-sage hover:bg-forest-sage-dark text-white transition-colors"
+            class="min-h-[40px] px-5 py-2 rounded-xl text-sm font-medium bg-forest-sage hover:bg-forest-sage-dark text-white transition-colors"
           >
             儲存憑證
           </button>
@@ -3060,7 +3060,7 @@
           <label for="optimize-start-mode" class="text-xs font-semibold text-ink shrink-0">🎯 起點模式</label>
           <select
             id="optimize-start-mode"
-            class="safari-field w-full sm:w-auto sm:min-w-[230px] min-h-[40px] px-3 py-1.5 rounded-xl bg-cream-50 border border-cream-300 text-xs sm:text-sm text-ink focus:outline-none focus:border-forest-sage"
+            class="safari-field w-full sm:w-auto sm:min-w-0 sm:flex-1 md:min-w-[210px] min-h-[40px] px-3 py-1.5 rounded-xl bg-cream-50 border border-cream-300 text-xs sm:text-sm text-ink focus:outline-none focus:border-forest-sage"
           >
             <option value="auto">智慧起點（優先酒店／抵達機場／首站）</option>
             <option value="hotel">🏨 從當日出發／入住酒店開始</option>
@@ -3073,7 +3073,7 @@
           <label for="optimize-custom-start-spot" class="text-xs font-medium text-ink-muted shrink-0">指定起點景點</label>
           <select
             id="optimize-custom-start-spot"
-            class="safari-field w-full sm:w-auto sm:min-w-[230px] min-h-[40px] px-3 py-1.5 rounded-xl bg-cream-50 border border-cream-300 text-xs sm:text-sm text-ink focus:outline-none focus:border-forest-sage"
+            class="safari-field w-full sm:w-auto sm:min-w-0 sm:flex-1 md:min-w-[210px] min-h-[40px] px-3 py-1.5 rounded-xl bg-cream-50 border border-cream-300 text-xs sm:text-sm text-ink focus:outline-none focus:border-forest-sage"
           ></select>
         </div>
       </div>
@@ -3175,12 +3175,12 @@
   <!-- ==================== MODAL: ⚙️ 地圖引擎與高德 BYO Key 設定 ==================== -->
   <div
     id="map-settings-modal"
-    class="fixed inset-0 z-50 hidden items-center justify-center p-4 bg-ink/35 backdrop-blur-[2px]"
+    class="modal-backdrop fixed inset-0 z-50 hidden items-center justify-center p-3 sm:p-4 bg-ink/35 backdrop-blur-[2px] overflow-y-auto"
     role="dialog"
     aria-modal="true"
     aria-labelledby="map-settings-title"
   >
-    <div class="bg-cream-50 rounded-3xl border border-cream-300 shadow-xl w-full max-w-md p-5 sm:p-7 space-y-4 animate-modal-in max-h-[90dvh] overflow-y-auto">
+    <div class="modal-sheet bg-cream-50 rounded-3xl border border-cream-300 shadow-xl w-full max-w-md p-5 sm:p-6 space-y-4 animate-modal-in max-h-[90dvh] overflow-y-auto">
       <div class="flex items-center justify-between border-b border-cream-200 pb-3">
         <div>
           <h3 id="map-settings-title" class="font-serif text-lg font-semibold text-ink flex items-center gap-2">
@@ -3313,12 +3313,12 @@
   <!-- ==================== MODAL: ☁️ Google 帳號雲端同步（Firebase Auth + Firestore） ==================== -->
   <div
     id="cloud-sync-modal"
-    class="fixed inset-0 z-50 hidden items-center justify-center p-4 bg-ink/35 backdrop-blur-[2px]"
+    class="modal-backdrop fixed inset-0 z-50 hidden items-center justify-center p-3 sm:p-4 bg-ink/35 backdrop-blur-[2px] overflow-y-auto"
     role="dialog"
     aria-modal="true"
     aria-labelledby="cloud-sync-modal-title"
   >
-    <div class="bg-cream-50 rounded-3xl border border-cream-300 shadow-xl w-full max-w-md p-5 sm:p-6 space-y-4 animate-modal-in max-h-[90dvh] overflow-y-auto">
+    <div class="modal-sheet bg-cream-50 rounded-3xl border border-cream-300 shadow-xl w-full max-w-md p-5 sm:p-6 space-y-4 animate-modal-in max-h-[90dvh] overflow-y-auto">
       <div class="flex items-center justify-between border-b border-cream-200 pb-3">
         <div>
           <h3 id="cloud-sync-modal-title" class="font-serif text-lg font-semibold text-ink flex items-center gap-2">
@@ -3880,7 +3880,7 @@
   <script src="map-ui.js?v=20261212f" defer></script>
   <script src="journal.js?v=20261227j" defer></script>
   <script src="advisor.js?v=20261228b" defer></script>
-  <script src="vouchers.js?v=20261227k" defer></script>
+  <script src="vouchers.js?v=20261228d" defer></script>
   <script src="reminders.js?v=20261212f" defer></script>
   <script src="weather.js?v=20261212f" defer></script>
   <script type="module" src="cloud-sync.js?v=20261227h"></script>

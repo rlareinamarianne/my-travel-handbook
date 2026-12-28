@@ -286,7 +286,7 @@ select.safari-field {
 }
 
 /* Prevent iOS/iPadOS Safari auto-zoom on input focus & guarantee >=40px touch targets */
-@media (max-width: 1024px) {
+@media (max-width: 1023.98px) {
   .safari-field,
   input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="color"]):not([type="file"]),
   select,
@@ -574,7 +574,7 @@ body.is-spot-dragging {
   }
 }
 
-@media (max-width: 640px) {
+@media (max-width: 639.98px) {
   .journal-page {
     height: auto;
     min-height: 0;

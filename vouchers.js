@@ -1273,7 +1273,7 @@
 
     voucherRenderVersion++;
     const currentVersion = voucherRenderVersion;
-    container.className = 'grid grid-cols-1 lg:grid-cols-2 gap-4';
+    container.className = 'grid grid-cols-1 md:grid-cols-2 gap-4';
     container.innerHTML = filtered
       .map((v) => {
         if (v.type === 'car') return buildCarCardHtml(v);
