@@ -1876,10 +1876,10 @@
     const destPill = document.getElementById('trip-destination-pill');
 
     if (coverStrip) {
-      coverStrip.className = `absolute top-0 inset-x-0 h-1 ${colorMeta.strip} transition-colors duration-300`;
+      coverStrip.className = `absolute top-0 inset-x-0 h-1.5 ${colorMeta.strip} transition-colors duration-300`;
     }
     if (ambientGlow) {
-      ambientGlow.className = `pointer-events-none absolute -top-20 -right-16 w-40 h-40 rounded-full ${colorMeta.glow} opacity-45 blur-2xl transition-colors duration-300`;
+      ambientGlow.className = `pointer-events-none absolute -top-16 -right-12 w-48 h-48 rounded-full ${colorMeta.glow} blur-2xl transition-colors duration-300`;
     }
     if (destPill) {
       const parts = [trip.destinationCity, trip.country].filter(Boolean);
@@ -1950,7 +1950,7 @@
 
     const homeCur = getHomeCurrency();
     const expenseTotalHome = trip.expenses.reduce((sum, item) => sum + getExpenseInHomeCurrency(item), 0);
-    document.getElementById('stat-expense-total').textContent = formatShortAmount(Math.round(expenseTotalHome), homeCur, true);
+    document.getElementById('stat-expense-total').textContent = formatShortAmount(expenseTotalHome, homeCur, true);
     const statUnitEl = document.getElementById('stat-expense-unit');
     if (statUnitEl) statUnitEl.textContent = `${homeCur} 總計`;
   }
