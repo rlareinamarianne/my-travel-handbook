@@ -283,6 +283,8 @@ select.safari-field {
 
 .modal-sheet {
   -webkit-overflow-scrolling: touch;
+  margin-top: auto;
+  margin-bottom: auto;
 }
 
 /* Prevent iOS/iPadOS Safari auto-zoom on input focus & guarantee >=40px touch targets */
@@ -575,10 +577,19 @@ body.is-spot-dragging {
 }
 
 @media (max-width: 639.98px) {
+  .warm-day-select {
+    min-width: 0;
+    flex: 1 1 auto;
+  }
+
+  .itinerary-action-group {
+    flex-wrap: wrap;
+  }
+
   .journal-page {
     height: auto;
     min-height: 0;
-    aspect-ratio: 620 / 980;
+    aspect-ratio: auto;
   }
 }
 
@@ -884,7 +895,7 @@ body.is-spot-dragging {
   #journal-toolbox-panel {
     position: sticky;
     top: 16px;
-    max-height: calc(100vh - 32px);
+    max-height: calc(100dvh - 32px);
     overflow-y: auto;
   }
 }

@@ -1347,7 +1347,7 @@
         ? 'grid-cols-1 max-w-[260px] mx-auto'
         : photos.length === 2
         ? 'grid-cols-2 max-w-[460px] mx-auto gap-5'
-        : 'grid-cols-3 gap-3.5';
+        : 'grid-cols-3 gap-2 sm:gap-3.5';
 
     const tapeClasses = ['washi-tape-rose', 'washi-tape-sage', 'washi-tape-ochre'];
 
