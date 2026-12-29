@@ -863,18 +863,18 @@
             <!-- Outbound Leg Stub -->
             <div class="ticket-perforation pt-2.5 space-y-2">
               ${isRoundTrip ? `<div class="flex items-center justify-between text-[11px] font-semibold text-forest-sage-dark"><span>🛫 去程${v.codeNumber ? ` · ${app().escapeHtml(v.codeNumber)}` : ''}</span>${v.terminal ? `<span class="font-normal text-ink-muted">📍 ${app().escapeHtml(v.terminal)}</span>` : ''}</div>` : ''}
-              <div class="grid grid-cols-3 gap-2 text-xs">
-                <div>
+              <div class="grid grid-cols-2 sm:grid-cols-3 gap-2 text-xs">
+                <div class="min-w-0">
                   <div class="text-[10px] text-ink-light">日期</div>
-                  <div class="font-mono font-medium text-ink mt-0.5">${app().escapeHtml(v.date || '--')}</div>
+                  <div class="font-mono font-medium text-ink mt-0.5 break-words">${app().escapeHtml(v.date || '--')}</div>
                 </div>
-                <div>
+                <div class="min-w-0">
                   <div class="text-[10px] text-ink-light">時間</div>
-                  <div class="font-mono font-medium text-ink mt-0.5">${app().escapeHtml(timeRange)}</div>
+                  <div class="font-mono font-medium text-ink mt-0.5 break-words">${app().escapeHtml(timeRange)}</div>
                 </div>
-                <div class="text-right">
+                <div class="min-w-0 sm:text-right col-span-2 sm:col-span-1">
                   <div class="text-[10px] text-ink-light">座位</div>
-                  <div class="font-mono font-semibold text-forest-sage-dark mt-0.5">${app().escapeHtml(v.seat || '--')}</div>
+                  <div class="font-mono font-semibold text-forest-sage-dark mt-0.5 break-words">${app().escapeHtml(v.seat || '--')}</div>
                 </div>
               </div>
               ${buildImagesStripHtml(v, v.images, 'outbound')}
@@ -888,18 +888,18 @@
                       <span>↩️ 回程${ret.codeNumber ? ` · ${app().escapeHtml(ret.codeNumber)}` : ''}（${app().escapeHtml(retOrigin)} ➔ ${app().escapeHtml(retDest)}）</span>
                       ${ret.terminal ? `<span class="font-normal text-ink-muted">📍 ${app().escapeHtml(ret.terminal)}</span>` : ''}
                     </div>
-                    <div class="grid grid-cols-3 gap-2 text-xs">
-                      <div>
+                    <div class="grid grid-cols-2 sm:grid-cols-3 gap-2 text-xs">
+                      <div class="min-w-0">
                         <div class="text-[10px] text-ink-light">回程日期</div>
-                        <div class="font-mono font-medium text-ink mt-0.5">${app().escapeHtml(ret.date || '--')}</div>
+                        <div class="font-mono font-medium text-ink mt-0.5 break-words">${app().escapeHtml(ret.date || '--')}</div>
                       </div>
-                      <div>
+                      <div class="min-w-0">
                         <div class="text-[10px] text-ink-light">回程時間</div>
-                        <div class="font-mono font-medium text-ink mt-0.5">${app().escapeHtml(retTimeRange)}</div>
+                        <div class="font-mono font-medium text-ink mt-0.5 break-words">${app().escapeHtml(retTimeRange)}</div>
                       </div>
-                      <div class="text-right">
+                      <div class="min-w-0 sm:text-right col-span-2 sm:col-span-1">
                         <div class="text-[10px] text-ink-light">回程座位</div>
-                        <div class="font-mono font-semibold text-forest-sage-dark mt-0.5">${app().escapeHtml(ret.seat || '--')}</div>
+                        <div class="font-mono font-semibold text-forest-sage-dark mt-0.5 break-words">${app().escapeHtml(ret.seat || '--')}</div>
                       </div>
                     </div>
                     ${

@@ -248,18 +248,18 @@
             const curName = CURRENCIES[code]?.name || code;
             if (code === home) {
               return `
-                <div class="flex items-center justify-between gap-2">
-                  <span class="text-ink-muted">${a.escapeHtml(code)} ${a.escapeHtml(curName)}（原幣）</span>
+                <div class="flex flex-wrap items-center justify-between gap-x-2 gap-y-0.5 min-w-0">
+                  <span class="text-ink-muted min-w-0">${a.escapeHtml(code)} ${a.escapeHtml(curName)}（原幣）</span>
                   <span class="num-display font-semibold text-ink whitespace-nowrap">${a.escapeHtml(a.formatShortAmount(entry.raw, home))}</span>
                 </div>
               `;
             }
             return `
-              <div class="flex items-center justify-between gap-2">
-                <span class="text-ink-muted">${a.escapeHtml(code)} ${a.escapeHtml(curName)}</span>
-                <span class="num-display text-ink text-right whitespace-nowrap">
-                  <span class="font-semibold">${a.escapeHtml(a.formatMoney(entry.raw, code))}</span>
-                  <span class="text-[11px] text-ink-muted ml-1">（折合約 ${a.escapeHtml(a.formatShortAmount(entry.homeVal, home))}）</span>
+              <div class="flex flex-wrap items-center justify-between gap-x-2 gap-y-0.5 min-w-0">
+                <span class="text-ink-muted min-w-0">${a.escapeHtml(code)} ${a.escapeHtml(curName)}</span>
+                <span class="num-display text-ink text-right min-w-0">
+                  <span class="font-semibold whitespace-nowrap">${a.escapeHtml(a.formatMoney(entry.raw, code))}</span>
+                  <span class="text-[11px] text-ink-muted ml-1 inline-block">（折合約 ${a.escapeHtml(a.formatShortAmount(entry.homeVal, home))}）</span>
                 </span>
               </div>
             `;
@@ -489,8 +489,8 @@
               </div>
             </div>
 
-            <div class="flex items-center gap-2 shrink-0">
-              <div class="text-right">
+            <div class="flex items-center gap-2 shrink-0 max-w-full min-w-0">
+              <div class="text-right min-w-0">
                 <div class="num-display text-base sm:text-lg font-bold text-ink leading-tight whitespace-nowrap">
                   ${a.escapeHtml(itemCur === 'MOP' ? a.formatMopShort(item.amount) : a.formatMoney(item.amount, itemCur))}
                   ${
@@ -501,7 +501,7 @@
                 </div>
                 ${
                   isNotHome
-                    ? `<div class="num-display text-[11px] text-ink-muted mt-0.5 whitespace-nowrap">折合約 ${a.escapeHtml(a.formatShortAmount(convertedHome, home))}</div>`
+                    ? `<div class="num-display text-[11px] text-ink-muted mt-0.5 break-words">折合約 ${a.escapeHtml(a.formatShortAmount(convertedHome, home))}</div>`
                     : `<div class="text-[10px] text-ink-light mt-0.5">${a.escapeHtml(homeName)}結算</div>`
                 }
               </div>
