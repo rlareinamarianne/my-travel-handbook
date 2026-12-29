@@ -1588,7 +1588,51 @@
     return { store: createDefaultStore(), migrated: false };
   }
 
+  const SHARE_ID_URL_REGEX = /^[A-Za-z0-9_-]{16,32}$/;
+  const activeShareId = (() => {
+    try {
+      const raw = new URLSearchParams(window.location.search).get('share')?.trim() || '';
+      return SHARE_ID_URL_REGEX.test(raw) ? raw : '';
+    } catch {
+      return '';
+    }
+  })();
+  const isShareReadOnlyMode = Boolean(activeShareId);
+  let activeShareOptions = { includeExpenses: false, includeJournal: false, includePacking: false };
+
+  function createSharedPlaceholderStore() {
+    const today = formatDateInput(new Date());
+    return {
+      version: 2,
+      activeTripId: 'shared_loading',
+      trips: [
+        {
+          id: 'shared_loading',
+          title: '正在載入分享旅程...',
+          destination: '唯讀分享模式',
+          startDate: today,
+          endDate: today,
+          coverColor: 'sage',
+          tripType: 'free',
+          travelers: { adults: 1, students: 0, children: 0, studentAges: [], childAges: [] },
+          currency: 'JPY',
+          homeCurrency: 'MOP',
+          exchangeRate: 0.054,
+          budget: 0,
+          itinerary: [],
+          packing: [],
+          expenses: [],
+          vouchers: [],
+          journal: { days: {}, cover: {} },
+        },
+      ],
+    };
+  }
+
   function loadStore() {
+    if (isShareReadOnlyMode) {
+      return createSharedPlaceholderStore();
+    }
     try {
       const raw = localStorage.getItem(STORAGE_KEY);
       if (!raw) {
@@ -1620,12 +1664,14 @@
   }
 
   function setLocalUpdatedAt(ts) {
+    if (isShareReadOnlyMode) return;
     try {
       localStorage.setItem(LOCAL_UPDATED_AT_KEY, String(Number(ts) || Date.now()));
     } catch {}
   }
 
   function saveState(options = {}) {
+    if (isShareReadOnlyMode) return;
     try {
       localStorage.setItem(STORAGE_KEY, JSON.stringify(store));
       if (!options.skipTimestamp) {
@@ -3782,6 +3828,32 @@
     getStore: () => store,
     getLocalUpdatedAt,
     applyCloudStore,
+    isShareReadOnlyMode: () => isShareReadOnlyMode,
+    getActiveShareId: () => activeShareId,
+    applySharedTripSnapshot(sharedDoc) {
+      if (!isShareReadOnlyMode || !sharedDoc || !sharedDoc.trip) return;
+      activeShareOptions = {
+        includeExpenses: Boolean(sharedDoc.options?.includeExpenses),
+        includeJournal: Boolean(sharedDoc.options?.includeJournal),
+        includePacking: Boolean(sharedDoc.options?.includePacking),
+      };
+      const normalized = normalizeStore({
+        version: 2,
+        activeTripId: sharedDoc.trip.id || 'shared_trip',
+        trips: [sharedDoc.trip],
+      }).store;
+      store = normalized;
+      uiState.activeDay = 1;
+
+      // 依據作者勾選的分享範圍隱藏未分享分頁
+      document.querySelector('[data-sub-tab="vouchers"]')?.classList.add('hidden');
+      document.querySelector('[data-sub-tab="expenses"]')?.classList.toggle('hidden', !activeShareOptions.includeExpenses);
+      document.querySelector('[data-sub-tab="packing"]')?.classList.toggle('hidden', !activeShareOptions.includePacking);
+      document.getElementById('tab-btn-journal')?.classList.toggle('hidden', !activeShareOptions.includeJournal);
+
+      renderAll();
+      window.TravelMapUI?.refresh?.();
+    },
     prefillExpenseForm,
     ensureActiveJournalFontReady,
     renderAll,
@@ -3949,6 +4021,15 @@
     window.TravelTransit?.bindEvents?.();
     window.TravelExpenses?.bindEvents?.();
     renderAll();
+
+    if (isShareReadOnlyMode) {
+      document.body.classList.add('share-readonly-mode');
+      document.getElementById('share-readonly-banner')?.classList.remove('hidden');
+      document.getElementById('btn-exit-share-readonly')?.addEventListener('click', () => {
+        window.location.href = `${window.location.origin}${window.location.pathname}`;
+      });
+      return;
+    }
 
     // 初始化 IndexedDB 並自動將舊版 localStorage 中的 base64 圖片無感遷移至 IndexedDB
     if (window.TravelStorage) {

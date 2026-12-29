@@ -946,6 +946,7 @@ async function confirmApplyCloudDownload() {
 }
 
 function notifyLocalChange() {
+  if (app()?.isShareReadOnlyMode?.()) return;
   if (!currentUser || !isAutoSyncEnabled() || !navigator.onLine) return;
   clearTimeout(autoUploadTimer);
   autoUploadTimer = setTimeout(() => {
@@ -1176,13 +1177,373 @@ function bindEvents() {
     if (e.key === 'Escape') {
       const modal = document.getElementById('cloud-sync-modal');
       if (modal && !modal.classList.contains('hidden')) closeCloudSyncModal();
+      const shareModal = document.getElementById('share-trip-modal');
+      if (shareModal && !shareModal.classList.contains('hidden')) closeShareModal();
     }
   });
+
+  // Read-Only Share Modal Bindings
+  document.getElementById('btn-open-share-modal')?.addEventListener('click', openShareModal);
+  document.getElementById('btn-close-share-modal')?.addEventListener('click', closeShareModal);
+  document.getElementById('btn-cancel-share-modal')?.addEventListener('click', closeShareModal);
+  document.getElementById('btn-share-signin')?.addEventListener('click', async () => {
+    await handleGoogleLogin();
+    renderShareModalState();
+  });
+  document.getElementById('btn-publish-share-trip')?.addEventListener('click', handlePublishShareClick);
+  document.getElementById('btn-copy-share-link')?.addEventListener('click', handleCopyShareLink);
+  document.getElementById('btn-revoke-share-trip')?.addEventListener('click', handleRevokeShareClick);
+}
+
+// ==================== READ-ONLY TRIP SHARE (sharedTrips/{shareId}) ====================
+const SHARE_ID_REGEX = /^[A-Za-z0-9_-]{16,32}$/;
+const SHARE_ID_ALPHABET = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789_-';
+const SHARE_SNAPSHOT_CACHE_PREFIX = 'voyage_shared_snapshot_v1_';
+
+function generateShareId(length = 20) {
+  const bytes = new Uint8Array(length);
+  if (window.crypto?.getRandomValues) {
+    window.crypto.getRandomValues(bytes);
+  } else {
+    for (let i = 0; i < length; i++) bytes[i] = Math.floor(Math.random() * 256);
+  }
+  let out = '';
+  for (let i = 0; i < length; i++) {
+    out += SHARE_ID_ALPHABET[bytes[i] % SHARE_ID_ALPHABET.length];
+  }
+  return out;
+}
+
+function buildShareUrl(shareId) {
+  const base = `${window.location.origin}${window.location.pathname}`;
+  return `${base}?share=${encodeURIComponent(shareId)}`;
+}
+
+function readCachedSharedSnapshot(shareId) {
+  try {
+    const raw = localStorage.getItem(`${SHARE_SNAPSHOT_CACHE_PREFIX}${shareId}`);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw);
+    return parsed && parsed.trip ? parsed : null;
+  } catch {
+    return null;
+  }
+}
+
+function writeCachedSharedSnapshot(shareId, payload) {
+  try {
+    localStorage.setItem(`${SHARE_SNAPSHOT_CACHE_PREFIX}${shareId}`, JSON.stringify(payload));
+  } catch {}
+}
+
+function buildSanitizedShareTrip(trip, options = {}) {
+  if (!trip || typeof trip !== 'object') return null;
+  const includeExpenses = Boolean(options.includeExpenses);
+  const includeJournal = Boolean(options.includeJournal);
+  const includePacking = Boolean(options.includePacking);
+
+  const cloned = JSON.parse(JSON.stringify(trip));
+  // 絕不公開個人憑證（機票、QR Code、PNR、護照等）與作者分享中繼資料
+  cloned.vouchers = [];
+  delete cloned.shareId;
+  delete cloned.shareOptions;
+  delete cloned.shareUpdatedAt;
+
+  // 行程景點：剝離本機參考圖片與大型 Base64，保留時間軸、地點座標、交通轉乘與備註
+  if (Array.isArray(cloned.itinerary)) {
+    cloned.itinerary = cloned.itinerary.map((spot) => {
+      if (!spot || typeof spot !== 'object') return spot;
+      const clean = { ...spot };
+      delete clean.refImageRef;
+      delete clean.refImageFallback;
+      delete clean.includeRefInJournal;
+      return clean;
+    });
+  } else {
+    cloned.itinerary = [];
+  }
+
+  // 共用旅費（可選）
+  if (!includeExpenses) {
+    cloned.expenses = [];
+    cloned.budget = 0;
+  }
+
+  // 行李清單（可選）
+  if (!includePacking) {
+    cloned.packing = [];
+  }
+
+  // 旅行手帳（可選：階段一僅保留文字與貼紙，剝離拍立得照片以避免體積膨脹）
+  if (includeJournal && cloned.journal && typeof cloned.journal === 'object') {
+    if (cloned.journal.days && typeof cloned.journal.days === 'object') {
+      for (const dayKey of Object.keys(cloned.journal.days)) {
+        const dObj = cloned.journal.days[dayKey];
+        if (dObj && typeof dObj === 'object') {
+          dObj.photos = [];
+        }
+      }
+    }
+    if (cloned.journal.cover && typeof cloned.journal.cover === 'object') {
+      delete cloned.journal.cover.coverPhotoRef;
+      delete cloned.journal.cover.coverPhotoDataUrl;
+    }
+  } else {
+    cloned.journal = { days: {}, cover: {} };
+  }
+
+  return cloned;
+}
+
+function readShareOptionsFromModal() {
+  return {
+    includeExpenses: Boolean(document.getElementById('share-opt-expenses')?.checked),
+    includeJournal: Boolean(document.getElementById('share-opt-journal')?.checked),
+    includePacking: Boolean(document.getElementById('share-opt-packing')?.checked),
+  };
+}
+
+function renderShareModalState() {
+  const trip = app()?.getActiveTrip?.();
+  const titleEl = document.getElementById('share-modal-trip-name');
+  const authBox = document.getElementById('share-auth-required-box');
+  const mainBody = document.getElementById('share-modal-controls-body');
+  const linkBox = document.getElementById('share-active-link-box');
+  const linkInput = document.getElementById('share-link-url-input');
+  const metaEl = document.getElementById('share-link-updated-meta');
+  const publishBtn = document.getElementById('btn-publish-share-trip');
+  const revokeBtn = document.getElementById('btn-revoke-share-trip');
+
+  if (titleEl) titleEl.textContent = trip?.title || '目前旅程';
+  const signedIn = Boolean(currentUser);
+  authBox?.classList.toggle('hidden', signedIn);
+  mainBody?.classList.toggle('opacity-50', !signedIn);
+  mainBody?.classList.toggle('pointer-events-none', !signedIn);
+  if (publishBtn) publishBtn.disabled = !signedIn;
+
+  const expChk = document.getElementById('share-opt-expenses');
+  const jouChk = document.getElementById('share-opt-journal');
+  const pakChk = document.getElementById('share-opt-packing');
+  if (expChk) expChk.checked = Boolean(trip?.shareOptions?.includeExpenses);
+  if (jouChk) jouChk.checked = Boolean(trip?.shareOptions?.includeJournal);
+  if (pakChk) pakChk.checked = Boolean(trip?.shareOptions?.includePacking);
+
+  const hasActiveShare = Boolean(trip?.shareId && SHARE_ID_REGEX.test(trip.shareId));
+  linkBox?.classList.toggle('hidden', !hasActiveShare);
+  revokeBtn?.classList.toggle('hidden', !hasActiveShare || !signedIn);
+
+  if (hasActiveShare) {
+    if (linkInput) linkInput.value = buildShareUrl(trip.shareId);
+    if (metaEl) {
+      const ts = Number(trip.shareUpdatedAt) || 0;
+      metaEl.textContent = ts
+        ? `上次發布：${new Date(ts).toLocaleString('zh-Hant', { hour12: false })}`
+        : '已啟用唯讀分享連結';
+    }
+    if (publishBtn) publishBtn.textContent = '🔄 更新分享快照';
+  } else {
+    if (linkInput) linkInput.value = '';
+    if (publishBtn) publishBtn.textContent = '🚀 產生唯讀分享連結';
+  }
+}
+
+function openShareModal() {
+  if (app()?.isShareReadOnlyMode?.()) return;
+  const modal = document.getElementById('share-trip-modal');
+  if (!modal) return;
+  renderShareModalState();
+  modal.classList.remove('hidden');
+  modal.classList.add('flex');
+}
+
+function closeShareModal() {
+  const modal = document.getElementById('share-trip-modal');
+  if (!modal) return;
+  modal.classList.add('hidden');
+  modal.classList.remove('flex');
+}
+
+async function handlePublishShareClick() {
+  const trip = app()?.getActiveTrip?.();
+  if (!trip) return;
+  if (!currentUser) {
+    app()?.showToast?.('請先登入 Google 帳號才能發布唯讀分享連結', 'info');
+    return;
+  }
+  const ready = await ensureFirebaseInitialized();
+  if (!ready || !firebaseDb || !sdkModules) {
+    app()?.showToast?.('無法連線至雲端服務，請稍後再試', 'error');
+    return;
+  }
+
+  const publishBtn = document.getElementById('btn-publish-share-trip');
+  const prevLabel = publishBtn?.textContent || '';
+  if (publishBtn) {
+    publishBtn.disabled = true;
+    publishBtn.textContent = '⏳ 正在發布快照...';
+  }
+
+  try {
+    const options = readShareOptionsFromModal();
+    const sanitizedTrip = buildSanitizedShareTrip(trip, options);
+    const shareId = trip.shareId && SHARE_ID_REGEX.test(trip.shareId) ? trip.shareId : generateShareId(20);
+    const updatedAt = Date.now();
+    const payload = {
+      schemaVersion: 1,
+      ownerUid: currentUser.uid,
+      tripId: String(trip.id || ''),
+      tripTitle: String(trip.title || '未命名旅程').slice(0, 120),
+      updatedAt,
+      options,
+      trip: sanitizedTrip,
+    };
+
+    const approxBytes = new Blob([JSON.stringify(payload)]).size;
+    if (approxBytes > MAX_FIRESTORE_BYTES) {
+      app()?.showToast?.('此旅程文字資料過大（超過 900KB），請取消勾選手帳或精簡備註後再試', 'error');
+      return;
+    }
+
+    const ref = sdkModules.fsMod.doc(firebaseDb, 'sharedTrips', shareId);
+    await sdkModules.fsMod.setDoc(ref, payload);
+
+    trip.shareId = shareId;
+    trip.shareOptions = options;
+    trip.shareUpdatedAt = updatedAt;
+    app()?.saveState?.();
+    renderShareModalState();
+
+    const shareUrl = buildShareUrl(shareId);
+    try {
+      await navigator.clipboard.writeText(shareUrl);
+      app()?.showToast?.('已發布唯讀分享快照，並自動複製連結 📋', 'success');
+    } catch {
+      app()?.showToast?.('已發布唯讀分享快照，請點擊上方按鈕複製連結', 'success');
+    }
+  } catch (err) {
+    console.error('[CloudSync] 發布分享快照失敗：', err);
+    const isPermErr = String(err?.code || '').includes('permission-denied');
+    app()?.showToast?.(
+      isPermErr
+        ? '權限不足：請先將專案內 firestore.rules 更新至 Firebase Console'
+        : `發布失敗：${err?.message || '請檢查網路連線'}`,
+      'error'
+    );
+  } finally {
+    if (publishBtn) {
+      publishBtn.disabled = !currentUser;
+      if (publishBtn.textContent.includes('正在發布')) publishBtn.textContent = prevLabel;
+    }
+    renderShareModalState();
+  }
+}
+
+async function handleCopyShareLink() {
+  const input = document.getElementById('share-link-url-input');
+  const url = input?.value?.trim();
+  if (!url) return;
+  try {
+    await navigator.clipboard.writeText(url);
+    app()?.showToast?.('已複製唯讀分享連結，可直接傳給旅伴 📋', 'success');
+  } catch {
+    input?.select?.();
+    app()?.showToast?.('已選取連結，請手動複製', 'info');
+  }
+}
+
+async function handleRevokeShareClick() {
+  const trip = app()?.getActiveTrip?.();
+  if (!trip?.shareId || !currentUser) return;
+  const ready = await ensureFirebaseInitialized();
+  if (!ready || !firebaseDb || !sdkModules) {
+    app()?.showToast?.('無法連線至雲端服務，請稍後再試', 'error');
+    return;
+  }
+
+  const revokeBtn = document.getElementById('btn-revoke-share-trip');
+  if (revokeBtn) revokeBtn.disabled = true;
+
+  try {
+    const ref = sdkModules.fsMod.doc(firebaseDb, 'sharedTrips', trip.shareId);
+    await sdkModules.fsMod.deleteDoc(ref);
+    delete trip.shareId;
+    delete trip.shareOptions;
+    delete trip.shareUpdatedAt;
+    app()?.saveState?.();
+    renderShareModalState();
+    app()?.showToast?.('已停用並刪除分享快照，舊連結已立即失效', 'info');
+  } catch (err) {
+    console.error('[CloudSync] 停用分享失敗：', err);
+    app()?.showToast?.(`停用分享失敗：${err?.message || '請稍後再試'}`, 'error');
+  } finally {
+    if (revokeBtn) revokeBtn.disabled = false;
+  }
+}
+
+async function fetchSharedTrip(shareId) {
+  if (!shareId || !SHARE_ID_REGEX.test(shareId)) {
+    return { ok: false, reason: '分享連結格式無效' };
+  }
+
+  const cached = readCachedSharedSnapshot(shareId);
+  if (!navigator.onLine) {
+    if (cached) return { ok: true, data: cached, fromCache: true };
+    return { ok: false, reason: '目前處於離線狀態，且本機尚未快取此分享行程' };
+  }
+
+  try {
+    const ready = await ensureFirebaseInitialized();
+    if (!ready || !firebaseDb || !sdkModules) {
+      if (cached) return { ok: true, data: cached, fromCache: true };
+      return { ok: false, reason: '雲端服務初始化失敗，請稍後重試' };
+    }
+
+    const ref = sdkModules.fsMod.doc(firebaseDb, 'sharedTrips', shareId);
+    const snap = await sdkModules.fsMod.getDoc(ref);
+    if (!snap.exists()) {
+      return { ok: false, reason: '此分享連結已失效或已被旅程建立者停用' };
+    }
+    const data = snap.data();
+    if (!data || !data.trip) {
+      return { ok: false, reason: '分享資料格式異常' };
+    }
+    writeCachedSharedSnapshot(shareId, data);
+    return { ok: true, data, fromCache: false };
+  } catch (err) {
+    console.warn('[CloudSync] 讀取分享行程失敗：', err);
+    if (cached) return { ok: true, data: cached, fromCache: true };
+    return { ok: false, reason: '無法讀取分享行程（可能權限未開放或連結已失效）' };
+  }
+}
+
+async function loadSharedTripIntoViewer(shareId) {
+  const statusEl = document.getElementById('share-readonly-banner-text');
+  if (statusEl) statusEl.textContent = '正在載入旅伴分享的唯讀行程...';
+
+  const res = await fetchSharedTrip(shareId);
+  if (!res.ok) {
+    if (statusEl) statusEl.textContent = `⚠️ ${res.reason}`;
+    app()?.showToast?.(res.reason, 'error');
+    return;
+  }
+
+  app()?.applySharedTripSnapshot?.(res.data, { fromCache: res.fromCache });
+  if (statusEl) {
+    const updatedStr = res.data.updatedAt
+      ? `・更新於 ${new Date(res.data.updatedAt).toLocaleDateString('zh-Hant')}`
+      : '';
+    const cacheTag = res.fromCache ? '（離線快取）' : '';
+    statusEl.textContent = `唯讀分享模式${cacheTag}：${res.data.tripTitle || res.data.trip?.title || '分享旅程'}${updatedStr}（不影響您本機資料）`;
+  }
 }
 
 // ==================== EXPOSE & INIT ====================
 window.TravelCloudSync = {
   openModal: openCloudSyncModal,
+  openShareModal,
+  closeShareModal,
+  fetchSharedTrip,
+  buildSanitizedShareTrip,
   notifyLocalChange,
   uploadNow: () => uploadToCloud({ silent: false }),
   getCurrentUser: () => currentUser,
@@ -1190,6 +1551,11 @@ window.TravelCloudSync = {
 
 function init() {
   bindEvents();
+  if (app()?.isShareReadOnlyMode?.()) {
+    const shareId = app()?.getActiveShareId?.();
+    if (shareId) loadSharedTripIntoViewer(shareId);
+    return;
+  }
   renderCloudUi();
   // 若已設定 firebaseConfig 且在線，於背景恢復登入狀態（不阻塞首屏離線渲染）
   if (getEffectiveFirebaseConfig() && navigator.onLine) {
