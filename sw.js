@@ -1,4 +1,4 @@
-const CACHE_NAME = 'voyage-journal-shell-v19';
+const CACHE_NAME = 'voyage-journal-shell-v20';
 const CDN_CACHE_NAME = 'voyage-journal-cdn-v1';
 
 const APP_SHELL_ASSETS = [

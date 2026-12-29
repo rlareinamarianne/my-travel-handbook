@@ -1,0 +1,249 @@
+rules_version = '2';
+
+// ===============================================================
+// Assumed Data Model（假設資料結構）
+// ===============================================================
+//
+// 本安全性規則適用於 Firebase 專案 `my-travel-handbook-13c34`（旅途拾光）：
+//
+// 1. Collection: users/{userId}/travelData/{docId}（主要文件為 `main`）
+//    存取權限：僅限已登入之帳號本人（request.auth.uid == userId）讀寫與刪除。
+//    Fields:
+//      - schemaVersion: int (required, 1..100) - 同步資料結構版本
+//      - updatedAt: int (>= 0) | timestamp (required) - 最後更新時間
+//      - store: map (required, <= 30 keys) - 已去除大型 Base64 的旅程主資料
+//      - tripCount: int (optional, 0..1000) - 旅程數量摘要
+//      - imageManifest: list (optional, <= 5000 items) - 已同步圖片鍵清單
+//      - reminderSettings: map | null (optional) - 行前提醒設定
+//
+// 2. Collection: users/{userId}/images/{imageId}
+//    存取權限：僅限已登入之帳號本人（request.auth.uid == userId）讀寫與刪除（含孤兒圖清理）。
+//    Fields:
+//      - imageRef: string (required, 1..512 chars) - 圖片索引鍵
+//      - tripId: string (required, 1..128 chars) - 所屬旅程 ID
+//      - resourceId: string (required, 0..128 chars) - 關聯項目 ID
+//      - type: string (required, enum: 'voucher_image' | 'journal_photo' | 'spot_ref') - 圖片類型
+//      - mimeType: string (required, 1..100 chars) - MIME 類型
+//      - size: int (required, 0..1048576) - 檔案位元組數
+//      - dataUrl: string (required, <= 850000 chars, ^data:image/.*) - 壓縮後圖片 Base64 Data URL
+//      - updatedAt: int (>= 0) | timestamp (required) - 最後更新時間
+//
+// 3. Collection: sharedTrips/{shareId}（Stage 1 唯讀行程分享快照）
+//    Document ID: 高熵隨機字串，符合 ^[A-Za-z0-9_-]{16,32}$
+//    存取權限：
+//      - get: 持有正確高熵 shareId 者可免登入讀取單筆快照
+//      - list: 完全禁止掃描與列舉集合
+//      - create: 僅限已登入使用者建立，且 ownerUid 必須等於 request.auth.uid
+//      - update: 僅限原建立者（resource.data.ownerUid == request.auth.uid），且禁止轉移 ownerUid
+//      - delete: 僅限原建立者（resource.data.ownerUid == request.auth.uid）
+//    Fields:
+//      - schemaVersion: int (required, 1..100) - 分享快照結構版本
+//      - ownerUid: string (required, immutable, 1..128 chars) - 擁有者 Firebase Auth UID
+//      - tripId: string (required, 1..128 chars) - 原始旅程 ID
+//      - tripTitle: string (required, <= 120 chars) - 旅程標題
+//      - updatedAt: int (>= 0) | timestamp (required) - 最後更新時間
+//      - options: map (required, <= 30 keys) - 分享顯示與隱私選項
+//      - trip: map (required, <= 50 keys) - 去識別化後的單趟旅程快照內容
+//
+// ===============================================================
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // ===============================================================
+    // Helper Functions（共用輔助函式）
+    // ===============================================================
+
+    // 檢查使用者是否已透過 Firebase Auth 登入
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+
+    // 檢查登入者 UID 是否與路徑上的 userId 相符
+    function isOwner(userId) {
+      return isAuthenticated() && request.auth.uid == userId;
+    }
+
+    // 檢查寫入文件是否僅包含白名單欄位（防止 Schema Pollution）
+    function hasOnlyAllowedFields(fields) {
+      return request.resource.data.keys().hasOnly(fields);
+    }
+
+    // 檢查寫入文件是否具備所有必填欄位
+    function hasRequiredFields(fields) {
+      return request.resource.data.keys().hasAll(fields);
+    }
+
+    // 檢查時間欄位為非負整數（毫秒時間戳）或 Firestore Timestamp
+    function isValidTimestampOrMillis(val) {
+      return (val is int && val >= 0) || val is timestamp;
+    }
+
+    // 檢查 shareId 是否為 16 至 32 碼的高熵英數／底線／連字號字串
+    function isValidShareId(shareId) {
+      return shareId is string && shareId.matches('^[A-Za-z0-9_-]{16,32}$');
+    }
+
+    // 建立分享文件時，確認 ownerUid 與登入者一致
+    function ownerUidMatchesAuth() {
+      return request.resource.data.ownerUid == request.auth.uid;
+    }
+
+    // 更新分享文件時，確認 ownerUid 未遭竄改或轉移
+    function ownerUidNotModified() {
+      return request.resource.data.ownerUid == resource.data.ownerUid;
+    }
+
+    // ===============================================================
+    // Domain Validators（資料結構與型別驗證函式，create 與 update 共用）
+    // ===============================================================
+
+    // 驗證使用者私人旅程主檔（users/{userId}/travelData/{docId}）
+    function isValidTravelData(data) {
+      return hasOnlyAllowedFields([
+               'schemaVersion',
+               'updatedAt',
+               'tripCount',
+               'imageManifest',
+               'store',
+               'reminderSettings'
+             ]) &&
+             hasRequiredFields(['schemaVersion', 'updatedAt', 'store']) &&
+             data.schemaVersion is int &&
+             data.schemaVersion >= 1 &&
+             data.schemaVersion <= 100 &&
+             isValidTimestampOrMillis(data.updatedAt) &&
+             data.store is map &&
+             data.store.size() <= 30 &&
+             (!('tripCount' in data) || (data.tripCount is int && data.tripCount >= 0 && data.tripCount <= 1000)) &&
+             (!('imageManifest' in data) || (data.imageManifest is list && data.imageManifest.size() <= 5000)) &&
+             (!('reminderSettings' in data) || data.reminderSettings == null || (data.reminderSettings is map && data.reminderSettings.size() <= 50));
+    }
+
+    // 驗證使用者私人圖片子集合文件（users/{userId}/images/{imageId}）
+    function isValidUserImage(data) {
+      return hasOnlyAllowedFields([
+               'imageRef',
+               'tripId',
+               'resourceId',
+               'type',
+               'mimeType',
+               'size',
+               'dataUrl',
+               'updatedAt'
+             ]) &&
+             hasRequiredFields([
+               'imageRef',
+               'tripId',
+               'resourceId',
+               'type',
+               'mimeType',
+               'size',
+               'dataUrl',
+               'updatedAt'
+             ]) &&
+             data.imageRef is string &&
+             data.imageRef.size() >= 1 &&
+             data.imageRef.size() <= 512 &&
+             data.tripId is string &&
+             data.tripId.size() >= 1 &&
+             data.tripId.size() <= 128 &&
+             data.resourceId is string &&
+             data.resourceId.size() <= 128 &&
+             data.type in ['voucher_image', 'journal_photo', 'spot_ref'] &&
+             data.mimeType is string &&
+             data.mimeType.size() >= 1 &&
+             data.mimeType.size() <= 100 &&
+             data.size is int &&
+             data.size >= 0 &&
+             data.size <= 1048576 &&
+             data.dataUrl is string &&
+             data.dataUrl.size() <= 850000 &&
+             data.dataUrl.matches('^data:image/.*') &&
+             isValidTimestampOrMillis(data.updatedAt);
+    }
+
+    // 驗證 Stage 1 唯讀分享行程快照（sharedTrips/{shareId}）
+    function isValidSharedTrip(data) {
+      return hasOnlyAllowedFields([
+               'schemaVersion',
+               'ownerUid',
+               'tripId',
+               'tripTitle',
+               'updatedAt',
+               'options',
+               'trip'
+             ]) &&
+             hasRequiredFields([
+               'schemaVersion',
+               'ownerUid',
+               'tripId',
+               'tripTitle',
+               'updatedAt',
+               'options',
+               'trip'
+             ]) &&
+             data.schemaVersion is int &&
+             data.schemaVersion >= 1 &&
+             data.schemaVersion <= 100 &&
+             data.ownerUid is string &&
+             data.ownerUid.size() >= 1 &&
+             data.ownerUid.size() <= 128 &&
+             data.tripId is string &&
+             data.tripId.size() >= 1 &&
+             data.tripId.size() <= 128 &&
+             data.tripTitle is string &&
+             data.tripTitle.size() <= 120 &&
+             isValidTimestampOrMillis(data.updatedAt) &&
+             data.options is map &&
+             data.options.size() <= 30 &&
+             data.trip is map &&
+             data.trip.size() <= 50;
+    }
+
+    // ===============================================================
+    // Collection Rules（集合存取規則）
+    // ===============================================================
+
+    // 1. 使用者私人旅程同步主檔：僅限本人讀寫與刪除
+    match /users/{userId}/travelData/{docId} {
+      allow read: if isOwner(userId);
+      allow create, update: if isOwner(userId) &&
+                               docId.size() <= 128 &&
+                               isValidTravelData(request.resource.data);
+      allow delete: if isOwner(userId);
+    }
+
+    // 2. 使用者私人壓縮圖片子集合：僅限本人讀寫與刪除（含孤兒圖清理）
+    match /users/{userId}/images/{imageId} {
+      allow read: if isOwner(userId);
+      allow create, update: if isOwner(userId) &&
+                               imageId.size() <= 512 &&
+                               isValidUserImage(request.resource.data);
+      allow delete: if isOwner(userId);
+    }
+
+    // 3. Stage 1 唯讀行程分享快照：持有高熵 shareId 可單筆讀取，嚴禁列舉，僅擁有者可建立／更新／刪除
+    match /sharedTrips/{shareId} {
+      allow get: if isValidShareId(shareId);
+      allow list: if false;
+      allow create: if isAuthenticated() &&
+                       isValidShareId(shareId) &&
+                       ownerUidMatchesAuth() &&
+                       isValidSharedTrip(request.resource.data);
+      allow update: if isAuthenticated() &&
+                       isValidShareId(shareId) &&
+                       resource.data.ownerUid == request.auth.uid &&
+                       ownerUidNotModified() &&
+                       isValidSharedTrip(request.resource.data);
+      allow delete: if isAuthenticated() &&
+                       isValidShareId(shareId) &&
+                       resource.data.ownerUid == request.auth.uid;
+    }
+
+    // 4. 預設全面拒絕：未明確開放之任何路徑一律禁止讀寫
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

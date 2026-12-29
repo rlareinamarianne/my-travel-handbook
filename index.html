@@ -21,8 +21,8 @@
   />
 
   <!-- Pre-compiled Tailwind CSS (Zero runtime JIT overhead, 100% offline-ready) -->
-  <link rel="stylesheet" href="tailwind.generated.css?v=20261228e" />
-  <link rel="stylesheet" href="styles.css?v=20261228e" />
+  <link rel="stylesheet" href="tailwind.generated.css?v=20261229a" />
+  <link rel="stylesheet" href="styles.css?v=20261229a" />
   <!-- html2canvas for high-resolution PNG export -->
   <script src="https://cdn.jsdelivr.net/npm/html2canvas@1.4.1/dist/html2canvas.min.js" integrity="sha384-ZZ1pncU3bQe8y31yfZdMFdSpttDoPmOZg2wguVK9almUodir1PghgT0eY7Mrty8H" crossorigin="anonymous" defer></script>
 </head>
@@ -142,6 +142,25 @@
 
   <!-- Main Content Container -->
   <main class="max-w-5xl xl:max-w-6xl mx-auto px-4 sm:px-6 py-6 sm:py-8 pb-20">
+    <!-- Read-Only Share Mode Banner (Only visible when opened with ?share=<shareId>) -->
+    <div
+      id="share-readonly-banner"
+      class="hidden mb-5 rounded-2xl bg-forest-sage-soft/90 border border-forest-sage/35 px-4 py-3 flex flex-wrap items-center justify-between gap-2.5 text-xs text-ink"
+      role="status"
+    >
+      <div class="flex items-center gap-2 min-w-0">
+        <span class="text-base shrink-0">📖</span>
+        <span id="share-readonly-banner-text" class="leading-relaxed font-medium text-forest-sage-dark">正在載入旅伴分享的唯讀行程...</span>
+      </div>
+      <button
+        id="btn-exit-share-readonly"
+        type="button"
+        class="px-3 py-1.5 rounded-xl bg-white hover:bg-cream-100 text-forest-sage-dark border border-forest-sage/30 font-medium transition-colors shrink-0 ml-auto"
+      >
+        返回我的行程
+      </button>
+    </div>
+
     <!-- Storage Quota / IndexedDB Fallback Warning Banner -->
     <div
       id="storage-warning-banner"
@@ -240,6 +259,15 @@
                 >
                   <span>🔔</span>
                   <span>提醒</span>
+                </button>
+                <button
+                  id="btn-open-share-modal"
+                  type="button"
+                  title="產生唯讀分享連結給旅伴（免登入查看，不含個人憑證）"
+                  class="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl text-xs font-medium bg-forest-sage-soft/80 hover:bg-forest-sage text-forest-sage-dark hover:text-white border border-forest-sage/30 transition-colors"
+                >
+                  <span>🔗</span>
+                  <span>分享</span>
                 </button>
                 <button
                   id="btn-edit-trip"
@@ -3318,6 +3346,131 @@
     </div>
   </div>
 
+  <!-- ==================== MODAL: 🔗 分享唯讀行程給旅伴 ==================== -->
+  <div
+    id="share-trip-modal"
+    class="modal-backdrop fixed inset-0 z-50 hidden items-start sm:items-center justify-center p-3 sm:p-4 bg-ink/35 backdrop-blur-[2px] overflow-y-auto"
+    role="dialog"
+    aria-modal="true"
+    aria-labelledby="share-trip-modal-title"
+  >
+    <div class="modal-sheet bg-cream-50 rounded-3xl border border-cream-300 shadow-xl w-full max-w-md max-h-[90dvh] flex flex-col overflow-hidden animate-modal-in">
+      <div class="shrink-0 px-5 sm:px-6 pt-5 pb-3 border-b border-cream-200 flex items-center justify-between gap-2">
+        <div class="min-w-0">
+          <h3 id="share-trip-modal-title" class="font-serif text-lg font-semibold text-ink flex items-center gap-2">
+            <span>🔗</span>
+            <span>分享唯讀連結給旅伴</span>
+          </h3>
+          <p class="text-[11px] text-ink-muted mt-0.5 truncate">旅程：<span id="share-modal-trip-name" class="font-medium text-ink">目前旅程</span></p>
+        </div>
+        <button
+          id="btn-close-share-modal"
+          type="button"
+          class="w-8 h-8 rounded-full hover:bg-cream-200 flex items-center justify-center text-ink-muted transition-colors shrink-0"
+          aria-label="關閉視窗"
+        >
+          <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <line x1="18" y1="6" x2="6" y2="18" />
+            <line x1="6" y1="6" x2="18" y2="18" />
+          </svg>
+        </button>
+      </div>
+
+      <div class="flex-1 min-h-0 overflow-y-auto px-5 sm:px-6 py-4 space-y-4">
+        <!-- Sign-in Required Notice -->
+        <div id="share-auth-required-box" class="rounded-2xl bg-forest-ochre-soft/80 border border-forest-ochre/30 p-3.5 space-y-2.5 text-xs">
+          <p class="text-ink leading-relaxed">
+            發布唯讀快照需要登入您的 Google 帳號（旅伴開啟連結時<strong>完全免登入</strong>，也不會覆蓋對方本機行程）。
+          </p>
+          <button
+            id="btn-share-signin"
+            type="button"
+            class="w-full min-h-[40px] px-4 py-2 rounded-xl bg-forest-sage hover:bg-forest-sage-dark text-white font-semibold transition-colors"
+          >
+            登入 Google 帳號以啟用分享
+          </button>
+        </div>
+
+        <div id="share-modal-controls-body" class="space-y-4">
+          <!-- Scope Selection -->
+          <div class="rounded-2xl bg-cream-100/80 border border-cream-300/80 p-3.5 space-y-2.5 text-xs">
+            <div class="font-semibold text-ink">分享內容範圍</div>
+            <div class="flex items-start gap-2 text-forest-sage-dark">
+              <span class="shrink-0">✅</span>
+              <span>每日行程時間軸、交通轉乘與地圖路線（必含）</span>
+            </div>
+            <div class="flex items-start gap-2 text-ink-muted">
+              <span class="shrink-0">🔒</span>
+              <span>個人機票、憑證、PNR 與 QR Code（自動排除，永不公開）</span>
+            </div>
+
+            <div class="pt-2 border-t border-cream-200 space-y-2">
+              <label class="flex items-center gap-2 cursor-pointer text-ink">
+                <input id="share-opt-expenses" type="checkbox" class="forest-checkbox" />
+                <span>💰 一併分享「共用旅費與人均結算」</span>
+              </label>
+              <label class="flex items-center gap-2 cursor-pointer text-ink">
+                <input id="share-opt-packing" type="checkbox" class="forest-checkbox" />
+                <span>🧳 一併分享「公共行李清單」</span>
+              </label>
+              <label class="flex items-center gap-2 cursor-pointer text-ink">
+                <input id="share-opt-journal" type="checkbox" class="forest-checkbox" />
+                <span>📖 一併分享「旅行手帳文字與貼紙」（不含照片）</span>
+              </label>
+            </div>
+          </div>
+
+          <!-- Active Share Link Box -->
+          <div id="share-active-link-box" class="hidden rounded-2xl bg-forest-sage-soft/55 border border-forest-sage/30 p-3.5 space-y-2 text-xs">
+            <div class="flex items-center justify-between gap-2">
+              <span class="font-semibold text-forest-sage-dark">已啟用唯讀連結</span>
+              <span id="share-link-updated-meta" class="text-[10px] text-ink-muted"></span>
+            </div>
+            <div class="flex items-center gap-1.5">
+              <input
+                id="share-link-url-input"
+                type="text"
+                readonly
+                class="flex-1 min-w-0 px-2.5 py-2 rounded-xl bg-white border border-cream-300 text-[11px] font-mono text-ink focus:outline-none"
+              />
+              <button
+                id="btn-copy-share-link"
+                type="button"
+                class="min-h-[36px] px-3 py-1.5 rounded-xl bg-forest-sage hover:bg-forest-sage-dark text-white text-xs font-medium shrink-0 transition-colors"
+              >
+                複製
+              </button>
+            </div>
+            <button
+              id="btn-revoke-share-trip"
+              type="button"
+              class="hidden text-[11px] font-medium text-forest-rose-dark hover:underline pt-0.5"
+            >
+              🗑️ 停用並刪除分享（舊連結立即失效）
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <div class="shrink-0 px-5 sm:px-6 py-3 border-t border-cream-200 bg-cream-50 flex items-center justify-end gap-2">
+        <button
+          id="btn-cancel-share-modal"
+          type="button"
+          class="min-h-[40px] px-4 py-2 rounded-xl text-sm font-medium text-ink-muted hover:bg-cream-200 transition-colors"
+        >
+          關閉
+        </button>
+        <button
+          id="btn-publish-share-trip"
+          type="button"
+          class="min-h-[40px] px-4 py-2 rounded-xl text-sm font-semibold bg-forest-sage hover:bg-forest-sage-dark text-white transition-colors disabled:opacity-50"
+        >
+          🚀 產生唯讀分享連結
+        </button>
+      </div>
+    </div>
+  </div>
+
   <!-- ==================== MODAL: ☁️ Google 帳號雲端同步（Firebase Auth + Firestore） ==================== -->
   <div
     id="cloud-sync-modal"
@@ -3880,7 +4033,7 @@
   <script src="map-core.js?v=20261228b" defer></script>
   <script src="map-osm.js?v=20261212f" defer></script>
   <script src="map-amap.js?v=20261212f" defer></script>
-  <script src="app.js?v=20261228c" defer></script>
+  <script src="app.js?v=20261229a" defer></script>
   <script src="routing.js?v=20261228c" defer></script>
   <script src="itinerary.js?v=20261228c" defer></script>
   <script src="spot-modal.js?v=20261228c" defer></script>
@@ -3894,7 +4047,7 @@
   <script src="vouchers.js?v=20261228e" defer></script>
   <script src="reminders.js?v=20261212f" defer></script>
   <script src="weather.js?v=20261212f" defer></script>
-  <script type="module" src="cloud-sync.js?v=20261227h"></script>
+  <script type="module" src="cloud-sync.js?v=20261229a"></script>
   <script>
     if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.protocol === 'http:')) {
       window.addEventListener('load', () => {

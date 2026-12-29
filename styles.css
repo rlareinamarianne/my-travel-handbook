@@ -1087,3 +1087,48 @@ body.is-spot-dragging {
     outline: none !important;
   }
 }
+
+/* ==================== READ-ONLY TRIP SHARE MODE (?share=<shareId>) ==================== */
+body.share-readonly-mode #btn-open-cloud-sync,
+body.share-readonly-mode #btn-open-new-trip,
+body.share-readonly-mode #btn-open-reminder-settings,
+body.share-readonly-mode #btn-open-share-modal,
+body.share-readonly-mode #btn-edit-trip,
+body.share-readonly-mode #btn-open-spot-modal,
+body.share-readonly-mode #smart-schedule-dropdown,
+body.share-readonly-mode #btn-smart-schedule-menu,
+body.share-readonly-mode #btn-geocode-missing-spots,
+body.share-readonly-mode #btn-open-map-settings,
+body.share-readonly-mode #itinerary-health-bar,
+body.share-readonly-mode .spot-drag-handle,
+body.share-readonly-mode [data-spot-drag-handle],
+body.share-readonly-mode [data-edit-spot],
+body.share-readonly-mode [data-delete-spot],
+body.share-readonly-mode [data-open-transit-leg],
+body.share-readonly-mode [data-set-leg-mode],
+body.share-readonly-mode [data-move-closed-spot],
+body.share-readonly-mode [data-advisor-add-spot],
+body.share-readonly-mode #advisor-card,
+body.share-readonly-mode #expense-form,
+body.share-readonly-mode [data-edit-expense],
+body.share-readonly-mode [data-delete-expense],
+body.share-readonly-mode #trip-budget-input,
+body.share-readonly-mode #packing-form,
+body.share-readonly-mode #packing-quick-templates,
+body.share-readonly-mode [data-delete-packing],
+body.share-readonly-mode #btn-open-voucher-modal,
+body.share-readonly-mode #btn-open-smart-paste-voucher,
+body.share-readonly-mode #journal-toolbox-panel,
+body.share-readonly-mode #btn-toggle-journal-toolbox {
+  display: none !important;
+}
+
+body.share-readonly-mode [data-toggle-spot-completed],
+body.share-readonly-mode [data-toggle-packing],
+body.share-readonly-mode #trip-start-date-quick,
+body.share-readonly-mode #trip-end-date-quick,
+body.share-readonly-mode #trip-switcher-select {
+  pointer-events: none;
+  opacity: 0.75;
+}
+
