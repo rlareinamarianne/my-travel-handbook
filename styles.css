@@ -70,6 +70,44 @@ body {
   box-shadow: inset 0 3px 0 #6B8E78;
 }
 
+/* ==================== COMPACT PLAN B HEADER PILL TABS & STICKY SCROLL BAR ==================== */
+.header-pill-btn {
+  color: #5E6F66;
+  transition: background-color 0.16s ease, color 0.16s ease, box-shadow 0.16s ease;
+}
+
+.header-pill-btn:hover {
+  color: #2C3E35;
+}
+
+.header-pill-btn.active {
+  background-color: #FFFFFF;
+  color: #2C3E35;
+  font-weight: 600;
+  box-shadow: 0 1px 2px rgba(44, 62, 53, 0.08);
+}
+
+.sticky-quick-tab {
+  color: #5E6F66;
+}
+
+.sticky-quick-tab:hover {
+  color: #2C3E35;
+}
+
+.sticky-quick-tab.active {
+  background-color: #FFFFFF;
+  color: #2C3E35;
+  font-weight: 600;
+  box-shadow: 0 1px 2px rgba(44, 62, 53, 0.08);
+}
+
+.compact-sticky-bar.is-visible {
+  transform: translateY(0);
+  opacity: 1;
+  pointer-events: auto;
+}
+
 /* Compact empty-state height for map canvas when no geocoded spots exist */
 #route-map-canvas.map-canvas-empty {
   height: 220px !important;
@@ -1095,6 +1133,7 @@ body.share-readonly-mode #btn-open-reminder-settings,
 body.share-readonly-mode #btn-open-share-modal,
 body.share-readonly-mode #btn-edit-trip,
 body.share-readonly-mode #btn-open-spot-modal,
+body.share-readonly-mode #btn-sticky-add-spot,
 body.share-readonly-mode #smart-schedule-dropdown,
 body.share-readonly-mode #btn-smart-schedule-menu,
 body.share-readonly-mode #btn-geocode-missing-spots,
@@ -1125,8 +1164,9 @@ body.share-readonly-mode #btn-toggle-journal-toolbox {
 
 body.share-readonly-mode [data-toggle-spot-completed],
 body.share-readonly-mode [data-toggle-packing],
-body.share-readonly-mode #trip-start-date-quick,
-body.share-readonly-mode #trip-end-date-quick,
+body.share-readonly-mode #trip-date-display-btn,
+body.share-readonly-mode #trip-start-date,
+body.share-readonly-mode #trip-end-date,
 body.share-readonly-mode #trip-switcher-select {
   pointer-events: none;
   opacity: 0.75;

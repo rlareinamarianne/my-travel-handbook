@@ -1876,10 +1876,10 @@
     const destPill = document.getElementById('trip-destination-pill');
 
     if (coverStrip) {
-      coverStrip.className = `absolute top-0 inset-x-0 h-1.5 ${colorMeta.strip} transition-colors duration-300`;
+      coverStrip.className = `absolute top-0 inset-x-0 h-1 ${colorMeta.strip} transition-colors duration-300`;
     }
     if (ambientGlow) {
-      ambientGlow.className = `pointer-events-none absolute -top-16 -right-12 w-48 h-48 rounded-full ${colorMeta.glow} blur-2xl transition-colors duration-300`;
+      ambientGlow.className = `pointer-events-none absolute -top-20 -right-16 w-40 h-40 rounded-full ${colorMeta.glow} opacity-45 blur-2xl transition-colors duration-300`;
     }
     if (destPill) {
       const parts = [trip.destinationCity, trip.country].filter(Boolean);
@@ -1913,6 +1913,20 @@
     startInput.value = trip.startDate;
     endInput.value = trip.endDate;
 
+    const dateRangeLabel = document.getElementById('trip-date-range-label');
+    if (dateRangeLabel) {
+      const s = String(trip.startDate || '').trim();
+      const e = String(trip.endDate || '').trim();
+      if (s && e) {
+        const sSlash = s.replace(/-/g, '/');
+        const eSlash = e.replace(/-/g, '/');
+        const sameYear = s.slice(0, 4) === e.slice(0, 4);
+        dateRangeLabel.textContent = sameYear ? `${sSlash} – ${eSlash.slice(5)}` : `${sSlash} – ${eSlash}`;
+      } else {
+        dateRangeLabel.textContent = s ? s.replace(/-/g, '/') : '設定出發日期';
+      }
+    }
+
     const totalDays = getTripDays();
     const nights = Math.max(totalDays - 1, 0);
     durationBadge.textContent = nights > 0 ? `${totalDays} 天 ${nights} 夜` : '1 日輕旅行';
@@ -1921,6 +1935,9 @@
     if (uiState.activeDay > totalDays) {
       uiState.activeDay = totalDays;
     }
+
+    const stickyDayEl = document.getElementById('sticky-bar-day-label');
+    if (stickyDayEl) stickyDayEl.textContent = `Day ${uiState.activeDay}`;
 
     // Summary Metrics
     document.getElementById('stat-itinerary-count').textContent = trip.itinerary.length;
@@ -1933,7 +1950,7 @@
 
     const homeCur = getHomeCurrency();
     const expenseTotalHome = trip.expenses.reduce((sum, item) => sum + getExpenseInHomeCurrency(item), 0);
-    document.getElementById('stat-expense-total').textContent = formatShortAmount(expenseTotalHome, homeCur, true);
+    document.getElementById('stat-expense-total').textContent = formatShortAmount(Math.round(expenseTotalHome), homeCur, true);
     const statUnitEl = document.getElementById('stat-expense-unit');
     if (statUnitEl) statUnitEl.textContent = `${homeCur} 總計`;
   }
@@ -2084,6 +2101,14 @@
         buttons[key].setAttribute('aria-selected', isAct ? 'true' : 'false');
       }
     });
+
+    document.querySelectorAll('[data-quick-tab]').forEach((btn) => {
+      btn.classList.toggle('active', btn.dataset.quickTab === targetTab);
+    });
+    const stickyAddBtn = document.getElementById('btn-sticky-add-spot');
+    if (stickyAddBtn) {
+      stickyAddBtn.classList.toggle('hidden', targetTab !== 'manager');
+    }
 
     if (targetTab === 'explore') {
       if (dirtyTabs.explore) {
@@ -2595,6 +2620,44 @@
 
     setupItineraryDragAndDrop();
     document.getElementById('btn-open-spot-modal').addEventListener('click', () => openSpotModal());
+    document.getElementById('btn-sticky-add-spot')?.addEventListener('click', () => openSpotModal());
+    document.getElementById('trip-date-display-btn')?.addEventListener('click', () => {
+      if (!isShareReadOnlyMode) openTripModal('edit');
+    });
+    document.querySelectorAll('[data-quick-tab]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        switchMainTab(btn.dataset.quickTab);
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+      });
+    });
+
+    // Auto-reveal ultra-slim sticky bar once user scrolls past top header & trip overview card
+    const stickyBar = document.getElementById('compact-sticky-bar');
+    const topHeaderEl = document.getElementById('app-top-header');
+    if (stickyBar && topHeaderEl) {
+      const updateStickyBarVisibility = () => {
+        const tripCard = uiState.mainTab === 'manager' ? document.getElementById('trip-overview-card') : null;
+        const anchorEl = tripCard && tripCard.offsetParent !== null ? tripCard : topHeaderEl;
+        const rect = anchorEl.getBoundingClientRect();
+        const shouldShow = rect.bottom <= 8;
+        stickyBar.classList.toggle('is-visible', shouldShow);
+        stickyBar.setAttribute('aria-hidden', shouldShow ? 'false' : 'true');
+      };
+      let stickyRaf = null;
+      window.addEventListener(
+        'scroll',
+        () => {
+          if (stickyRaf !== null) return;
+          stickyRaf = requestAnimationFrame(() => {
+            stickyRaf = null;
+            updateStickyBarVisibility();
+          });
+        },
+        { passive: true }
+      );
+      window.addEventListener('resize', updateStickyBarVisibility, { passive: true });
+      updateStickyBarVisibility();
+    }
     document.getElementById('btn-close-spot-modal').addEventListener('click', closeSpotModal);
     document.getElementById('btn-cancel-spot-modal').addEventListener('click', closeSpotModal);
 
@@ -3465,6 +3528,8 @@
     const totalDays = getTripDays();
     const target = Math.min(Math.max(Number(dayNum) || 1, 1), totalDays);
     uiState.activeDay = target;
+    const stickyDayEl = document.getElementById('sticky-bar-day-label');
+    if (stickyDayEl) stickyDayEl.textContent = `Day ${target}`;
     renderItinerary();
     window.TravelMapUI?.refresh?.();
   }
