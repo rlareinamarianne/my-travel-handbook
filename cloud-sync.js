@@ -653,6 +653,7 @@ async function ensureFirebaseInitialized(forceReinit = false) {
         lastKnownCloudImageManifest = null;
       }
       renderCloudUi();
+      renderShareModalState();
 
       // 剛登入成功時，在背景檢查雲端是否有較新版本（不自動覆蓋本機，只做溫和提示）
       if (currentUser && currentUser.uid !== prevUid) {
@@ -1304,7 +1305,7 @@ function readShareOptionsFromModal() {
 }
 
 function renderShareModalState() {
-  const trip = app()?.getActiveTrip?.();
+  const trip = app()?.getActiveTrip?.() || app()?.getState?.();
   const titleEl = document.getElementById('share-modal-trip-name');
   const authBox = document.getElementById('share-auth-required-box');
   const mainBody = document.getElementById('share-modal-controls-body');
@@ -1364,7 +1365,7 @@ function closeShareModal() {
 }
 
 async function handlePublishShareClick() {
-  const trip = app()?.getActiveTrip?.();
+  const trip = app()?.getActiveTrip?.() || app()?.getState?.();
   if (!trip) return;
   if (!currentUser) {
     app()?.showToast?.('請先登入 Google 帳號才能發布唯讀分享連結', 'info');
@@ -1452,7 +1453,7 @@ async function handleCopyShareLink() {
 }
 
 async function handleRevokeShareClick() {
-  const trip = app()?.getActiveTrip?.();
+  const trip = app()?.getActiveTrip?.() || app()?.getState?.();
   if (!trip?.shareId || !currentUser) return;
   const ready = await ensureFirebaseInitialized();
   if (!ready || !firebaseDb || !sdkModules) {
