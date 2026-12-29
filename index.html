@@ -21,8 +21,8 @@
   />
 
   <!-- Pre-compiled Tailwind CSS (Zero runtime JIT overhead, 100% offline-ready) -->
-  <link rel="stylesheet" href="tailwind.generated.css?v=20261229c" />
-  <link rel="stylesheet" href="styles.css?v=20261229c" />
+  <link rel="stylesheet" href="tailwind.generated.css?v=20261229d" />
+  <link rel="stylesheet" href="styles.css?v=20261229d" />
   <!-- html2canvas for high-resolution PNG export -->
   <script src="https://cdn.jsdelivr.net/npm/html2canvas@1.4.1/dist/html2canvas.min.js" integrity="sha384-ZZ1pncU3bQe8y31yfZdMFdSpttDoPmOZg2wguVK9almUodir1PghgT0eY7Mrty8H" crossorigin="anonymous" defer></script>
 </head>
@@ -78,9 +78,15 @@
               id="btn-open-cloud-sync"
               type="button"
               title="Google 帳號多裝置雲端同步"
+              aria-label="雲端同步"
               class="min-h-[34px] inline-flex items-center justify-center gap-1.5 px-2.5 py-1 rounded-xl text-xs font-medium bg-white hover:bg-forest-sage-soft text-ink-muted hover:text-forest-sage-dark border border-cream-300/90 transition-colors shrink-0 whitespace-nowrap"
             >
-              <span id="cloud-sync-dot" class="w-2 h-2 rounded-full bg-cream-300 shrink-0"></span>
+              <span class="relative inline-flex items-center justify-center shrink-0">
+                <svg class="w-4 h-4 text-ink-muted" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="M17.5 19H9a7 7 0 1 1 6.71-9h1.79a4.5 4.5 0 1 1 0 9Z" />
+                </svg>
+                <span id="cloud-sync-dot" class="w-2 h-2 rounded-full bg-cream-300 ring-2 ring-white absolute -top-0.5 -right-1"></span>
+              </span>
               <span id="cloud-sync-btn-label" class="hidden sm:inline">雲端</span>
             </button>
           </div>
@@ -231,18 +237,18 @@
         <div class="relative flex flex-col md:flex-row md:items-center md:justify-between gap-3.5 md:gap-5">
           <!-- Left: Meta Row, Title, Date Range & Actions -->
           <div class="space-y-2 flex-1 min-w-0">
-            <!-- Meta Info Row: Only countdown uses soft sage pill; duration, destination, travelers in neutral muted text -->
-            <div class="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-ink-muted">
+            <!-- Meta Info Row: Clean horizontal wrap without dangling leading dots -->
+            <div class="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-xs text-ink-muted">
               <span id="trip-countdown-badge" class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-forest-sage-soft text-forest-sage-dark">
                 ⏳ 計算中...
               </span>
               <span id="trip-duration-badge" class="inline-flex items-center text-xs font-medium text-ink-muted">
                 3 天 2 夜
               </span>
-              <span id="trip-destination-pill" class="hidden items-center gap-1 text-xs text-ink-muted before:content-['·'] before:mr-1 before:text-cream-300">
+              <span id="trip-destination-pill" class="hidden items-center gap-1 text-xs text-ink-muted">
                 📍 目的地
               </span>
-              <span id="trip-travelers-pill" class="hidden items-center gap-1 text-xs text-ink-muted before:content-['·'] before:mr-1 before:text-cream-300">
+              <span id="trip-travelers-pill" class="hidden items-center gap-1 text-xs text-ink-muted">
                 👥 1人
               </span>
             </div>
@@ -257,8 +263,8 @@
               />
             </div>
 
-            <!-- Date Display & Unified Action Buttons (Desktop/Tablet inline; Mobile wraps cleanly with inline KPI strip) -->
-            <div class="flex flex-wrap items-center justify-between md:justify-start gap-2 pt-0.5">
+            <!-- Date Display & Unified Action Buttons -->
+            <div class="flex flex-wrap items-center justify-between md:justify-start gap-x-3 gap-y-2 pt-0.5">
               <!-- Readable Date Range Trigger (Clicking opens Edit Trip Modal; hidden native inputs preserved for full JS compatibility) -->
               <button
                 id="trip-date-display-btn"
@@ -311,31 +317,26 @@
             </div>
           </div>
 
-          <!-- Right (md+): Borderless 3-Col divide-x KPIs; Mobile (<768px): Single Inline Summary Strip -->
-          <div class="pt-2.5 border-t border-cream-200/90 md:pt-0 md:border-t-0 flex items-center justify-between md:grid md:grid-cols-3 md:divide-x md:divide-cream-300/80 md:w-[276px] lg:w-[324px] shrink-0 tabular-nums">
-            <div class="flex items-baseline gap-1 md:block md:px-2.5 lg:px-3 md:text-center min-w-0">
-              <div class="hidden md:block text-[11px] text-ink-muted font-medium">已排景點</div>
-              <div class="inline-flex md:block items-baseline gap-0.5">
-                <span id="stat-itinerary-count" class="font-serif text-sm md:text-lg lg:text-xl font-semibold tracking-tight text-ink whitespace-nowrap">0</span>
-                <span class="text-[11px] md:hidden text-ink-muted">站</span>
+          <!-- Unified Borderless 3-Col divide-x KPIs (Balanced 3-column rhythm on Mobile, Tablet & Desktop) -->
+          <div class="pt-3 border-t border-cream-200/90 md:pt-0 md:border-t-0 grid grid-cols-3 divide-x divide-cream-300/80 md:w-[276px] lg:w-[324px] shrink-0 tabular-nums text-center">
+            <div class="px-1.5 md:px-2.5 lg:px-3 min-w-0">
+              <div class="text-[10px] md:text-[11px] text-ink-muted font-medium">已排景點</div>
+              <div class="inline-flex items-baseline justify-center gap-0.5 mt-0.5">
+                <span id="stat-itinerary-count" class="font-serif text-base md:text-lg lg:text-xl font-semibold tracking-tight text-ink whitespace-nowrap">0</span>
+                <span class="text-[10px] text-ink-light">站</span>
               </div>
-              <div class="hidden md:block text-[10px] text-ink-light mt-0.5">站</div>
             </div>
 
-            <span class="text-cream-300 md:hidden select-none">·</span>
-
-            <div class="flex items-baseline gap-1 md:block md:px-2.5 lg:px-3 md:text-center min-w-0">
-              <div class="text-[11px] text-ink-muted font-medium md:block">行李<span class="hidden md:inline">進度</span></div>
-              <div id="stat-packing-percent" class="font-serif text-sm md:text-lg lg:text-xl font-semibold tracking-tight text-ink whitespace-nowrap">0%</div>
+            <div class="px-1.5 md:px-2.5 lg:px-3 min-w-0">
+              <div class="text-[10px] md:text-[11px] text-ink-muted font-medium">行李進度</div>
+              <div id="stat-packing-percent" class="font-serif text-base md:text-lg lg:text-xl font-semibold tracking-tight text-ink whitespace-nowrap mt-0.5">0%</div>
               <div id="stat-packing-detail" class="hidden md:block num-display text-[10px] text-ink-light mt-0.5">0 / 0 項</div>
             </div>
 
-            <span class="text-cream-300 md:hidden select-none">·</span>
-
-            <div class="flex items-baseline gap-1 md:block md:px-2.5 lg:px-3 md:text-center min-w-0">
-              <div class="hidden md:block text-[11px] text-ink-muted font-medium">累計旅費</div>
-              <div id="stat-expense-total" class="font-serif text-sm md:text-lg lg:text-xl font-semibold tracking-tight text-ink whitespace-nowrap">$0</div>
-              <div id="stat-expense-unit" class="hidden md:block text-[10px] text-ink-light mt-0.5">MOP 總計</div>
+            <div class="px-1.5 md:px-2.5 lg:px-3 min-w-0">
+              <div class="text-[10px] md:text-[11px] text-ink-muted font-medium">累計旅費</div>
+              <div id="stat-expense-total" class="font-serif text-base md:text-lg lg:text-xl font-semibold tracking-tight text-ink whitespace-nowrap mt-0.5">$0</div>
+              <div id="stat-expense-unit" class="text-[10px] text-ink-light mt-0.5 truncate">MOP 總計</div>
             </div>
           </div>
         </div>
@@ -2227,13 +2228,13 @@
     aria-modal="true"
     aria-labelledby="trip-modal-title"
   >
-    <div class="modal-sheet bg-cream-50 rounded-3xl border border-cream-300 shadow-xl w-full max-w-md p-5 sm:p-6 space-y-5 animate-modal-in max-h-[90dvh] overflow-y-auto">
-      <div class="flex items-center justify-between border-b border-cream-200 pb-3.5">
+    <div class="modal-sheet bg-cream-50 rounded-3xl border border-cream-300 shadow-xl w-full max-w-md max-h-[90dvh] flex flex-col overflow-hidden animate-modal-in">
+      <div class="shrink-0 px-5 sm:px-6 pt-5 pb-3.5 border-b border-cream-200 flex items-center justify-between gap-2">
         <h3 id="trip-modal-title" class="font-serif text-lg font-semibold text-ink">新增旅程</h3>
         <button
           id="btn-close-trip-modal"
           type="button"
-          class="w-8 h-8 rounded-full hover:bg-cream-200 flex items-center justify-center text-ink-muted transition-colors"
+          class="w-8 h-8 rounded-full hover:bg-cream-200 flex items-center justify-center text-ink-muted transition-colors shrink-0"
           aria-label="關閉視窗"
         >
           <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
@@ -2243,7 +2244,7 @@
         </button>
       </div>
 
-      <form id="trip-form" class="space-y-4">
+      <form id="trip-form" class="flex-1 min-h-0 overflow-y-auto px-5 sm:px-6 py-4 space-y-4">
         <input type="hidden" id="trip-modal-mode" value="create" />
 
         <div>
@@ -2335,31 +2336,31 @@
               <button type="button" data-traveler-preset="2,1,1" class="px-2 py-0.5 rounded-lg text-[10px] font-medium bg-cream-50 border border-cream-300 hover:border-forest-sage text-ink-muted hover:text-ink transition-colors">👨‍👩‍👧‍👦 2大1青1小</button>
             </div>
           </div>
-          <div class="grid grid-cols-3 gap-2 text-center">
-            <div class="rounded-xl bg-cream-50 border border-cream-300/80 px-2 py-2">
-              <div class="text-[11px] text-ink-muted mb-1.5">成人</div>
+          <div class="grid grid-cols-1 sm:grid-cols-3 gap-2">
+            <div class="rounded-xl bg-cream-50 border border-cream-300/80 px-3 sm:px-2 py-2 flex items-center justify-between sm:block sm:text-center">
+              <div class="text-xs sm:text-[11px] font-medium sm:font-normal text-ink sm:text-ink-muted sm:mb-1.5">成人</div>
               <div class="inline-flex items-center gap-1.5">
-                <button type="button" data-traveler-step="adults:-1" aria-label="減少成人人數" class="w-9 h-9 sm:w-8 sm:h-8 inline-flex items-center justify-center rounded-lg bg-cream-100 hover:bg-cream-200 text-sm font-bold text-ink transition-colors">-</button>
-                <span id="trip-traveler-adults-val" class="num-display text-sm font-semibold text-ink w-5">1</span>
-                <button type="button" data-traveler-step="adults:1" aria-label="增加成人人數" class="w-9 h-9 sm:w-8 sm:h-8 inline-flex items-center justify-center rounded-lg bg-cream-100 hover:bg-cream-200 text-sm font-bold text-ink transition-colors">+</button>
+                <button type="button" data-traveler-step="adults:-1" aria-label="減少成人人數" class="w-8 h-8 inline-flex items-center justify-center rounded-lg bg-cream-100 hover:bg-cream-200 text-sm font-bold text-ink transition-colors">-</button>
+                <span id="trip-traveler-adults-val" class="num-display text-sm font-semibold text-ink w-6 text-center">1</span>
+                <button type="button" data-traveler-step="adults:1" aria-label="增加成人人數" class="w-8 h-8 inline-flex items-center justify-center rounded-lg bg-cream-100 hover:bg-cream-200 text-sm font-bold text-ink transition-colors">+</button>
               </div>
               <input type="hidden" id="trip-traveler-adults" value="1" />
             </div>
-            <div class="rounded-xl bg-cream-50 border border-cream-300/80 px-2 py-2">
-              <div class="text-[11px] text-ink-muted mb-1.5">學生／青年</div>
+            <div class="rounded-xl bg-cream-50 border border-cream-300/80 px-3 sm:px-2 py-2 flex items-center justify-between sm:block sm:text-center">
+              <div class="text-xs sm:text-[11px] font-medium sm:font-normal text-ink sm:text-ink-muted sm:mb-1.5">學生／青年</div>
               <div class="inline-flex items-center gap-1.5">
-                <button type="button" data-traveler-step="students:-1" aria-label="減少學生人數" class="w-9 h-9 sm:w-8 sm:h-8 inline-flex items-center justify-center rounded-lg bg-cream-100 hover:bg-cream-200 text-sm font-bold text-ink transition-colors">-</button>
-                <span id="trip-traveler-students-val" class="num-display text-sm font-semibold text-ink w-5">0</span>
-                <button type="button" data-traveler-step="students:1" aria-label="增加學生人數" class="w-9 h-9 sm:w-8 sm:h-8 inline-flex items-center justify-center rounded-lg bg-cream-100 hover:bg-cream-200 text-sm font-bold text-ink transition-colors">+</button>
+                <button type="button" data-traveler-step="students:-1" aria-label="減少學生人數" class="w-8 h-8 inline-flex items-center justify-center rounded-lg bg-cream-100 hover:bg-cream-200 text-sm font-bold text-ink transition-colors">-</button>
+                <span id="trip-traveler-students-val" class="num-display text-sm font-semibold text-ink w-6 text-center">0</span>
+                <button type="button" data-traveler-step="students:1" aria-label="增加學生人數" class="w-8 h-8 inline-flex items-center justify-center rounded-lg bg-cream-100 hover:bg-cream-200 text-sm font-bold text-ink transition-colors">+</button>
               </div>
               <input type="hidden" id="trip-traveler-students" value="0" />
             </div>
-            <div class="rounded-xl bg-cream-50 border border-cream-300/80 px-2 py-2">
-              <div class="text-[11px] text-ink-muted mb-1.5">兒童</div>
+            <div class="rounded-xl bg-cream-50 border border-cream-300/80 px-3 sm:px-2 py-2 flex items-center justify-between sm:block sm:text-center">
+              <div class="text-xs sm:text-[11px] font-medium sm:font-normal text-ink sm:text-ink-muted sm:mb-1.5">兒童</div>
               <div class="inline-flex items-center gap-1.5">
-                <button type="button" data-traveler-step="children:-1" aria-label="減少兒童人數" class="w-9 h-9 sm:w-8 sm:h-8 inline-flex items-center justify-center rounded-lg bg-cream-100 hover:bg-cream-200 text-sm font-bold text-ink transition-colors">-</button>
-                <span id="trip-traveler-children-val" class="num-display text-sm font-semibold text-ink w-5">0</span>
-                <button type="button" data-traveler-step="children:1" aria-label="增加兒童人數" class="w-9 h-9 sm:w-8 sm:h-8 inline-flex items-center justify-center rounded-lg bg-cream-100 hover:bg-cream-200 text-sm font-bold text-ink transition-colors">+</button>
+                <button type="button" data-traveler-step="children:-1" aria-label="減少兒童人數" class="w-8 h-8 inline-flex items-center justify-center rounded-lg bg-cream-100 hover:bg-cream-200 text-sm font-bold text-ink transition-colors">-</button>
+                <span id="trip-traveler-children-val" class="num-display text-sm font-semibold text-ink w-6 text-center">0</span>
+                <button type="button" data-traveler-step="children:1" aria-label="增加兒童人數" class="w-8 h-8 inline-flex items-center justify-center rounded-lg bg-cream-100 hover:bg-cream-200 text-sm font-bold text-ink transition-colors">+</button>
               </div>
               <input type="hidden" id="trip-traveler-children" value="0" />
             </div>
@@ -2386,7 +2387,7 @@
           />
         </div>
 
-        <div>
+        <div class="pb-1">
           <span class="block text-xs font-medium text-ink-muted mb-2">封面主題色</span>
           <div id="trip-color-picker" class="flex items-center gap-2.5">
             <button type="button" data-trip-color="sage" title="森林鼠尾草" class="trip-color-swatch w-8 h-8 rounded-full bg-[#6B8E78] border-2 border-transparent transition-all"></button>
@@ -2397,38 +2398,39 @@
           </div>
           <input type="hidden" id="trip-modal-color" value="sage" />
         </div>
-
-        <div class="sticky bottom-0 -mx-5 sm:-mx-6 -mb-5 sm:-mb-6 px-5 sm:px-6 py-3 bg-cream-50/95 backdrop-blur-xs border-t border-cream-200 flex items-center justify-between gap-2.5 z-10">
-          <button
-            id="btn-delete-trip"
-            type="button"
-            class="hidden min-h-[40px] inline-flex items-center gap-1 px-3 py-2 rounded-xl text-xs font-medium text-forest-rose-dark hover:bg-forest-rose-soft transition-colors"
-          >
-            <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
-              <polyline points="3 6 5 6 21 6" />
-              <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2" />
-            </svg>
-            <span>刪除此旅程</span>
-          </button>
-
-          <div class="flex items-center gap-2 ml-auto">
-            <button
-              id="btn-cancel-trip-modal"
-              type="button"
-              class="min-h-[40px] px-4 py-2 rounded-xl text-sm font-medium text-ink-muted hover:bg-cream-200 transition-colors"
-            >
-              取消
-            </button>
-            <button
-              id="btn-submit-trip-modal"
-              type="submit"
-              class="min-h-[40px] px-5 py-2 rounded-xl text-sm font-medium bg-forest-sage hover:bg-forest-sage-dark text-white transition-colors"
-            >
-              建立旅程
-            </button>
-          </div>
-        </div>
       </form>
+
+      <div class="shrink-0 px-5 sm:px-6 py-3 bg-cream-50 border-t border-cream-200 flex items-center justify-between gap-2.5">
+        <button
+          id="btn-delete-trip"
+          type="button"
+          class="hidden min-h-[40px] inline-flex items-center gap-1 px-3 py-2 rounded-xl text-xs font-medium text-forest-rose-dark hover:bg-forest-rose-soft transition-colors"
+        >
+          <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+            <polyline points="3 6 5 6 21 6" />
+            <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2" />
+          </svg>
+          <span>刪除此旅程</span>
+        </button>
+
+        <div class="flex items-center gap-2 ml-auto">
+          <button
+            id="btn-cancel-trip-modal"
+            type="button"
+            class="min-h-[40px] px-4 py-2 rounded-xl text-sm font-medium text-ink-muted hover:bg-cream-200 transition-colors"
+          >
+            取消
+          </button>
+          <button
+            id="btn-submit-trip-modal"
+            type="submit"
+            form="trip-form"
+            class="min-h-[40px] px-5 py-2 rounded-xl text-sm font-medium bg-forest-sage hover:bg-forest-sage-dark text-white transition-colors"
+          >
+            建立旅程
+          </button>
+        </div>
+      </div>
     </div>
   </div>
 
@@ -2601,8 +2603,8 @@
     aria-modal="true"
     aria-labelledby="voucher-modal-title"
   >
-    <div class="modal-sheet bg-cream-50 rounded-3xl border border-cream-300 shadow-xl w-full max-w-xl p-5 sm:p-6 space-y-4 animate-modal-in max-h-[90dvh] overflow-y-auto">
-      <div class="flex items-center justify-between border-b border-cream-200 pb-3">
+    <div class="modal-sheet bg-cream-50 rounded-3xl border border-cream-300 shadow-xl w-full max-w-xl max-h-[90dvh] flex flex-col overflow-hidden animate-modal-in">
+      <div class="shrink-0 px-5 sm:px-6 pt-5 pb-3 border-b border-cream-200 flex items-center justify-between gap-2">
         <h3 id="voucher-modal-title" class="font-serif text-lg font-semibold text-ink flex items-center gap-2">
           <span>🎫</span>
           <span>新增憑證</span>
@@ -2610,7 +2612,7 @@
         <button
           id="btn-close-voucher-modal"
           type="button"
-          class="w-8 h-8 rounded-full hover:bg-cream-200 flex items-center justify-center text-ink-muted transition-colors"
+          class="w-8 h-8 rounded-full hover:bg-cream-200 flex items-center justify-center text-ink-muted transition-colors shrink-0"
           aria-label="關閉視窗"
         >
           <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
@@ -2619,6 +2621,8 @@
           </svg>
         </button>
       </div>
+
+      <div class="flex-1 min-h-0 overflow-y-auto px-5 sm:px-6 py-4 space-y-4">
 
       <!-- Collapsible Method A: Smart Paste Parser (auto-expanded when opened via Smart Paste button) -->
       <div class="rounded-2xl bg-forest-sage-soft/50 border border-forest-sage/25 overflow-hidden">
@@ -2993,23 +2997,26 @@
           </div>
         </div>
 
-        <div class="sticky bottom-0 -mx-5 sm:-mx-6 -mb-5 sm:-mb-6 px-5 sm:px-6 py-3 bg-cream-50/95 backdrop-blur-xs border-t border-cream-200 flex items-center justify-end gap-2.5 z-10">
-          <button
-            id="btn-cancel-voucher-modal"
-            type="button"
-            class="min-h-[40px] px-4 py-2 rounded-xl text-sm font-medium text-ink-muted hover:bg-cream-200 transition-colors"
-          >
-            取消
-          </button>
-          <button
-            id="btn-submit-voucher"
-            type="submit"
-            class="min-h-[40px] px-5 py-2 rounded-xl text-sm font-medium bg-forest-sage hover:bg-forest-sage-dark text-white transition-colors"
-          >
-            儲存憑證
-          </button>
-        </div>
       </form>
+      </div>
+
+      <div class="shrink-0 px-5 sm:px-6 py-3 bg-cream-50 border-t border-cream-200 flex items-center justify-end gap-2.5">
+        <button
+          id="btn-cancel-voucher-modal"
+          type="button"
+          class="min-h-[40px] px-4 py-2 rounded-xl text-sm font-medium text-ink-muted hover:bg-cream-200 transition-colors"
+        >
+          取消
+        </button>
+        <button
+          id="btn-submit-voucher"
+          type="submit"
+          form="voucher-form"
+          class="min-h-[40px] px-5 py-2 rounded-xl text-sm font-medium bg-forest-sage hover:bg-forest-sage-dark text-white transition-colors"
+        >
+          儲存憑證
+        </button>
+      </div>
     </div>
   </div>
 
