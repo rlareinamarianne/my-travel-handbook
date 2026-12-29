@@ -1025,13 +1025,13 @@
                 </div>
 
                 <!-- Actions: Reorder Up/Down + Photo + Expense + Edit + Delete -->
-                <div class="flex items-center gap-1.5 sm:gap-0.5 pt-2 sm:pt-0 border-t border-cream-200/80 sm:border-t-0 shrink-0 sm:opacity-75 sm:group-hover:opacity-100 transition-opacity">
+                <div class="flex flex-wrap items-center gap-1 sm:gap-0.5 pt-2 sm:pt-0 border-t border-cream-200/80 sm:border-t-0 shrink-0 sm:opacity-75 sm:group-hover:opacity-100 transition-opacity">
                   <button
                     type="button"
                     data-move-spot-up="${safeSpotId}"
                     title="上移"
                     ${idx === 0 ? 'disabled' : ''}
-                    class="min-h-[38px] min-w-[38px] sm:min-h-0 sm:min-w-0 inline-flex items-center justify-center px-2 sm:px-1.5 py-1 rounded-xl sm:rounded-lg text-xs sm:text-[11px] bg-cream-50/80 sm:bg-transparent border border-cream-300/70 sm:border-0 text-ink-muted hover:text-forest-sage-dark hover:bg-forest-sage-soft transition-colors disabled:opacity-30 disabled:pointer-events-none"
+                    class="min-h-[36px] min-w-[36px] sm:min-h-0 sm:min-w-0 inline-flex items-center justify-center px-1.5 py-1 rounded-xl sm:rounded-lg text-xs sm:text-[11px] bg-cream-50/80 sm:bg-transparent border border-cream-300/70 sm:border-0 text-ink-muted hover:text-forest-sage-dark hover:bg-forest-sage-soft transition-colors disabled:opacity-30 disabled:pointer-events-none"
                   >
                     ▲
                   </button>
@@ -1040,7 +1040,7 @@
                     data-move-spot-down="${safeSpotId}"
                     title="下移"
                     ${idx === displaySpots.length - 1 ? 'disabled' : ''}
-                    class="min-h-[38px] min-w-[38px] sm:min-h-0 sm:min-w-0 inline-flex items-center justify-center px-2 sm:px-1.5 py-1 rounded-xl sm:rounded-lg text-xs sm:text-[11px] bg-cream-50/80 sm:bg-transparent border border-cream-300/70 sm:border-0 text-ink-muted hover:text-forest-sage-dark hover:bg-forest-sage-soft transition-colors disabled:opacity-30 disabled:pointer-events-none"
+                    class="min-h-[36px] min-w-[36px] sm:min-h-0 sm:min-w-0 inline-flex items-center justify-center px-1.5 py-1 rounded-xl sm:rounded-lg text-xs sm:text-[11px] bg-cream-50/80 sm:bg-transparent border border-cream-300/70 sm:border-0 text-ink-muted hover:text-forest-sage-dark hover:bg-forest-sage-soft transition-colors disabled:opacity-30 disabled:pointer-events-none"
                   >
                     ▼
                   </button>
@@ -1050,7 +1050,7 @@
                           type="button"
                           data-view-spot-ref="${safeSpotId}"
                           title="檢視景點參考圖／截圖"
-                          class="min-h-[38px] min-w-[38px] sm:min-h-0 sm:min-w-0 inline-flex items-center justify-center p-1.5 rounded-xl sm:rounded-lg bg-cream-50/80 sm:bg-transparent border border-cream-300/70 sm:border-0 text-ink-muted hover:text-forest-sage-dark hover:bg-forest-sage-soft transition-colors text-sm sm:text-xs leading-none"
+                          class="min-h-[36px] min-w-[36px] sm:min-h-0 sm:min-w-0 inline-flex items-center justify-center p-1.5 rounded-xl sm:rounded-lg bg-cream-50/80 sm:bg-transparent border border-cream-300/70 sm:border-0 text-ink-muted hover:text-forest-sage-dark hover:bg-forest-sage-soft transition-colors text-sm sm:text-xs leading-none"
                         >
                           📷
                         </button>`
@@ -1060,7 +1060,7 @@
                     type="button"
                     data-spot-expense="${safeSpotId}"
                     title="以此項目快速記帳"
-                    class="min-h-[38px] min-w-[38px] sm:min-h-0 sm:min-w-0 inline-flex items-center justify-center p-1.5 rounded-xl sm:rounded-lg bg-cream-50/80 sm:bg-transparent border border-cream-300/70 sm:border-0 text-ink-muted hover:text-forest-ochre-dark hover:bg-forest-ochre-soft transition-colors text-sm sm:text-xs leading-none"
+                    class="min-h-[36px] min-w-[36px] sm:min-h-0 sm:min-w-0 inline-flex items-center justify-center p-1.5 rounded-xl sm:rounded-lg bg-cream-50/80 sm:bg-transparent border border-cream-300/70 sm:border-0 text-ink-muted hover:text-forest-ochre-dark hover:bg-forest-ochre-soft transition-colors text-sm sm:text-xs leading-none"
                   >
                     💰
                   </button>
@@ -1068,7 +1068,7 @@
                     type="button"
                     data-edit-spot="${safeSpotId}"
                     title="編輯景點"
-                    class="min-h-[38px] min-w-[38px] sm:min-h-0 sm:min-w-0 inline-flex items-center justify-center p-1.5 rounded-xl sm:rounded-lg bg-cream-50/80 sm:bg-transparent border border-cream-300/70 sm:border-0 text-ink-muted hover:text-ink hover:bg-cream-200 transition-colors"
+                    class="min-h-[36px] min-w-[36px] sm:min-h-0 sm:min-w-0 inline-flex items-center justify-center p-1.5 rounded-xl sm:rounded-lg bg-cream-50/80 sm:bg-transparent border border-cream-300/70 sm:border-0 text-ink-muted hover:text-ink hover:bg-cream-200 transition-colors"
                   >
                     <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
                       <path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7" />
@@ -1079,7 +1079,7 @@
                     type="button"
                     data-delete-spot="${safeSpotId}"
                     title="刪除景點"
-                    class="ml-auto sm:ml-1 min-h-[38px] min-w-[38px] sm:min-h-0 sm:min-w-0 inline-flex items-center justify-center p-1.5 rounded-xl sm:rounded-lg bg-cream-50/80 sm:bg-transparent border border-forest-rose/30 sm:border-0 text-ink-muted hover:text-forest-rose-dark hover:bg-forest-rose-soft transition-colors"
+                    class="ml-auto sm:ml-1 min-h-[36px] min-w-[36px] sm:min-h-0 sm:min-w-0 inline-flex items-center justify-center p-1.5 rounded-xl sm:rounded-lg bg-cream-50/80 sm:bg-transparent border border-forest-rose/30 sm:border-0 text-ink-muted hover:text-forest-rose-dark hover:bg-forest-rose-soft transition-colors"
                   >
                     <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
                       <polyline points="3 6 5 6 21 6" />
