@@ -3814,6 +3814,7 @@
 
   window.TravelApp = {
     getState: () => getActiveTrip(),
+    getActiveTrip,
     getUiState: () => uiState,
     CURRENCIES,
     BOOKING_STATUS_META,
