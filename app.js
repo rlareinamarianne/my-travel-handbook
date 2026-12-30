@@ -3201,14 +3201,41 @@
       const deleteBtn = e.target.closest('[data-delete-spot]');
       if (deleteBtn) {
         const id = deleteBtn.dataset.deleteSpot;
-        const targetSpot = trip.itinerary.find((s) => s.id === id);
-        if (targetSpot?.refImageRef) {
-          window.TravelStorage?.deleteImage?.(targetSpot.refImageRef);
-        }
-        trip.itinerary = trip.itinerary.filter((s) => s.id !== id);
+        const origIdx = trip.itinerary.findIndex((s) => s.id === id);
+        if (origIdx === -1) return;
+        const removedSpot = JSON.parse(JSON.stringify(trip.itinerary[origIdx]));
+        const targetTripId = trip.id;
+        let undone = false;
+        const imgCleanupTimer = removedSpot.refImageRef
+          ? setTimeout(() => {
+              if (!undone) {
+                window.TravelStorage?.deleteImage?.(removedSpot.refImageRef);
+              }
+            }, 6000)
+          : null;
+
+        trip.itinerary.splice(origIdx, 1);
         saveState();
         renderAll();
-        showToast('已刪除該行程景點', 'info');
+        showToast(`已刪除「${removedSpot.name || '行程景點'}」`, 'info', {
+          actionLabel: '復原',
+          durationMs: 5500,
+          onAction: () => {
+            if (undone) return;
+            undone = true;
+            if (imgCleanupTimer) clearTimeout(imgCleanupTimer);
+            const targetTrip = store.trips.find((t) => t.id === targetTripId);
+            if (!targetTrip) return;
+            if (!Array.isArray(targetTrip.itinerary)) targetTrip.itinerary = [];
+            if (!targetTrip.itinerary.some((s) => s.id === removedSpot.id)) {
+              const insertAt = Math.min(origIdx, targetTrip.itinerary.length);
+              targetTrip.itinerary.splice(insertAt, 0, removedSpot);
+            }
+            saveState();
+            renderAll();
+            showToast('已復原刪除的行程景點', 'success');
+          },
+        });
       }
     });
 
@@ -4103,6 +4130,20 @@
     },
   };
 
+  function getOngoingTripTodayDayNumber(trip) {
+    if (!trip?.startDate) return null;
+    const start = parseDate(trip.startDate);
+    if (!start) return null;
+    const end = parseDate(trip.endDate) || start;
+    const now = new Date();
+    const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+    const startMid = new Date(start.getFullYear(), start.getMonth(), start.getDate());
+    const endMid = new Date(end.getFullYear(), end.getMonth(), end.getDate());
+    if (today < startMid || today > endMid) return null;
+    const diffDays = Math.round((today.getTime() - startMid.getTime()) / 86400000);
+    return Math.min(Math.max(diffDays + 1, 1), getTripDays());
+  }
+
   // ==================== INIT (ASYNC STORAGE INIT & LEGACY IMAGE MIGRATION) ====================
   async function init() {
     window.TravelRouting?.attach?.(window.TravelApp._routingDeps);
@@ -4110,6 +4151,10 @@
     window.TravelSpotModal?.attach?.(window.TravelApp._spotModalDeps);
     window.TravelTripModal?.attach?.(window.TravelApp._tripModalDeps);
     const trip = getActiveTrip();
+    const ongoingDay = getOngoingTripTodayDayNumber(trip);
+    if (ongoingDay !== null) {
+      uiState.activeDay = ongoingDay;
+    }
     document.getElementById('expense-date').value = trip.startDate || formatDateInput(new Date());
     initJournalFontSelector();
     bindEvents();

@@ -405,11 +405,36 @@
       if (!delBtn) return;
       const a = app();
       const trip = a.getState();
-      trip.packing = trip.packing.filter((i) => i.id !== delBtn.dataset.deletePack);
+      const id = delBtn.dataset.deletePack;
+      const origIdx = trip.packing.findIndex((i) => i.id === id);
+      if (origIdx === -1) return;
+      const removedItem = JSON.parse(JSON.stringify(trip.packing[origIdx]));
+      const targetTripId = trip.id;
+      let undone = false;
+
+      trip.packing.splice(origIdx, 1);
       a.saveState();
       a.renderTripHeader();
       renderPacking();
-      a.showToast('已移除行李項目', 'info');
+      a.showToast(`已移除「${removedItem.name || '行李項目'}」`, 'info', {
+        actionLabel: '復原',
+        durationMs: 5500,
+        onAction: () => {
+          if (undone) return;
+          undone = true;
+          const activeTrip = a.getState();
+          if (!activeTrip || activeTrip.id !== targetTripId) return;
+          if (!Array.isArray(activeTrip.packing)) activeTrip.packing = [];
+          if (!activeTrip.packing.some((i) => i.id === removedItem.id)) {
+            const insertAt = Math.min(origIdx, activeTrip.packing.length);
+            activeTrip.packing.splice(insertAt, 0, removedItem);
+          }
+          a.saveState();
+          a.renderTripHeader();
+          renderPacking();
+          a.showToast('已復原該行李項目', 'success');
+        },
+      });
     });
 
     document.getElementById('btn-uncheck-all-packing')?.addEventListener('click', () => {
@@ -425,16 +450,33 @@
     document.getElementById('btn-clear-checked-packing')?.addEventListener('click', () => {
       const a = app();
       const trip = a.getState();
-      const before = trip.packing.length;
-      trip.packing = trip.packing.filter((i) => !i.checked);
-      if (trip.packing.length === before) {
+      const beforeSnapshot = JSON.parse(JSON.stringify(trip.packing || []));
+      const removedCount = beforeSnapshot.filter((i) => i.checked).length;
+      if (removedCount === 0) {
         a.showToast('目前沒有已勾選的項目', 'info');
         return;
       }
+      const targetTripId = trip.id;
+      let undone = false;
+      trip.packing = trip.packing.filter((i) => !i.checked);
       a.saveState();
       a.renderTripHeader();
       renderPacking();
-      a.showToast('已清除所有已勾選的行李項目', 'info');
+      a.showToast(`已清除 ${removedCount} 項已勾選的行李項目`, 'info', {
+        actionLabel: '復原',
+        durationMs: 5500,
+        onAction: () => {
+          if (undone) return;
+          undone = true;
+          const activeTrip = a.getState();
+          if (!activeTrip || activeTrip.id !== targetTripId) return;
+          activeTrip.packing = beforeSnapshot;
+          a.saveState();
+          a.renderTripHeader();
+          renderPacking();
+          a.showToast('已復原清除的行李項目', 'success');
+        },
+      });
     });
   }
 
