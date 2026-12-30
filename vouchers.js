@@ -1242,6 +1242,33 @@
     `;
   }
 
+  function getLocalIsoOffset(offsetDays = 0) {
+    const dt = new Date();
+    dt.setDate(dt.getDate() + offsetDays);
+    return `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, '0')}-${String(dt.getDate()).padStart(2, '0')}`;
+  }
+
+  function getVoucherUrgencyRank(v, todayIso, tomorrowIso) {
+    if (!v) return 2;
+    const dates = [v.date, v.departDate, v.returnDate, v.checkInDate, v.checkOutDate]
+      .map((s) => String(s || '').trim().slice(0, 10))
+      .filter((s) => /^\d{4}-\d{2}-\d{2}$/.test(s));
+
+    // Hotel stay spanning today counts as today's voucher
+    if (v.type === 'hotel') {
+      const start = String(v.date || v.checkInDate || '').trim().slice(0, 10);
+      const end = String(v.returnDate || v.checkOutDate || '').trim().slice(0, 10);
+      if (/^\d{4}-\d{2}-\d{2}$/.test(start) && /^\d{4}-\d{2}-\d{2}$/.test(end)) {
+        if (todayIso >= start && todayIso <= end) return 0;
+        if (tomorrowIso >= start && tomorrowIso <= end) return 1;
+      }
+    }
+
+    if (dates.includes(todayIso)) return 0;
+    if (dates.includes(tomorrowIso)) return 1;
+    return 2;
+  }
+
   function render() {
     if (!app()) return;
     renderFilterPills();
@@ -1249,11 +1276,16 @@
     const container = document.getElementById('voucher-list-container');
     if (!container) return;
 
+    const todayIso = getLocalIsoOffset(0);
+    const tomorrowIso = getLocalIsoOffset(1);
     const vouchers = ensureVouchersArray();
     const filtered = vouchers
       .filter((v) => matchesFilter(v, activeFilter))
       .slice()
       .sort((a, b) => {
+        const rankA = getVoucherUrgencyRank(a, todayIso, tomorrowIso);
+        const rankB = getVoucherUrgencyRank(b, todayIso, tomorrowIso);
+        if (rankA !== rankB) return rankA - rankB;
         const keyA = `${a.date || '9999-99-99'} ${a.startTime || '00:00'}`;
         const keyB = `${b.date || '9999-99-99'} ${b.startTime || '00:00'}`;
         return keyA.localeCompare(keyB);
@@ -1276,11 +1308,22 @@
     container.className = 'grid grid-cols-1 md:grid-cols-2 gap-4';
     container.innerHTML = filtered
       .map((v) => {
-        if (v.type === 'car') return buildCarCardHtml(v);
-        if (v.type === 'hotel') return buildHotelCardHtml(v);
-        if (v.type === 'ticket') return buildTicketCardHtml(v);
-        if (v.type === 'pass') return buildPassCardHtml(v);
-        return buildTransportCardHtml(v);
+        const rank = getVoucherUrgencyRank(v, todayIso, tomorrowIso);
+        let cardHtml = '';
+        if (v.type === 'car') cardHtml = buildCarCardHtml(v);
+        else if (v.type === 'hotel') cardHtml = buildHotelCardHtml(v);
+        else if (v.type === 'ticket') cardHtml = buildTicketCardHtml(v);
+        else if (v.type === 'pass') cardHtml = buildPassCardHtml(v);
+        else cardHtml = buildTransportCardHtml(v);
+
+        if (rank === 0 || rank === 1) {
+          const isToday = rank === 0;
+          const badgeHtml = isToday
+            ? '<div class="flex items-center gap-1.5 mb-1.5"><span data-voucher-pinned="today" class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-forest-sage text-white shadow-xs">📌 今日使用・已置頂</span></div>'
+            : '<div class="flex items-center gap-1.5 mb-1.5"><span data-voucher-pinned="tomorrow" class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-forest-ochre-soft text-forest-ochre-dark border border-forest-ochre/30">📌 明日使用・已置頂</span></div>';
+          return `<div class="min-w-0 flex flex-col">${badgeHtml}${cardHtml}</div>`;
+        }
+        return cardHtml;
       })
       .join('');
 

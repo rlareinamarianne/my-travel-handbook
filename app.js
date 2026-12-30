@@ -936,12 +936,29 @@
       : tripIsMainland;
 
     const primaryCls =
-      'inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-medium bg-forest-sage hover:bg-forest-sage-dark text-white border border-forest-sage transition-colors shrink-0';
+      'inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-medium bg-forest-sage hover:bg-forest-sage-dark text-white border border-forest-sage transition-colors shrink-0 whitespace-nowrap';
+    const navCls =
+      'inline-flex items-center gap-1 px-2 py-1 rounded-lg text-[11px] font-medium bg-cream-50 hover:bg-forest-sage-soft text-forest-sage-dark border border-forest-sage/35 transition-colors shrink-0 whitespace-nowrap';
 
-    // 一地一主力地圖：中國內地僅顯示高德地圖；境外與港澳台僅顯示 Google 地圖
+    const googleDirUrl = hasCoord
+      ? `https://www.google.com/maps/dir/?api=1&destination=${rawLat.toFixed(6)},${rawLon.toFixed(6)}`
+      : `https://www.google.com/maps/dir/?api=1&destination=${encodedSearch}`;
+
+    let amapNavUrl = amapUrl;
+    if (hasCoord) {
+      const gcj = window.TravelGeo?.wgs84ToGcj02
+        ? window.TravelGeo.wgs84ToGcj02(rawLat, rawLon)
+        : { lat: rawLat, lon: rawLon };
+      const gcjLng = Number(gcj.lon).toFixed(6);
+      const gcjLat = Number(gcj.lat).toFixed(6);
+      const markerName = rawName || fallbackQuery || searchKeyword;
+      amapNavUrl = `https://uri.amap.com/navigation?to=${gcjLng},${gcjLat},${encodeURIComponent(markerName)}&mode=walk&src=travel-handbook&callnative=1`;
+    }
+
+    // 一地一主力地圖＋一鍵直接導航：中國內地用高德；境外與港澳台用 Google 地圖
     return preferAmap
-      ? `<a href="${amapUrl}" target="_blank" rel="noopener noreferrer" title="在高德地圖開啟定位與導航" class="${primaryCls}">🧭 高德地圖</a>`
-      : `<a href="${googleUrl}" target="_blank" rel="noopener noreferrer" title="在 Google 地圖開啟導航" class="${primaryCls}">🗺️ Google 地圖</a>`;
+      ? `<span class="inline-flex items-center gap-1.5 shrink-0"><a href="${amapUrl}" target="_blank" rel="noopener noreferrer" title="在高德地圖查看地點資訊" class="${primaryCls}">🗺️ 高德地圖</a><a href="${amapNavUrl}" target="_blank" rel="noopener noreferrer" title="一鍵開啟高德地圖直接導航" class="${navCls}">🧭 導航</a></span>`
+      : `<span class="inline-flex items-center gap-1.5 shrink-0"><a href="${googleUrl}" target="_blank" rel="noopener noreferrer" title="在 Google 地圖查看地點資訊" class="${primaryCls}">🗺️ Google 地圖</a><a href="${googleDirUrl}" target="_blank" rel="noopener noreferrer" title="一鍵開啟 Google 地圖路線導航" class="${navCls}">🧭 導航</a></span>`;
   }
 
   function hasValidCoords(spot) {
@@ -3236,6 +3253,98 @@
             showToast('已復原刪除的行程景點', 'success');
           },
         });
+      }
+    });
+
+    document.getElementById('itinerary-timeline')?.addEventListener('change', (e) => {
+      const moveSel = e.target.closest('[data-quick-move-day]');
+      if (!moveSel) return;
+      const trip = getActiveTrip();
+      const spotId = moveSel.dataset.quickMoveDay;
+      const destDay = Number(moveSel.value);
+      const totalDays = getTripDays();
+      const spot = (trip.itinerary || []).find((s) => s.id === spotId);
+      if (!spot || !Number.isInteger(destDay) || destDay < 1 || destDay > totalDays) return;
+      const prevDay = Number(spot.day) || 1;
+      if (destDay === prevDay) return;
+
+      const prevOrder = spot.order;
+      const targetTripId = trip.id;
+      let undone = false;
+
+      spot.day = destDay;
+      delete spot.order;
+      if (isDayManuallyOrdered(trip, destDay)) {
+        const destSpots = getSortedDaySpots(destDay, trip).filter((s) => s.id !== spot.id);
+        const maxOrder = destSpots.reduce(
+          (max, s) => (typeof s.order === 'number' && Number.isFinite(s.order) ? Math.max(max, s.order) : max),
+          -1
+        );
+        spot.order = maxOrder + 1;
+      }
+      if (isDayManuallyOrdered(trip, prevDay)) {
+        getSortedDaySpots(prevDay, trip).forEach((s, i) => {
+          s.order = i;
+        });
+      }
+
+      saveState();
+      renderAll();
+      showToast(`已將「${spot.name}」移至 Day ${destDay}`, 'success', {
+        actionLabel: '復原',
+        durationMs: 5500,
+        onAction: () => {
+          if (undone) return;
+          undone = true;
+          const t = store.trips.find((tr) => tr.id === targetTripId);
+          const sObj = (t?.itinerary || []).find((s) => s.id === spotId);
+          if (!sObj) return;
+          sObj.day = prevDay;
+          if (typeof prevOrder === 'number' && Number.isFinite(prevOrder)) sObj.order = prevOrder;
+          else delete sObj.order;
+          saveState();
+          renderAll();
+          showToast(`已復原回 Day ${prevDay}`, 'info');
+        },
+      });
+    });
+
+    document.getElementById('btn-copy-day-itinerary')?.addEventListener('click', async () => {
+      const trip = getActiveTrip();
+      const dayNum = uiState.activeDay || 1;
+      const spots = getSortedDaySpots(dayNum, trip);
+      if (!spots.length) {
+        showToast(`Day ${dayNum} 目前沒有行程可複製`, 'info');
+        return;
+      }
+      const dateStr = getDateForDay(dayNum);
+      const lines = [`🗓️ ${trip.name || '旅程'}｜Day ${dayNum}${dateStr ? `（${dateStr}）` : ''}`];
+      spots.forEach((s, i) => {
+        const timePart = s.time ? `${s.time} ` : '';
+        const planBTag = s.isPlanB ? ' [Plan B]' : '';
+        lines.push(`${i + 1}. ${timePart}${s.name || '未命名行程'}${planBTag}`);
+        if (s.location) lines.push(`   📍 ${s.location}`);
+        if (s.cutoffAlert || s.closingNote) lines.push(`   ⏰ ${s.cutoffAlert || s.closingNote}`);
+        if (s.alertNote) lines.push(`   ※ ${s.alertNote}`);
+        if (s.notes) lines.push(`   📝 ${s.notes}`);
+      });
+      const text = lines.join('\n');
+      try {
+        if (navigator.clipboard && window.isSecureContext) {
+          await navigator.clipboard.writeText(text);
+        } else {
+          const ta = document.createElement('textarea');
+          ta.value = text;
+          ta.style.position = 'fixed';
+          ta.style.opacity = '0';
+          document.body.appendChild(ta);
+          ta.select();
+          document.execCommand('copy');
+          document.body.removeChild(ta);
+        }
+        showToast(`已複製 Day ${dayNum} 行程（共 ${spots.length} 站），可直接貼上分享 📋`, 'success');
+      } catch {
+        showToast('複製失敗，請確認瀏覽器剪貼簿權限', 'error');
       }
     });
 

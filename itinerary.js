@@ -1099,6 +1099,19 @@
                   >
                     💰
                   </button>
+                  ${
+                    totalDays > 1
+                      ? `<select
+                          data-quick-move-day="${safeSpotId}"
+                          aria-label="快速改日"
+                          title="快速移至其他天數"
+                          class="min-h-[36px] sm:min-h-0 px-1.5 py-1 rounded-xl sm:rounded-lg text-[11px] font-medium bg-cream-50/80 sm:bg-cream-50 border border-cream-300/70 text-ink-muted hover:text-forest-sage-dark hover:border-forest-sage/50 focus:outline-none focus:border-forest-sage cursor-pointer transition-colors"
+                        >${Array.from({ length: totalDays }, (_, i) => {
+                          const dNum = i + 1;
+                          return `<option value="${dNum}"${Number(spot.day) === dNum ? ' selected' : ''}>D${dNum}</option>`;
+                        }).join('')}</select>`
+                      : ''
+                  }
                   <button
                     type="button"
                     data-edit-spot="${safeSpotId}"
