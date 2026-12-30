@@ -2803,8 +2803,10 @@
       e.preventDefault();
       if (isSavingSpot) return;
       const submitBtn = document.querySelector('#spot-modal button[type="submit"][form="spot-form"], #spot-form button[type="submit"]');
+      const saveAndAddBtn = document.getElementById('btn-save-spot-and-add');
       isSavingSpot = true;
       if (submitBtn) submitBtn.disabled = true;
+      if (saveAndAddBtn) saveAndAddBtn.disabled = true;
 
       try {
         const trip = getActiveTrip();
@@ -2845,6 +2847,16 @@
           notes: document.getElementById('spot-notes').value.trim(),
           includeRefInJournal: Boolean(document.getElementById('spot-include-ref-in-journal')?.checked),
         };
+
+        const pendingCoords = window.TravelSpotModal?.consumePendingCoords?.() || null;
+        if (
+          pendingCoords &&
+          Number.isFinite(Number(pendingCoords.lat)) &&
+          Number.isFinite(Number(pendingCoords.lon))
+        ) {
+          spotData.lat = Number(pendingCoords.lat);
+          spotData.lon = Number(pendingCoords.lon);
+        }
 
         if (!spotData.name) return;
 
@@ -2934,53 +2946,62 @@
 
         saveState();
         renderAll();
-        closeSpotModal();
-
-        if (cascadeResult.shiftedCount > 0 && Array.isArray(cascadeResult.snapshot)) {
-          const undoSnapshot = cascadeResult.snapshot;
-          const targetDay = spotData.day;
-          showToast(`已依停留時間自動順推後續 ${cascadeResult.shiftedCount} 個行程`, 'success', {
-            actionLabel: '復原',
-            durationMs: 6500,
-            onAction: () => {
-              const activeTrip = getActiveTrip();
-              const snapMap = new Map(undoSnapshot.map((item) => [item.id, item.time]));
-              for (const s of activeTrip.itinerary || []) {
-                if (Number(s.day) === targetDay && snapMap.has(s.id)) {
-                  s.time = snapMap.get(s.id);
-                }
-              }
-              saveState();
-              renderAll();
-              showToast('已復原順推前的行程時間', 'info');
-            },
+        const keepOpen = !editId && Boolean(window.TravelSpotModal?.consumeKeepOpenAfterSpotSave?.());
+        if (keepOpen) {
+          window.TravelSpotModal?.prepareForNextSpotInModal?.({
+            day: spotData.day,
+            category: spotData.category,
           });
+          showToast('已新增，可繼續輸入下一站', 'success');
         } else {
-          const savedObj = !editId ? trip.itinerary.find((s) => s.id === savedSpotId) : null;
-          const slotSuggestion =
-            savedObj &&
-            !savedObj.isFixed &&
-            !savedObj.isPlanB &&
-            hasValidCoords(savedObj) &&
-            window.TravelRouting?.findBestInsertionSlot
-              ? window.TravelRouting.findBestInsertionSlot(savedObj, spotData.day, trip)
-              : null;
+          closeSpotModal();
 
-          if (slotSuggestion && slotSuggestion.hasCoordsContext && (slotSuggestion.savedKm >= 0.8 || slotSuggestion.avoidsAfterReturn)) {
-            showToast(`已新增景點・建議${slotSuggestion.reason}`, 'success', {
-              actionLabel: '改插最順路位',
-              durationMs: 7500,
-              onAction: () => moveSpotToSmartSlot(savedSpotId, spotData.day),
-            });
-          } else if (slotSuggestion?.betterDayHint) {
-            const alt = slotSuggestion.betterDayHint;
-            showToast(`已新增至 Day ${spotData.day}（放 Day ${alt.day} 可少繞 ${alt.savedVsTargetKm} km）`, 'success', {
-              actionLabel: `改放 Day ${alt.day}`,
-              durationMs: 7500,
-              onAction: () => moveSpotToSmartSlot(savedSpotId, alt.day),
+          if (cascadeResult.shiftedCount > 0 && Array.isArray(cascadeResult.snapshot)) {
+            const undoSnapshot = cascadeResult.snapshot;
+            const targetDay = spotData.day;
+            showToast(`已依停留時間自動順推後續 ${cascadeResult.shiftedCount} 個行程`, 'success', {
+              actionLabel: '復原',
+              durationMs: 6500,
+              onAction: () => {
+                const activeTrip = getActiveTrip();
+                const snapMap = new Map(undoSnapshot.map((item) => [item.id, item.time]));
+                for (const s of activeTrip.itinerary || []) {
+                  if (Number(s.day) === targetDay && snapMap.has(s.id)) {
+                    s.time = snapMap.get(s.id);
+                  }
+                }
+                saveState();
+                renderAll();
+                showToast('已復原順推前的行程時間', 'info');
+              },
             });
           } else {
-            showToast(editId ? '已更新行程景點' : '已新增行程景點', 'success');
+            const savedObj = !editId ? trip.itinerary.find((s) => s.id === savedSpotId) : null;
+            const slotSuggestion =
+              savedObj &&
+              !savedObj.isFixed &&
+              !savedObj.isPlanB &&
+              hasValidCoords(savedObj) &&
+              window.TravelRouting?.findBestInsertionSlot
+                ? window.TravelRouting.findBestInsertionSlot(savedObj, spotData.day, trip)
+                : null;
+
+            if (slotSuggestion && slotSuggestion.hasCoordsContext && (slotSuggestion.savedKm >= 0.8 || slotSuggestion.avoidsAfterReturn)) {
+              showToast(`已新增景點・建議${slotSuggestion.reason}`, 'success', {
+                actionLabel: '改插最順路位',
+                durationMs: 7500,
+                onAction: () => moveSpotToSmartSlot(savedSpotId, spotData.day),
+              });
+            } else if (slotSuggestion?.betterDayHint) {
+              const alt = slotSuggestion.betterDayHint;
+              showToast(`已新增至 Day ${spotData.day}（放 Day ${alt.day} 可少繞 ${alt.savedVsTargetKm} km）`, 'success', {
+                actionLabel: `改放 Day ${alt.day}`,
+                durationMs: 7500,
+                onAction: () => moveSpotToSmartSlot(savedSpotId, alt.day),
+              });
+            } else {
+              showToast(editId ? '已更新行程景點' : '已新增行程景點', 'success');
+            }
           }
         }
 
@@ -2995,6 +3016,7 @@
       } finally {
         isSavingSpot = false;
         if (submitBtn) submitBtn.disabled = false;
+        if (saveAndAddBtn) saveAndAddBtn.disabled = false;
       }
     });
 
@@ -4022,6 +4044,14 @@
       getStore: () => store,
       getTripDays,
       getDateForDay,
+      getIsoDateForDay,
+      getSortedDaySpots,
+      parseDate,
+      parseTimeToMinutes,
+      formatMinutesToTime,
+      parseStayMinutes,
+      getConfiguredTravelMinutesBetween,
+      hasValidCoords,
       normalizeTripTravelers,
       formatTravelersSummary,
       escapeHtml,

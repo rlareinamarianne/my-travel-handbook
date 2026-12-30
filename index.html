@@ -21,7 +21,7 @@
   />
 
   <!-- Pre-compiled Tailwind CSS (Zero runtime JIT overhead, 100% offline-ready) -->
-  <link rel="stylesheet" href="tailwind.generated.css?v=20261229f" />
+  <link rel="stylesheet" href="tailwind.generated.css?v=20261230a" />
   <link rel="stylesheet" href="styles.css?v=20261229f" />
   <!-- html2canvas for high-resolution PNG export -->
   <script src="https://cdn.jsdelivr.net/npm/html2canvas@1.4.1/dist/html2canvas.min.js" integrity="sha384-ZZ1pncU3bQe8y31yfZdMFdSpttDoPmOZg2wguVK9almUodir1PghgT0eY7Mrty8H" crossorigin="anonymous" defer></script>
@@ -1853,6 +1853,21 @@
             <button type="button" data-duration-preset="clear" class="px-2 py-1 rounded-full text-[11px] text-ink-light hover:text-forest-rose-dark hover:bg-forest-rose-soft/60 transition-colors">清除</button>
           </div>
 
+          <!-- Hotel Quick-Fill Bar (Add mode only, shown when trip has hotel records) -->
+          <div id="spot-hotel-quickfill-wrap" class="hidden flex flex-wrap items-center gap-1.5">
+            <!-- Populated dynamically by spot-modal.js -->
+          </div>
+
+          <!-- High-Frequency Category Quick-Pick Pills -->
+          <div id="spot-category-quick-pills" class="flex flex-wrap items-center gap-1.5" role="group" aria-label="常用類型快選">
+            <span class="text-[11px] text-ink-muted mr-0.5">🏷️ 類型快選：</span>
+            <button type="button" data-spot-cat-quick="景點體驗" class="px-2.5 py-1 rounded-full text-[11px] font-medium bg-cream-100 hover:bg-forest-sage-soft text-ink-muted hover:text-forest-sage-dark border border-cream-300 transition-colors">景點</button>
+            <button type="button" data-spot-cat-quick="美食餐飲" class="px-2.5 py-1 rounded-full text-[11px] font-medium bg-cream-100 hover:bg-forest-sage-soft text-ink-muted hover:text-forest-sage-dark border border-cream-300 transition-colors">餐飲</button>
+            <button type="button" data-spot-cat-quick="購物逛街" class="px-2.5 py-1 rounded-full text-[11px] font-medium bg-cream-100 hover:bg-forest-sage-soft text-ink-muted hover:text-forest-sage-dark border border-cream-300 transition-colors">購物</button>
+            <button type="button" data-spot-cat-quick="通關／交通樞紐" class="px-2.5 py-1 rounded-full text-[11px] font-medium bg-cream-100 hover:bg-forest-sage-soft text-ink-muted hover:text-forest-sage-dark border border-cream-300 transition-colors">交通</button>
+            <button type="button" data-spot-cat-quick="住宿入住" class="px-2.5 py-1 rounded-full text-[11px] font-medium bg-cream-100 hover:bg-forest-sage-soft text-ink-muted hover:text-forest-sage-dark border border-cream-300 transition-colors">住宿</button>
+          </div>
+
           <!-- Name + Category -->
           <div class="grid grid-cols-1 sm:grid-cols-12 gap-2.5">
             <div class="sm:col-span-7 min-w-0">
@@ -1861,9 +1876,10 @@
                 id="spot-name"
                 type="text"
                 required
-                placeholder="例如：清水寺"
+                placeholder="例如：清水寺（可貼上地圖分享連結）"
                 class="safari-field w-full min-h-[42px] px-3 py-2 rounded-xl bg-cream-100 border border-cream-300 text-sm text-ink placeholder:text-ink-light focus:outline-none focus:border-forest-sage focus:bg-white"
               />
+              <p id="spot-duplicate-hint" class="hidden mt-1 text-[11px] text-forest-ochre-dark leading-snug"></p>
             </div>
             <div class="sm:col-span-5 min-w-0">
               <div class="flex items-center justify-between gap-2 mb-1">
@@ -1998,6 +2014,17 @@
                   <button type="button" data-spot-closed-day="5" aria-pressed="false" class="min-h-[32px] rounded-lg border border-cream-300 bg-white text-[11px] font-medium text-ink-muted hover:border-forest-rose/50 hover:text-ink transition-colors">五</button>
                   <button type="button" data-spot-closed-day="6" aria-pressed="false" class="min-h-[32px] rounded-lg border border-cream-300 bg-white text-[11px] font-medium text-ink-muted hover:border-forest-rose/50 hover:text-ink transition-colors">六</button>
                   <button type="button" data-spot-closed-day="0" aria-pressed="false" class="min-h-[32px] rounded-lg border border-cream-300 bg-white text-[11px] font-medium text-ink-muted hover:border-forest-rose/50 hover:text-ink transition-colors">日</button>
+                </div>
+                <div
+                  id="spot-closed-day-conflict"
+                  class="hidden mt-2 rounded-xl bg-forest-ochre-soft/85 border border-forest-ochre/40 px-2.5 py-2 flex flex-wrap items-center justify-between gap-2 text-[11px] text-forest-ochre-dark"
+                >
+                  <span id="spot-closed-day-conflict-text" class="font-medium leading-snug"></span>
+                  <button
+                    id="btn-spot-closed-day-switch"
+                    type="button"
+                    class="px-2.5 py-1 rounded-lg bg-white hover:bg-forest-ochre text-forest-ochre-dark hover:text-white border border-forest-ochre/40 font-semibold transition-colors shrink-0"
+                  ></button>
                 </div>
               </div>
               <div>
@@ -2198,18 +2225,25 @@
       </form>
 
       <!-- Sticky Footer -->
-      <div class="shrink-0 px-5 sm:px-6 py-3 border-t border-cream-200 bg-cream-50 flex items-center justify-end gap-2.5">
+      <div class="shrink-0 px-4 sm:px-6 py-3 border-t border-cream-200 bg-cream-50 flex flex-wrap items-center justify-end gap-2">
         <button
           id="btn-cancel-spot-modal"
           type="button"
-          class="min-h-[40px] px-4 py-1.5 rounded-xl text-sm font-medium text-ink-muted hover:bg-cream-200 transition-colors"
+          class="min-h-[40px] px-3.5 sm:px-4 py-1.5 rounded-xl text-sm font-medium text-ink-muted hover:bg-cream-200 transition-colors"
         >
           取消
         </button>
         <button
+          id="btn-save-spot-and-add"
+          type="button"
+          class="min-h-[40px] px-3.5 sm:px-4 py-1.5 rounded-xl text-sm font-medium bg-cream-100 hover:bg-forest-sage-soft text-forest-sage-dark border border-forest-sage/35 transition-colors whitespace-nowrap"
+        >
+          儲存並新增
+        </button>
+        <button
           type="submit"
           form="spot-form"
-          class="min-h-[40px] px-5 py-1.5 rounded-xl text-sm font-medium bg-forest-sage hover:bg-forest-sage-dark text-white transition-colors"
+          class="min-h-[40px] px-4 sm:px-5 py-1.5 rounded-xl text-sm font-medium bg-forest-sage hover:bg-forest-sage-dark text-white transition-colors whitespace-nowrap"
         >
           儲存行程
         </button>
@@ -4073,10 +4107,10 @@
   <script src="map-core.js?v=20261228b" defer></script>
   <script src="map-osm.js?v=20261212f" defer></script>
   <script src="map-amap.js?v=20261212f" defer></script>
-  <script src="app.js?v=20261229e" defer></script>
+  <script src="app.js?v=20261230a" defer></script>
   <script src="routing.js?v=20261228c" defer></script>
   <script src="itinerary.js?v=20261229f" defer></script>
-  <script src="spot-modal.js?v=20261228c" defer></script>
+  <script src="spot-modal.js?v=20261230a" defer></script>
   <script src="trip-modal.js?v=20261227d" defer></script>
   <script src="packing.js?v=20261227d" defer></script>
   <script src="transit-ui.js?v=20261227d" defer></script>

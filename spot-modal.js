@@ -11,6 +11,11 @@
   let editingCustomCategoryName = null;
   let lastValidSpotCategory = '景點體驗';
   let activeSpotSplitMode = '';
+  let hasUserEditedSpotTime = false;
+  let keepOpenAfterSpotSave = false;
+  let pendingSpotCoords = null;
+  let duplicateCheckTimer = null;
+  let hotelQuickFillItems = [];
 
   const draftSpotRefImage = {
     blob: null,
@@ -39,6 +44,38 @@
 
   function getDraftSpotRefImage() {
     return draftSpotRefImage;
+  }
+
+  function consumeKeepOpenAfterSpotSave() {
+    const val = keepOpenAfterSpotSave;
+    keepOpenAfterSpotSave = false;
+    return val;
+  }
+
+  function consumePendingCoords() {
+    const val = pendingSpotCoords;
+    pendingSpotCoords = null;
+    return val;
+  }
+
+  function shouldAutoFocusSpotName() {
+    return Boolean(window.matchMedia?.('(pointer: fine)')?.matches && window.innerWidth >= 768);
+  }
+
+  function syncSpotCategoryQuickPills(categoryName) {
+    const deps = getDeps();
+    const norm = deps ? deps.normalizeSpotCategory(categoryName) : String(categoryName || '');
+    document.querySelectorAll('#spot-category-quick-pills [data-spot-cat-quick]').forEach((btn) => {
+      const target = btn.dataset.spotCatQuick || '';
+      const isActive = Boolean(norm && target === norm);
+      btn.setAttribute('aria-pressed', isActive ? 'true' : 'false');
+      btn.classList.toggle('bg-forest-sage', isActive);
+      btn.classList.toggle('text-white', isActive);
+      btn.classList.toggle('border-forest-sage', isActive);
+      btn.classList.toggle('bg-cream-100', !isActive);
+      btn.classList.toggle('text-ink-muted', !isActive);
+      btn.classList.toggle('border-cream-300', !isActive);
+    });
   }
 
   // ==================== GLOBAL CUSTOM CATEGORIES ====================
@@ -72,6 +109,7 @@
     selectEl.value = targetVal || '景點體驗';
     lastValidSpotCategory = selectEl.value;
     updateSpotLocationFieldState(selectEl.value);
+    syncSpotCategoryQuickPills(selectEl.value);
   }
 
   function updateSpotLocationFieldState(categoryName) {
@@ -339,12 +377,458 @@
     });
   }
 
+  // ==================== SMART DEFAULTS, PASTE PARSER & LIVE HINTS ====================
+  function computeNextDefaultTimeForDay(dayNumber) {
+    const deps = getDeps();
+    if (!deps) return '09:30';
+    const trip = deps.getActiveTrip?.();
+    const targetDay = Number(dayNumber) || 1;
+    const allDaySpots = deps.getSortedDaySpots
+      ? deps.getSortedDaySpots(targetDay, trip)
+      : (trip?.itinerary || []).filter((s) => Number(s.day) === targetDay);
+    if (!allDaySpots.length) return '09:30';
+
+    const mainSpots = allDaySpots.filter((s) => !s.isPlanB);
+    const pool = mainSpots.length ? mainSpots : allDaySpots;
+
+    let lastSpot = null;
+    let lastStartMins = null;
+    for (let i = pool.length - 1; i >= 0; i--) {
+      const m = deps.parseTimeToMinutes?.(pool[i]?.time);
+      if (m !== null && m !== undefined) {
+        lastSpot = pool[i];
+        lastStartMins = m;
+        break;
+      }
+    }
+    if (!lastSpot || lastStartMins === null) return '09:30';
+
+    const stayMins = deps.parseStayMinutes
+      ? deps.parseStayMinutes(lastSpot, trip)
+      : (deps.normalizeDurationMins?.(lastSpot.durationMins) ?? 60);
+    const configuredTravel = Number(deps.getConfiguredTravelMinutesBetween?.(lastSpot, null, trip)) || 0;
+    const bufferMins = configuredTravel >= 15 ? configuredTravel : 25;
+    const rawNext = lastStartMins + stayMins + bufferMins;
+    const rounded = Math.ceil(rawNext / 5) * 5;
+    const clamped = Math.max(0, Math.min(23 * 60 + 55, rounded));
+    return deps.formatMinutesToTime ? deps.formatMinutesToTime(clamped) : '09:30';
+  }
+
+  function getWeekdayForDay(dayNumber) {
+    const deps = getDeps();
+    if (!deps) return null;
+    const iso = deps.getIsoDateForDay?.(Number(dayNumber) || 1);
+    if (!iso || !/^\d{4}-\d{2}-\d{2}$/.test(iso)) return null;
+    const [y, m, day] = iso.split('-').map(Number);
+    const dt = new Date(y, m - 1, day);
+    return Number.isNaN(dt.getTime()) ? null : dt.getDay();
+  }
+
+  function updateSpotClosedDayConflictUi() {
+    const deps = getDeps();
+    const box = document.getElementById('spot-closed-day-conflict');
+    const textEl = document.getElementById('spot-closed-day-conflict-text');
+    const switchBtn = document.getElementById('btn-spot-closed-day-switch');
+    if (!deps || !box || !textEl || !switchBtn) return;
+
+    const closedDays = getSpotClosedDaysFromUi();
+    const currentDay = Number(document.getElementById('spot-day')?.value) || 1;
+    const weekday = getWeekdayForDay(currentDay);
+
+    if (!closedDays.length || weekday === null || !closedDays.includes(weekday)) {
+      box.classList.add('hidden');
+      delete switchBtn.dataset.targetDay;
+      return;
+    }
+
+    const totalDays = deps.getTripDays?.() || 1;
+    let bestAltDay = null;
+    let bestDist = Infinity;
+    for (let dIdx = 1; dIdx <= totalDays; dIdx++) {
+      if (dIdx === currentDay) continue;
+      const wd = getWeekdayForDay(dIdx);
+      if (wd === null || !closedDays.includes(wd)) {
+        const dist = Math.abs(dIdx - currentDay);
+        if (dist < bestDist || (dist === bestDist && dIdx > bestAltDay)) {
+          bestDist = dist;
+          bestAltDay = dIdx;
+        }
+      }
+    }
+
+    textEl.textContent = `⚠️ Day ${currentDay}（週${CLOSED_DAY_LABELS[weekday]}）正好公休`;
+    if (bestAltDay !== null) {
+      switchBtn.textContent = `改至 Day ${bestAltDay}`;
+      switchBtn.dataset.targetDay = String(bestAltDay);
+      switchBtn.classList.remove('hidden');
+    } else {
+      switchBtn.classList.add('hidden');
+      delete switchBtn.dataset.targetDay;
+    }
+    box.classList.remove('hidden');
+  }
+
+  function updateDuplicateSpotHint() {
+    const deps = getDeps();
+    const hintEl = document.getElementById('spot-duplicate-hint');
+    if (!deps || !hintEl) return;
+
+    const rawName = (document.getElementById('spot-name')?.value || '').trim();
+    const normName = rawName.toLowerCase();
+    if (!normName) {
+      hintEl.classList.add('hidden');
+      hintEl.textContent = '';
+      return;
+    }
+
+    const editId = document.getElementById('spot-edit-id')?.value || '';
+    const trip = deps.getActiveTrip?.();
+    const matchedDays = [];
+    for (const s of trip?.itinerary || []) {
+      if (editId && s.id === editId) continue;
+      if (String(s.name || '').trim().toLowerCase() === normName) {
+        const dayNum = Number(s.day) || 1;
+        if (!matchedDays.includes(dayNum)) matchedDays.push(dayNum);
+      }
+    }
+
+    if (!matchedDays.length) {
+      hintEl.classList.add('hidden');
+      hintEl.textContent = '';
+      return;
+    }
+
+    matchedDays.sort((a, b) => a - b);
+    const daysLabel = matchedDays.map((dayNum) => `Day ${dayNum}`).join('、');
+    hintEl.textContent = `ℹ️ 本趟 ${daysLabel} 已有同名景點`;
+    hintEl.classList.remove('hidden');
+  }
+
+  function scheduleDuplicateSpotHintCheck() {
+    if (duplicateCheckTimer) clearTimeout(duplicateCheckTimer);
+    duplicateCheckTimer = setTimeout(() => {
+      duplicateCheckTimer = null;
+      updateDuplicateSpotHint();
+    }, 200);
+  }
+
+  function cleanHotelDisplayName(rawName) {
+    return String(rawName || '')
+      .trim()
+      .replace(/\s*[（(]?\s*(入住|退房|check[\s-]*in|check[\s-]*out|早餐|續住|寄放行李)\s*[）)]?\s*$/i, '')
+      .trim() || String(rawName || '').trim();
+  }
+
+  function renderSpotHotelQuickFillPills() {
+    const deps = getDeps();
+    const wrap = document.getElementById('spot-hotel-quickfill-wrap');
+    if (!deps || !wrap) return;
+
+    const isEdit = Boolean(document.getElementById('spot-edit-id')?.value);
+    if (isEdit) {
+      hotelQuickFillItems = [];
+      wrap.innerHTML = '';
+      wrap.classList.add('hidden');
+      return;
+    }
+
+    const trip = deps.getActiveTrip?.();
+    const byKey = new Map();
+    for (const s of trip?.itinerary || []) {
+      const isHotelSpot = Boolean(s.hotelRole) || deps.isHotelCategory?.(s.category);
+      if (!isHotelSpot || !String(s.name || '').trim()) continue;
+      const displayName = cleanHotelDisplayName(s.name);
+      const key = displayName.toLowerCase();
+      const score =
+        (deps.hasValidCoords?.(s) ? 4 : 0) +
+        (String(s.location || '').trim() ? 2 : 0) +
+        (s.hotelRole === 'checkin' ? 1 : 0);
+      const existing = byKey.get(key);
+      if (!existing || score > existing.score) {
+        byKey.set(key, {
+          name: displayName,
+          location: String(s.location || '').trim(),
+          lat: deps.hasValidCoords?.(s) ? Number(s.lat) : null,
+          lon: deps.hasValidCoords?.(s) ? Number(s.lon) : null,
+          score,
+        });
+      }
+    }
+
+    hotelQuickFillItems = Array.from(byKey.values()).slice(0, 2);
+    if (!hotelQuickFillItems.length) {
+      wrap.innerHTML = '';
+      wrap.classList.add('hidden');
+      return;
+    }
+
+    wrap.innerHTML = hotelQuickFillItems
+      .map(
+        (h, idx) => `
+          <button
+            type="button"
+            data-spot-hotel-quickfill="${idx}"
+            title="一鍵帶入酒店名稱、地址與住宿類別"
+            class="inline-flex items-center gap-1 max-w-full px-2.5 py-1 rounded-full text-[11px] font-medium bg-forest-lavender-soft/85 hover:bg-forest-sage-soft text-ink hover:text-forest-sage-dark border border-cream-300 transition-colors"
+          >
+            <span class="shrink-0">🏨 帶入：</span>
+            <span class="truncate max-w-[180px] sm:max-w-[220px]">${deps.escapeHtml(h.name)}</span>
+          </button>
+        `
+      )
+      .join('');
+    wrap.classList.remove('hidden');
+  }
+
+  function inferCategoryFromText(text) {
+    const s = String(text || '');
+    if (!s) return null;
+    if (/酒店|飯店|饭店|民宿|旅館|旅馆|青旅|賓館|宾馆|渡假村|度假村|溫泉旅館|hotel|resort|inn|hostel/i.test(s)) {
+      return '住宿入住';
+    }
+    if (/機場|机场|高鐵|高铁|火車站|火车站|車站|车站|地鐵|地铁|捷運|捷运|口岸|碼頭|码头|航廈|航厦|airport|station|terminal/i.test(s)) {
+      return '通關／交通樞紐';
+    }
+    if (/拉麵|拉面|咖啡|cafe|coffee|餐廳|餐厅|居酒屋|燒肉|烧肉|壽司|寿司|火鍋|火锅|麵|面館|面馆|茶室|茶樓|茶楼|甜點|甜品|麵包|面包|烘焙|食堂|料理|冰室|茶餐廳|餐館|小吃|夜市/i.test(s)) {
+      return '美食餐飲';
+    }
+    if (/百貨|百货|購物|购物|商場|商场|藥妝|药妆|免稅|免税|outlet|mall|plaza|超市|唐吉訶德|商店街/i.test(s)) {
+      return '購物逛街';
+    }
+    return null;
+  }
+
+  function parseMapShareText(rawText) {
+    const text = String(rawText || '').trim();
+    if (!text) return null;
+
+    const mapUrlRe = /https?:\/\/(?:www\.)?(?:maps\.google\.[^\s]+|google\.[^\s/]+\/maps[^\s]*|goo\.gl\/maps\/[^\s]+|maps\.app\.goo\.gl\/[^\s]+|(?:www\.|uri\.|surl\.|ditu\.)?amap\.com[^\s]*|j\.map\.baidu\.com[^\s]*|map\.baidu\.com[^\s]*)/i;
+    const urlMatch = text.match(mapUrlRe);
+    const hasMapUrl = Boolean(urlMatch);
+    const rawLines = text
+      .split(/\r?\n/)
+      .map((l) => l.trim())
+      .filter(Boolean);
+    const hasStructuredShare =
+      rawLines.length >= 2 &&
+      (rawLines.some((l) => /^(?:地址|位置|詳細地址|Address)\s*[:：]/i.test(l)) ||
+        /【高德地圖】|【高德地图】|Google\s*Maps|百度地圖|百度地图/i.test(text));
+
+    if (!hasMapUrl && !hasStructuredShare) return null;
+
+    let lat = null;
+    let lon = null;
+    let urlPlaceName = '';
+    const mapUrl = urlMatch ? urlMatch[0] : '';
+
+    if (mapUrl) {
+      const atMatch = mapUrl.match(/@(-?\d+(?:\.\d+)?),(-?\d+(?:\.\d+)?)/);
+      const qMatch = mapUrl.match(/[?&](?:q|ll|destination|query)=(-?\d+(?:\.\d+)?),(-?\d+(?:\.\d+)?)/i);
+      const d34Match = mapUrl.match(/!3d(-?\d+(?:\.\d+)?)!4d(-?\d+(?:\.\d+)?)/);
+      const amapPosMatch = mapUrl.match(/[?&](?:position|location)=(-?\d+(?:\.\d+)?),(-?\d+(?:\.\d+)?)/i);
+
+      if (d34Match) {
+        lat = Number(d34Match[1]);
+        lon = Number(d34Match[2]);
+      } else if (atMatch) {
+        lat = Number(atMatch[1]);
+        lon = Number(atMatch[2]);
+      } else if (qMatch) {
+        lat = Number(qMatch[1]);
+        lon = Number(qMatch[2]);
+      } else if (amapPosMatch && /amap\.com/i.test(mapUrl)) {
+        // AMap position/location uses lng,lat order
+        lon = Number(amapPosMatch[1]);
+        lat = Number(amapPosMatch[2]);
+      }
+
+      if (
+        !Number.isFinite(lat) ||
+        !Number.isFinite(lon) ||
+        Math.abs(lat) > 90 ||
+        Math.abs(lon) > 180
+      ) {
+        lat = null;
+        lon = null;
+      }
+
+      const placeMatch = mapUrl.match(/\/maps\/place\/([^/?@#]+)/i);
+      if (placeMatch?.[1]) {
+        try {
+          urlPlaceName = decodeURIComponent(placeMatch[1].replace(/\+/g, ' ')).trim();
+        } catch {
+          urlPlaceName = placeMatch[1].replace(/\+/g, ' ').trim();
+        }
+      }
+      const amapNameMatch = mapUrl.match(/[?&]name=([^&#]+)/i);
+      if (!urlPlaceName && amapNameMatch?.[1]) {
+        try {
+          urlPlaceName = decodeURIComponent(amapNameMatch[1].replace(/\+/g, ' ')).trim();
+        } catch {
+          urlPlaceName = amapNameMatch[1].replace(/\+/g, ' ').trim();
+        }
+      }
+    }
+
+    let name = '';
+    let address = '';
+    const cleanedLines = [];
+    for (const line of rawLines) {
+      let cleaned = line
+        .replace(/https?:\/\/[^\s]+/gi, '')
+        .replace(/^(?:【高德地圖】|【高德地图】|我在高德地圖分享了|我在高德地图分享了|分享地點[:：]|分享地点[:：]|Google\s*Maps\s*[-–—:]?\s*)/i, '')
+        .replace(/(?:打開高德地圖查看詳情|打开高德地图查看详情|點擊連結查看|点击链接查看|點擊查看詳情|点击查看详情).*$/i, '')
+        .trim();
+      if (!cleaned) continue;
+
+      const addrLabelMatch = cleaned.match(/^(?:地址|位置|詳細地址|详细地址|Address)\s*[:：]\s*(.+)$/i);
+      if (addrLabelMatch) {
+        if (!address) address = addrLabelMatch[1].trim();
+        continue;
+      }
+      const nameLabelMatch = cleaned.match(/^(?:名稱|名称|地點|地点|店名|景點|景点|Name)\s*[:：]\s*(.+)$/i);
+      if (nameLabelMatch) {
+        if (!name) name = nameLabelMatch[1].trim();
+        continue;
+      }
+      cleanedLines.push(cleaned);
+    }
+
+    if (!name && cleanedLines.length > 0) {
+      name = cleanedLines.shift();
+    }
+    if (!address && cleanedLines.length > 0) {
+      address = cleanedLines.join(' ').trim();
+    }
+    if (!name && urlPlaceName) {
+      name = urlPlaceName;
+    }
+
+    if (!name && !address && lat === null) return null;
+    const category = inferCategoryFromText(`${name} ${address}`);
+    return {
+      name,
+      address,
+      coords: lat !== null && lon !== null ? { lat, lon } : null,
+      category,
+    };
+  }
+
+  function handleMapSharePaste(e, sourceField) {
+    const deps = getDeps();
+    const rawText = e.clipboardData?.getData('text/plain') || '';
+    const parsed = parseMapShareText(rawText);
+    if (!parsed) return;
+
+    e.preventDefault();
+    const nameEl = document.getElementById('spot-name');
+    const locEl = document.getElementById('spot-location');
+
+    if (sourceField === 'location' && nameEl?.value.trim() && !parsed.address && parsed.name) {
+      if (locEl) locEl.value = parsed.name;
+    } else {
+      if (parsed.name && nameEl) nameEl.value = parsed.name;
+      if (parsed.address && locEl) locEl.value = parsed.address;
+    }
+
+    if (parsed.coords) {
+      pendingSpotCoords = parsed.coords;
+    }
+
+    if (parsed.category) {
+      const isEdit = Boolean(document.getElementById('spot-edit-id')?.value);
+      populateSpotCategorySelect(parsed.category);
+      applySpotModalContextMode(parsed.category, { isEdit });
+    }
+
+    updateDuplicateSpotHint();
+    deps?.showToast(
+      parsed.coords ? '已自動帶入地點資訊（含座標）' : '已自動帶入地點資訊',
+      'success'
+    );
+  }
+
+  function resetSpotFormFieldsForNew(targetDay, targetCategory = '景點體驗') {
+    const deps = getDeps();
+    if (!deps) return;
+    const daySelect = document.getElementById('spot-day');
+    const durationEl = document.getElementById('spot-duration-mins');
+    const isFixedEl = document.getElementById('spot-is-fixed');
+    const openTimeEl = document.getElementById('spot-open-time');
+    const closeTimeEl = document.getElementById('spot-close-time');
+    const constraintsDetailsEl = document.getElementById('spot-constraints-details');
+    const planBEl = document.getElementById('spot-plan-b');
+    const closingEl = document.getElementById('spot-cutoff-alert');
+    const statusEl = document.getElementById('spot-booking-status');
+    const parkingEl = document.getElementById('spot-parking-info');
+    const tollEl = document.getElementById('spot-toll-info');
+    const mealTypeEl = document.getElementById('spot-meal-type');
+    const actualMealEl = document.getElementById('spot-actual-meal');
+    const alertNoteEl = document.getElementById('spot-alert-note');
+    const isPlanBEl = document.getElementById('spot-is-plan-b');
+    const alsoChk = document.getElementById('spot-also-dining');
+
+    hasUserEditedSpotTime = false;
+    keepOpenAfterSpotSave = false;
+    pendingSpotCoords = null;
+
+    document.getElementById('spot-modal-title').textContent = '新增行程景點';
+    document.getElementById('spot-edit-id').value = '';
+    if (daySelect) daySelect.value = String(targetDay);
+    document.getElementById('spot-time').value = computeNextDefaultTimeForDay(targetDay);
+    if (durationEl) durationEl.value = '';
+    if (isFixedEl) isFixedEl.checked = false;
+    if (openTimeEl) openTimeEl.value = '';
+    if (closeTimeEl) closeTimeEl.value = '';
+    if (constraintsDetailsEl) constraintsDetailsEl.open = false;
+    if (alertNoteEl) alertNoteEl.value = '';
+    if (isPlanBEl) isPlanBEl.checked = false;
+    setSpotClosedDaysUi([]);
+    resetSpotRefImageDraft();
+    syncDurationPresetPills(null);
+    document.getElementById('spot-name').value = '';
+    const safeCat = deps.normalizeSpotCategory(targetCategory || '景點體驗');
+    populateSpotCategorySelect(safeCat);
+    document.getElementById('spot-location').value = '';
+    if (planBEl) planBEl.value = '';
+    if (closingEl) closingEl.value = '';
+    if (statusEl) statusEl.value = '';
+    if (parkingEl) parkingEl.value = '';
+    if (tollEl) tollEl.value = '';
+    if (mealTypeEl) mealTypeEl.value = '';
+    if (actualMealEl) actualMealEl.value = '';
+    if (alsoChk) alsoChk.checked = false;
+    document.getElementById('spot-notes').value = '';
+    initSpotCostSplitUi(null);
+    applySpotModalContextMode(safeCat, { isEdit: false });
+    renderSpotHotelQuickFillPills();
+    updateDuplicateSpotHint();
+    updateSpotClosedDayConflictUi();
+  }
+
+  function prepareForNextSpotInModal(options = {}) {
+    const deps = getDeps();
+    if (!deps) return;
+    const totalDays = deps.getTripDays?.() || 1;
+    const nextDay = Math.min(Number(options.day) || deps.uiState?.activeDay || 1, totalDays);
+    const nextCategory = options.category || lastValidSpotCategory || '景點體驗';
+    resetSpotFormFieldsForNew(nextDay, nextCategory);
+    const saveAndAddBtn = document.getElementById('btn-save-spot-and-add');
+    if (saveAndAddBtn) saveAndAddBtn.classList.remove('hidden');
+    const formEl = document.getElementById('spot-form');
+    if (formEl) formEl.scrollTop = 0;
+    if (shouldAutoFocusSpotName()) {
+      setTimeout(() => document.getElementById('spot-name')?.focus(), 50);
+    }
+  }
+
   function openSpotModal(spot = null) {
     const deps = getDeps();
     if (!deps) return;
     const modal = document.getElementById('spot-modal');
     const totalDays = deps.getTripDays();
     const daySelect = document.getElementById('spot-day');
+    const saveAndAddBtn = document.getElementById('btn-save-spot-and-add');
 
     let optionsHtml = '';
     for (let dIdx = 1; dIdx <= totalDays; dIdx++) {
@@ -353,6 +837,8 @@
     }
     daySelect.innerHTML = optionsHtml;
     setCustomCategoryManagerOpen(false);
+    keepOpenAfterSpotSave = false;
+    pendingSpotCoords = null;
 
     const durationEl = document.getElementById('spot-duration-mins');
     const isFixedEl = document.getElementById('spot-is-fixed');
@@ -367,6 +853,8 @@
     const mealTypeEl = document.getElementById('spot-meal-type');
     const actualMealEl = document.getElementById('spot-actual-meal');
     if (spot) {
+      hasUserEditedSpotTime = true;
+      if (saveAndAddBtn) saveAndAddBtn.classList.add('hidden');
       document.getElementById('spot-modal-title').textContent = '編輯行程景點';
       document.getElementById('spot-edit-id').value = spot.id;
       daySelect.value = Math.min(Number(spot.day) || 1, totalDays);
@@ -405,43 +893,22 @@
         isEdit: true,
         spot,
       });
+      renderSpotHotelQuickFillPills();
+      updateDuplicateSpotHint();
+      updateSpotClosedDayConflictUi();
     } else {
-      document.getElementById('spot-modal-title').textContent = '新增行程景點';
-      document.getElementById('spot-edit-id').value = '';
-      daySelect.value = deps.uiState.activeDay;
-      document.getElementById('spot-time').value = '10:00';
-      if (durationEl) durationEl.value = '';
-      if (isFixedEl) isFixedEl.checked = false;
-      if (openTimeEl) openTimeEl.value = '';
-      if (closeTimeEl) closeTimeEl.value = '';
-      if (constraintsDetailsEl) constraintsDetailsEl.open = false;
-      const alertNoteElNew = document.getElementById('spot-alert-note');
-      const isPlanBElNew = document.getElementById('spot-is-plan-b');
-      if (alertNoteElNew) alertNoteElNew.value = '';
-      if (isPlanBElNew) isPlanBElNew.checked = false;
-      setSpotClosedDaysUi([]);
-      resetSpotRefImageDraft();
-      syncDurationPresetPills(null);
-      document.getElementById('spot-name').value = '';
-      populateSpotCategorySelect('景點體驗');
-      document.getElementById('spot-location').value = '';
-      if (planBEl) planBEl.value = '';
-      if (closingEl) closingEl.value = '';
-      if (statusEl) statusEl.value = '';
-      if (parkingEl) parkingEl.value = '';
-      if (tollEl) tollEl.value = '';
-      if (mealTypeEl) mealTypeEl.value = '';
-      if (actualMealEl) actualMealEl.value = '';
-      const alsoChkNew = document.getElementById('spot-also-dining');
-      if (alsoChkNew) alsoChkNew.checked = false;
-      document.getElementById('spot-notes').value = '';
-      initSpotCostSplitUi(null);
-      applySpotModalContextMode('景點體驗', { isEdit: false });
+      if (saveAndAddBtn) saveAndAddBtn.classList.remove('hidden');
+      const defaultDay = Math.min(Number(deps.uiState.activeDay) || 1, totalDays);
+      resetSpotFormFieldsForNew(defaultDay, '景點體驗');
     }
 
     modal.classList.remove('hidden');
     modal.classList.add('flex');
-    setTimeout(() => document.getElementById('spot-name').focus(), 50);
+    const formEl = document.getElementById('spot-form');
+    if (formEl) formEl.scrollTop = 0;
+    if (shouldAutoFocusSpotName()) {
+      setTimeout(() => document.getElementById('spot-name')?.focus(), 50);
+    }
   }
 
   function closeSpotModal() {
@@ -449,6 +916,13 @@
     if (!modal) return;
     modal.classList.add('hidden');
     modal.classList.remove('flex');
+    keepOpenAfterSpotSave = false;
+    pendingSpotCoords = null;
+    hasUserEditedSpotTime = false;
+    if (duplicateCheckTimer) {
+      clearTimeout(duplicateCheckTimer);
+      duplicateCheckTimer = null;
+    }
     resetSpotRefImageDraft();
   }
 
@@ -950,8 +1424,102 @@
       if (current.has(dayVal)) current.delete(dayVal);
       else current.add(dayVal);
       setSpotClosedDaysUi(Array.from(current));
+      updateSpotClosedDayConflictUi();
       syncSpotModalDrawerBadges();
     });
+
+    document.getElementById('btn-spot-closed-day-switch')?.addEventListener('click', (e) => {
+      const deps = getDeps();
+      const targetDay = e.currentTarget?.dataset?.targetDay;
+      const daySelect = document.getElementById('spot-day');
+      if (!targetDay || !daySelect) return;
+      daySelect.value = targetDay;
+      daySelect.dispatchEvent(new Event('change', { bubbles: true }));
+      deps?.showToast(`已改至 Day ${targetDay}`, 'info');
+    });
+
+    document.getElementById('spot-time')?.addEventListener('input', () => {
+      hasUserEditedSpotTime = true;
+    });
+    document.getElementById('spot-time')?.addEventListener('change', () => {
+      hasUserEditedSpotTime = true;
+    });
+
+    document.getElementById('spot-day')?.addEventListener('change', (e) => {
+      const isEdit = Boolean(document.getElementById('spot-edit-id')?.value);
+      const nextDay = Number(e.target.value) || 1;
+      if (!isEdit && !hasUserEditedSpotTime) {
+        const timeEl = document.getElementById('spot-time');
+        if (timeEl) timeEl.value = computeNextDefaultTimeForDay(nextDay);
+      }
+      updateSpotClosedDayConflictUi();
+    });
+
+    document.getElementById('spot-name')?.addEventListener('input', scheduleDuplicateSpotHintCheck);
+    document.getElementById('spot-name')?.addEventListener('paste', (e) => handleMapSharePaste(e, 'name'));
+    document.getElementById('spot-location')?.addEventListener('paste', (e) => handleMapSharePaste(e, 'location'));
+    document.getElementById('spot-location')?.addEventListener('input', () => {
+      pendingSpotCoords = null;
+    });
+
+    document.getElementById('spot-category')?.addEventListener('change', (e) => {
+      syncSpotCategoryQuickPills(e.target.value);
+    });
+
+    document.getElementById('spot-category-quick-pills')?.addEventListener('click', (e) => {
+      const deps = getDeps();
+      const btn = e.target.closest('[data-spot-cat-quick]');
+      if (!btn || !deps) return;
+      const targetCat = btn.dataset.spotCatQuick;
+      const selectEl = document.getElementById('spot-category');
+      if (!targetCat || !selectEl) return;
+      selectEl.value = targetCat;
+      lastValidSpotCategory = targetCat;
+      updateSpotLocationFieldState(targetCat);
+      syncSpotCategoryQuickPills(targetCat);
+      const isEdit = Boolean(document.getElementById('spot-edit-id')?.value);
+      applySpotModalContextMode(targetCat, { isEdit });
+    });
+
+    document.getElementById('spot-hotel-quickfill-wrap')?.addEventListener('click', (e) => {
+      const deps = getDeps();
+      const btn = e.target.closest('[data-spot-hotel-quickfill]');
+      if (!btn || !deps) return;
+      const idx = Number(btn.dataset.spotHotelQuickfill);
+      const hotel = hotelQuickFillItems[idx];
+      if (!hotel) return;
+      const nameEl = document.getElementById('spot-name');
+      const locEl = document.getElementById('spot-location');
+      if (nameEl) nameEl.value = hotel.name;
+      if (locEl && hotel.location) locEl.value = hotel.location;
+      pendingSpotCoords =
+        Number.isFinite(hotel.lat) && Number.isFinite(hotel.lon)
+          ? { lat: hotel.lat, lon: hotel.lon }
+          : null;
+      populateSpotCategorySelect('住宿入住');
+      applySpotModalContextMode('住宿入住', { isEdit: false });
+      updateDuplicateSpotHint();
+      deps.showToast(`已帶入酒店「${hotel.name}」`, 'success');
+    });
+
+    document.getElementById('btn-save-spot-and-add')?.addEventListener('click', () => {
+      const formEl = document.getElementById('spot-form');
+      if (!formEl) return;
+      keepOpenAfterSpotSave = true;
+      if (typeof formEl.requestSubmit === 'function') {
+        formEl.requestSubmit();
+      } else {
+        formEl.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+      }
+    });
+
+    document.getElementById('spot-form')?.addEventListener(
+      'invalid',
+      () => {
+        keepOpenAfterSpotSave = false;
+      },
+      true
+    );
 
     [
       'spot-cutoff-alert',
@@ -980,6 +1548,15 @@
     setLastValidSpotCategory,
     setEditingCustomCategoryName,
     getDraftSpotRefImage,
+    consumeKeepOpenAfterSpotSave,
+    consumePendingCoords,
+    computeNextDefaultTimeForDay,
+    parseMapShareText,
+    prepareForNextSpotInModal,
+    syncSpotCategoryQuickPills,
+    updateSpotClosedDayConflictUi,
+    updateDuplicateSpotHint,
+    renderSpotHotelQuickFillPills,
     populateSpotCategorySelect,
     updateSpotLocationFieldState,
     setCustomCategoryManagerOpen,
