@@ -21,7 +21,7 @@
   />
 
   <!-- Pre-compiled Tailwind CSS (Zero runtime JIT overhead, 100% offline-ready) -->
-  <link rel="stylesheet" href="tailwind.generated.css?v=20261230b" />
+  <link rel="stylesheet" href="tailwind.generated.css?v=20261230c" />
   <link rel="stylesheet" href="styles.css?v=20261229f" />
   <!-- html2canvas for high-resolution PNG export -->
   <script src="https://cdn.jsdelivr.net/npm/html2canvas@1.4.1/dist/html2canvas.min.js" integrity="sha384-ZZ1pncU3bQe8y31yfZdMFdSpttDoPmOZg2wguVK9almUodir1PghgT0eY7Mrty8H" crossorigin="anonymous" defer></script>
@@ -893,8 +893,19 @@
                 <div id="expense-final-total-label" class="text-xs font-semibold text-forest-sage-dark">旅程總支出（折合澳門元）</div>
                 <div id="expense-local-equivalent" class="num-display text-[11px] text-ink-muted">包含當地貨幣與所有其他幣別</div>
               </div>
-              <div id="expense-total-display" class="font-serif text-2xl sm:text-[28px] font-bold text-ink tracking-tight leading-tight whitespace-nowrap">
-                $0.00
+              <div class="flex flex-wrap items-center justify-between gap-2">
+                <div id="expense-total-display" class="font-serif text-2xl sm:text-[28px] font-bold text-ink tracking-tight leading-tight whitespace-nowrap">
+                  $0.00
+                </div>
+                <button
+                  id="btn-copy-expense-summary"
+                  type="button"
+                  title="複製各幣別小計、總額與每人分攤摘要，方便貼上群組分享"
+                  class="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl text-[11px] font-medium bg-white/90 hover:bg-forest-sage text-forest-sage-dark hover:text-white border border-forest-sage/30 transition-colors shrink-0 whitespace-nowrap"
+                >
+                  <span>📋</span>
+                  <span>複製結算</span>
+                </button>
               </div>
             </div>
 
@@ -992,12 +1003,12 @@
                   </label>
                   <input
                     id="expense-amount"
-                    type="number"
-                    min="0.01"
-                    step="any"
+                    type="text"
+                    inputmode="decimal"
+                    autocomplete="off"
                     required
-                    placeholder="0"
-                    class="num-display w-full px-3 py-2.5 rounded-xl bg-cream-100 border border-cream-300 text-sm text-ink focus:outline-none focus:border-forest-sage focus:bg-white"
+                    placeholder="0 或 1280+350"
+                    class="num-display w-full px-3 py-2.5 rounded-xl bg-cream-100 border border-cream-300 text-sm text-ink placeholder:text-ink-light focus:outline-none focus:border-forest-sage focus:bg-white"
                   />
                 </div>
                 <div class="col-span-5">
@@ -4114,7 +4125,7 @@
   <script src="trip-modal.js?v=20261227d" defer></script>
   <script src="packing.js?v=20261230b" defer></script>
   <script src="transit-ui.js?v=20261230b" defer></script>
-  <script src="expenses.js?v=20261230b" defer></script>
+  <script src="expenses.js?v=20261230c" defer></script>
   <script src="map-ui.js?v=20261212f" defer></script>
   <script src="journal.js?v=20261228e" defer></script>
   <script src="advisor.js?v=20261228b" defer></script>
