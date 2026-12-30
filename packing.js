@@ -9,12 +9,43 @@
   const app = () => window.TravelApp;
   const PACKING_CATEGORIES = ['證件與錢包', '衣物穿搭', '電子產品', '日用盥洗', '其他'];
 
+  let packingPendingOnly = false;
+
+  function renderPackingImportBar(trip) {
+    const a = app();
+    const bar = document.getElementById('packing-import-trip-bar');
+    const sel = document.getElementById('packing-import-trip-select');
+    if (!a || !bar || !sel) return;
+    const allTrips = a.getStore?.()?.trips || [];
+    const candidates = allTrips.filter(
+      (t) => t.id !== trip.id && Array.isArray(t.packing) && t.packing.length > 0
+    );
+    if (candidates.length === 0) {
+      bar.classList.add('hidden');
+      sel.innerHTML = '';
+      return;
+    }
+    const prevVal = sel.value;
+    sel.innerHTML = candidates
+      .map(
+        (t) =>
+          `<option value="${a.escapeHtml(t.id)}">${a.escapeHtml(t.name || '未命名旅程')}（${t.packing.length}項）</option>`
+      )
+      .join('');
+    if (prevVal && candidates.some((t) => t.id === prevVal)) {
+      sel.value = prevVal;
+    }
+    bar.classList.remove('hidden');
+  }
+
   function renderPacking() {
     const a = app();
     if (!a) return;
     const trip = a.getState();
     const uiState = a.getUiState();
     updateSmartPackingContextText();
+    renderPackingImportBar(trip);
+
     const total = trip.packing.length;
     const done = trip.packing.filter((i) => i.checked).length;
     const pct = total === 0 ? 0 : Math.round((done / total) * 100);
@@ -22,6 +53,14 @@
     document.getElementById('packing-progress-text').textContent = `${pct}%`;
     document.getElementById('packing-count-text').textContent = `${done} / ${total} 項已完成`;
     document.getElementById('packing-progress-bar').style.width = `${pct}%`;
+
+    const pendingBtn = document.getElementById('btn-packing-pending-only');
+    if (pendingBtn) {
+      pendingBtn.setAttribute('aria-pressed', packingPendingOnly ? 'true' : 'false');
+      pendingBtn.className = packingPendingOnly
+        ? 'px-2.5 py-1 rounded-full bg-forest-sage text-white border border-forest-sage text-[11px] font-medium transition-colors whitespace-nowrap'
+        : 'px-2.5 py-1 rounded-full bg-cream-50 text-ink-muted hover:text-forest-sage-dark border border-cream-300 text-[11px] font-medium transition-colors whitespace-nowrap';
+    }
 
     const encouragement = document.getElementById('packing-encouragement');
     if (total === 0) {
@@ -57,16 +96,24 @@
 
     // Group items by category
     const container = document.getElementById('packing-list-container');
-    const filtered =
+    let filtered =
       uiState.packingFilter === '全部'
         ? trip.packing
         : trip.packing.filter((i) => i.category === uiState.packingFilter);
+
+    if (packingPendingOnly) {
+      filtered = filtered.filter((i) => !i.checked);
+    }
 
     if (filtered.length === 0) {
       container.className = 'grid grid-cols-1';
       container.innerHTML = `
         <div class="bg-cream-50 rounded-3xl border border-dashed border-cream-300 p-10 text-center text-sm text-ink-muted">
-          目前此分類沒有行李項目，試著在上方新增一項吧！
+          ${
+            packingPendingOnly && total > 0
+              ? '太棒了！目前分類下的行李項目已全部打包完成 ✨'
+              : '目前此分類沒有行李項目，試著在上方新增一項吧！'
+          }
         </div>
       `;
       return;
@@ -80,27 +127,34 @@
     container.className = 'grid grid-cols-1 md:grid-cols-2 gap-4';
     container.innerHTML = categoriesToShow
       .map((cat) => {
-        const items = filtered.filter((i) => i.category === cat);
-        const catDone = items.filter((i) => i.checked).length;
+        const catAllItems = trip.packing.filter((i) => i.category === cat);
+        const catDone = catAllItems.filter((i) => i.checked).length;
+        // Checked items automatically sink to the bottom within each category
+        const items = filtered
+          .filter((i) => i.category === cat)
+          .slice()
+          .sort((x, y) => Number(Boolean(x.checked)) - Number(Boolean(y.checked)));
 
         return `
-          <div class="bg-cream-50 rounded-3xl border border-cream-300/90 shadow-card p-5 flex flex-col">
+          <div class="bg-cream-50 rounded-3xl border border-cream-300/90 shadow-card p-4 sm:p-5 flex flex-col">
             <div class="flex items-center justify-between pb-3 mb-3 border-b border-cream-200">
               <h3 class="font-serif text-base font-semibold text-ink">${a.escapeHtml(cat)}</h3>
               <span class="text-xs px-2.5 py-0.5 rounded-full bg-cream-200 text-ink-muted">
-                ${catDone} / ${items.length}
+                ${catDone} / ${catAllItems.length}
               </span>
             </div>
 
             <ul class="space-y-2.5 flex-1">
               ${items
-                .map(
-                  (item) => `
-                  <li class="flex items-center justify-between gap-2.5 group py-1">
-                    <label class="flex items-center gap-3 cursor-pointer flex-1 min-w-0">
+                .map((item) => {
+                  const qty = Math.max(1, Math.min(99, Number(item.qty) || 1));
+                  const safeId = a.escapeHtml(item.id);
+                  return `
+                  <li class="flex items-center justify-between gap-2 group py-1">
+                    <label class="flex items-center gap-2.5 cursor-pointer flex-1 min-w-0">
                       <input
                         type="checkbox"
-                        data-toggle-pack="${a.escapeHtml(item.id)}"
+                        data-toggle-pack="${safeId}"
                         class="forest-checkbox"
                         ${item.checked ? 'checked' : ''}
                       />
@@ -109,26 +163,42 @@
                       }">
                         ${a.escapeHtml(item.name)}
                       </span>
-                      ${
-                        Number(item.qty) > 1
-                          ? `<span class="text-[11px] px-1.5 py-0.5 rounded-md bg-cream-200 text-ink-muted shrink-0">×${a.escapeHtml(item.qty)}</span>`
-                          : ''
-                      }
                     </label>
-                    <button
-                      type="button"
-                      data-delete-pack="${a.escapeHtml(item.id)}"
-                      title="刪除項目"
-                      class="p-1 rounded-lg text-ink-light hover:text-forest-rose-dark hover:bg-forest-rose-soft sm:opacity-0 sm:group-hover:opacity-100 transition-all"
-                    >
-                      <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
-                        <line x1="18" y1="6" x2="6" y2="18" />
-                        <line x1="6" y1="6" x2="18" y2="18" />
-                      </svg>
-                    </button>
+                    <div class="flex items-center gap-1 shrink-0">
+                      <div class="inline-flex items-center rounded-lg bg-cream-100 border border-cream-300/80 overflow-hidden">
+                        <button
+                          type="button"
+                          data-pack-qty-dec="${safeId}"
+                          title="減少數量"
+                          aria-label="減少數量"
+                          ${qty <= 1 ? 'disabled' : ''}
+                          class="w-6 h-6 inline-flex items-center justify-center text-xs font-semibold text-ink-muted hover:bg-cream-200 hover:text-ink transition-colors disabled:opacity-30 disabled:pointer-events-none"
+                        >−</button>
+                        <span class="num-display min-w-[20px] text-center text-[11px] font-semibold text-ink px-0.5">${qty}</span>
+                        <button
+                          type="button"
+                          data-pack-qty-inc="${safeId}"
+                          title="增加數量"
+                          aria-label="增加數量"
+                          ${qty >= 99 ? 'disabled' : ''}
+                          class="w-6 h-6 inline-flex items-center justify-center text-xs font-semibold text-ink-muted hover:bg-forest-sage-soft hover:text-forest-sage-dark transition-colors disabled:opacity-30 disabled:pointer-events-none"
+                        >＋</button>
+                      </div>
+                      <button
+                        type="button"
+                        data-delete-pack="${safeId}"
+                        title="刪除項目"
+                        class="p-1 rounded-lg text-ink-light hover:text-forest-rose-dark hover:bg-forest-rose-soft sm:opacity-0 sm:group-hover:opacity-100 transition-all"
+                      >
+                        <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                          <line x1="18" y1="6" x2="6" y2="18" />
+                          <line x1="6" y1="6" x2="18" y2="18" />
+                        </svg>
+                      </button>
+                    </div>
                   </li>
-                `
-                )
+                `;
+                })
                 .join('')}
             </ul>
           </div>
@@ -401,6 +471,23 @@
     });
 
     document.getElementById('packing-list-container')?.addEventListener('click', (e) => {
+      const decBtn = e.target.closest('[data-pack-qty-dec]');
+      const incBtn = e.target.closest('[data-pack-qty-inc]');
+      if (decBtn || incBtn) {
+        const a = app();
+        const trip = a.getState();
+        const id = decBtn ? decBtn.dataset.packQtyDec : incBtn.dataset.packQtyInc;
+        const item = (trip.packing || []).find((i) => i.id === id);
+        if (!item) return;
+        const curQty = Math.max(1, Math.min(99, Number(item.qty) || 1));
+        const nextQty = decBtn ? Math.max(1, curQty - 1) : Math.min(99, curQty + 1);
+        if (nextQty === curQty) return;
+        item.qty = nextQty;
+        a.saveState();
+        renderPacking();
+        return;
+      }
+
       const delBtn = e.target.closest('[data-delete-pack]');
       if (!delBtn) return;
       const a = app();
@@ -435,6 +522,49 @@
           a.showToast('已復原該行李項目', 'success');
         },
       });
+    });
+
+    document.getElementById('btn-packing-pending-only')?.addEventListener('click', () => {
+      packingPendingOnly = !packingPendingOnly;
+      renderPacking();
+    });
+
+    document.getElementById('btn-packing-import-trip')?.addEventListener('click', () => {
+      const a = app();
+      const trip = a.getState();
+      const sel = document.getElementById('packing-import-trip-select');
+      const sourceTripId = sel?.value;
+      if (!sourceTripId) return;
+      const sourceTrip = (a.getStore?.()?.trips || []).find((t) => t.id === sourceTripId);
+      if (!sourceTrip || !Array.isArray(sourceTrip.packing) || sourceTrip.packing.length === 0) {
+        a.showToast('所選旅程沒有可匯入的行李項目', 'info');
+        return;
+      }
+      const existingNames = new Set(
+        (trip.packing || []).map((i) => String(i.name || '').trim().toLowerCase())
+      );
+      let addedCount = 0;
+      for (const src of sourceTrip.packing) {
+        const cleanName = String(src.name || '').trim();
+        if (!cleanName || existingNames.has(cleanName.toLowerCase())) continue;
+        existingNames.add(cleanName.toLowerCase());
+        trip.packing.push({
+          id: a.uid('pack'),
+          name: cleanName,
+          category: PACKING_CATEGORIES.includes(src.category) ? src.category : '其他',
+          qty: Math.max(1, Math.min(99, Number(src.qty) || 1)),
+          checked: false,
+        });
+        addedCount++;
+      }
+      if (addedCount === 0) {
+        a.showToast(`「${sourceTrip.name || '過往旅程'}」的項目已全數存在於目前清單中`, 'info');
+        return;
+      }
+      a.saveState();
+      a.renderTripHeader();
+      renderPacking();
+      a.showToast(`已從「${sourceTrip.name || '過往旅程'}」匯入 ${addedCount} 項行李（已重設為未勾選）`, 'success');
     });
 
     document.getElementById('btn-uncheck-all-packing')?.addEventListener('click', () => {

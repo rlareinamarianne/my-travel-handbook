@@ -330,7 +330,7 @@ select.safari-field {
 @media (max-width: 1023.98px) {
   .safari-field:not(#trip-switcher-select):not(#day-select-dropdown),
   input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="color"]):not([type="file"]):not(#trip-title-input):not(#trip-start-date):not(#trip-end-date),
-  select:not(#trip-switcher-select):not(#day-select-dropdown),
+  select:not(#trip-switcher-select):not(#day-select-dropdown):not([data-quick-move-day]):not(#packing-import-trip-select),
   textarea {
     font-size: 16px;
   }
