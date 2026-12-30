@@ -17,8 +17,157 @@
     其他: { color: 'bg-cream-300', soft: 'bg-cream-200', text: 'text-ink-muted' },
   };
 
+  const LAST_EXPENSE_PREFS_KEY = 'travel_handbook_last_expense_prefs_v1';
+
   let expenseFareCalcMode = 'same';
   let expenseFareCalcRule = 'general';
+  let hasUserPickedExpenseCategory = false;
+
+  function loadLastExpensePrefs(tripId) {
+    if (!tripId) return null;
+    try {
+      const raw = localStorage.getItem(LAST_EXPENSE_PREFS_KEY);
+      if (!raw) return null;
+      const parsed = JSON.parse(raw);
+      return parsed && typeof parsed === 'object' ? parsed[tripId] || null : null;
+    } catch {
+      return null;
+    }
+  }
+
+  function saveLastExpensePrefs(tripId, { method = '', currency = '' } = {}) {
+    if (!tripId) return;
+    try {
+      const raw = localStorage.getItem(LAST_EXPENSE_PREFS_KEY);
+      const parsed = raw ? JSON.parse(raw) : {};
+      const storeObj = parsed && typeof parsed === 'object' ? parsed : {};
+      storeObj[tripId] = {
+        method: String(method || '').trim(),
+        currency: String(currency || '').trim(),
+      };
+      localStorage.setItem(LAST_EXPENSE_PREFS_KEY, JSON.stringify(storeObj));
+    } catch {
+      // Ignore storage quota/private mode errors
+    }
+  }
+
+  function normalizeArithmeticInput(rawExpr) {
+    return String(rawExpr ?? '')
+      .trim()
+      .replace(/[＋]/g, '+')
+      .replace(/[－—–]/g, '-')
+      .replace(/[×✕＊]/g, '*')
+      .replace(/[÷／]/g, '/')
+      .replace(/[（]/g, '(')
+      .replace(/[）]/g, ')')
+      .replace(/[,，\s]/g, '');
+  }
+
+  function hasArithmeticOperator(rawExpr) {
+    const s = normalizeArithmeticInput(rawExpr);
+    if (!s) return false;
+    return /[+*/()]/.test(s) || /.+-/.test(s);
+  }
+
+  /**
+   * Pure recursive-descent arithmetic evaluator (no eval / no Function).
+   * Supports +, -, *, /, parentheses, unary +/-, and decimals.
+   * Returns a positive number rounded to 2 decimal places, or null if invalid.
+   */
+  function evaluateSafeArithmetic(rawExpr) {
+    const s = normalizeArithmeticInput(rawExpr);
+    if (!s || s.length > 80) return null;
+    if (!/^[0-9.+\-*/()]+$/.test(s)) return null;
+
+    let pos = 0;
+
+    function parseExpression() {
+      let left = parseTerm();
+      if (left === null) return null;
+      while (pos < s.length && (s[pos] === '+' || s[pos] === '-')) {
+        const op = s[pos++];
+        const right = parseTerm();
+        if (right === null) return null;
+        left = op === '+' ? left + right : left - right;
+      }
+      return left;
+    }
+
+    function parseTerm() {
+      let left = parseFactor();
+      if (left === null) return null;
+      while (pos < s.length && (s[pos] === '*' || s[pos] === '/')) {
+        const op = s[pos++];
+        const right = parseFactor();
+        if (right === null) return null;
+        if (op === '/') {
+          if (right === 0) return null;
+          left = left / right;
+        } else {
+          left = left * right;
+        }
+      }
+      return left;
+    }
+
+    function parseFactor() {
+      if (pos >= s.length) return null;
+      if (s[pos] === '+') {
+        pos++;
+        return parseFactor();
+      }
+      if (s[pos] === '-') {
+        pos++;
+        const val = parseFactor();
+        return val === null ? null : -val;
+      }
+      if (s[pos] === '(') {
+        pos++;
+        const val = parseExpression();
+        if (val === null || s[pos] !== ')') return null;
+        pos++;
+        return val;
+      }
+      const start = pos;
+      let dotCount = 0;
+      while (pos < s.length && (/[0-9]/.test(s[pos]) || s[pos] === '.')) {
+        if (s[pos] === '.') dotCount++;
+        pos++;
+      }
+      if (pos === start || dotCount > 1) return null;
+      const numStr = s.slice(start, pos);
+      if (numStr === '.') return null;
+      const num = Number(numStr);
+      return Number.isFinite(num) ? num : null;
+    }
+
+    const result = parseExpression();
+    if (result === null || pos !== s.length || !Number.isFinite(result) || result <= 0) {
+      return null;
+    }
+    return Math.round(result * 100) / 100;
+  }
+
+  function inferExpenseCategoryFromTitle(rawTitle) {
+    const t = String(rawTitle || '').trim();
+    if (!t) return null;
+    if (/酒店|飯店|饭店|民宿|旅館|旅馆|住宿|房費|房费|青旅|溫泉旅館|hotel|hostel|airbnb/i.test(t)) {
+      return '住宿飯店';
+    }
+    if (/地鐵|地铁|捷運|捷运|高鐵|高铁|火車|火车|巴士|公車|公车|的士|計程車|计程车|打車|打车|機票|机票|機場|机场|交通卡|西瓜卡|suica|icoca|八達通|船票|停車|停车|過路費|过路费|油費|油费|租車|租车|uber|taxi|metro|train|bus|車資|车资/i.test(t)) {
+      return '交通移動';
+    }
+    if (/門票|门票|入場|入场|展覽|展览|博物館|博物馆|樂園|乐园|景點|景点|體驗|体验|和服|纜車|缆车|展望台|觀光|观光|ticket|museum|pass|周遊券/i.test(t)) {
+      return '門票體驗';
+    }
+    if (/伴手禮|伴手礼|手信|藥妝|药妆|百貨|百货|購物|购物|衣服|鞋|袋|包|免稅|免税|超市|唐吉訶德|紀念品|纪念品|outlet|shopping|買|买/i.test(t)) {
+      return '伴手禮購物';
+    }
+    if (/拉麵|拉面|咖啡|cafe|coffee|餐廳|餐厅|居酒屋|燒肉|烧肉|壽司|寿司|火鍋|火锅|麵|面|茶|甜點|甜品|麵包|面包|便利店|早餐|午餐|晚餐|宵夜|飲料|饮料|奶茶|雪糕|冰|食|吃|餐|ramen|meal|food|lunch|dinner|breakfast/i.test(t)) {
+      return '餐飲美食';
+    }
+    return null;
+  }
 
   function updateQuickConvertDisplay() {
     const a = app();
@@ -47,16 +196,27 @@
     }
 
     if (!previewEl) return;
-    const amt = Number(amtInput.value) || 0;
-
+    const rawVal = amtInput.value;
+    const isExpr = hasArithmeticOperator(rawVal);
+    const amt = evaluateSafeArithmetic(rawVal) || 0;
     const home = a.getHomeCurrency();
-    if (amt > 0 && cur !== home) {
-      const convertedHome = amt * a.getRateToHome(cur);
-      previewEl.textContent = `約 ${a.formatCurrency(convertedHome)}`;
-      previewEl.classList.remove('hidden');
-    } else {
-      previewEl.classList.add('hidden');
+
+    if (amt > 0) {
+      const bits = [];
+      if (isExpr) {
+        bits.push(`= ${a.formatMoney(amt, cur)}`);
+      }
+      if (cur !== home) {
+        const convertedHome = amt * a.getRateToHome(cur);
+        bits.push(`約 ${a.formatCurrency(convertedHome)}`);
+      }
+      if (bits.length > 0) {
+        previewEl.textContent = bits.join(' · ');
+        previewEl.classList.remove('hidden');
+        return;
+      }
     }
+    previewEl.classList.add('hidden');
   }
 
   function renderCurrencyControls() {
@@ -151,13 +311,22 @@
         .map((opt) => `<option value="${opt.code}">${opt.label}</option>`)
         .join('');
 
-      const preferredDefault = local !== home ? local : home;
+      const savedPrefs = loadLastExpensePrefs(trip.id);
+      const savedCur = savedPrefs?.currency && addedCodes.has(savedPrefs.currency) ? savedPrefs.currency : '';
+      const preferredDefault = savedCur || (local !== home ? local : home);
       if (tripChanged || defaultCurChanged || !prevVal || !addedCodes.has(prevVal)) {
-        expCurSel.value = preferredDefault;
+        expCurSel.value = defaultCurChanged && !tripChanged ? (local !== home ? local : home) : preferredDefault;
         uiState.lastExpenseCurrencyTripId = trip.id;
         uiState.lastExpenseDefaultCurrency = local;
       } else {
         expCurSel.value = prevVal;
+      }
+
+      if (tripChanged && savedPrefs?.method) {
+        const methodSel = document.getElementById('expense-method');
+        if (methodSel && Array.from(methodSel.options).some((o) => o.value === savedPrefs.method)) {
+          methodSel.value = savedPrefs.method;
+        }
       }
     }
 
@@ -540,6 +709,7 @@
     const a = app();
     if (!a) return;
     const trip = a.getState();
+    hasUserPickedExpenseCategory = false;
     const editIdEl = document.getElementById('expense-edit-id');
     if (editIdEl) editIdEl.value = '';
     const dateEl = document.getElementById('expense-date');
@@ -548,12 +718,135 @@
     if (titleEl) titleEl.value = '';
     const amtEl = document.getElementById('expense-amount');
     if (amtEl) amtEl.value = '';
+    const savedPrefs = loadLastExpensePrefs(trip.id);
+    if (savedPrefs?.currency) {
+      const curSel = document.getElementById('expense-currency');
+      if (curSel && Array.from(curSel.options).some((o) => o.value === savedPrefs.currency)) {
+        curSel.value = savedPrefs.currency;
+      }
+    }
+    if (savedPrefs?.method) {
+      const methodSel = document.getElementById('expense-method');
+      if (methodSel && Array.from(methodSel.options).some((o) => o.value === savedPrefs.method)) {
+        methodSel.value = savedPrefs.method;
+      }
+    }
     const formTitleEl = document.getElementById('expense-form-title');
     if (formTitleEl) formTitleEl.textContent = '新增一筆旅費';
     const submitBtn = document.getElementById('btn-submit-expense');
     if (submitBtn) submitBtn.textContent = '＋ 記帳';
     document.getElementById('btn-cancel-expense-edit')?.classList.add('hidden');
     updateExpenseFormPreview();
+  }
+
+  function buildExpenseSettlementText(trip = null) {
+    const a = app();
+    if (!a) return '';
+    const activeTrip = trip || a.getState();
+    const list = Array.isArray(activeTrip?.expenses) ? activeTrip.expenses : [];
+    if (list.length === 0) return '';
+
+    const CURRENCIES = a.CURRENCIES || {};
+    const home = a.getHomeCurrency();
+    const homeName = CURRENCIES[home]?.name || home;
+    const local = a.getLocalCurrency();
+    const travelers = a.normalizeTripTravelers(activeTrip);
+
+    const byCurrency = new Map();
+    const byCategoryHome = new Map();
+    let totalHome = 0;
+
+    for (const item of list) {
+      const code = CURRENCIES[item.currency] ? item.currency : local;
+      const amt = Number(item.amount) || 0;
+      const homeVal = a.getExpenseInHomeCurrency(item);
+      totalHome += homeVal;
+      const prevCur = byCurrency.get(code) || { raw: 0, homeVal: 0 };
+      prevCur.raw += amt;
+      prevCur.homeVal += homeVal;
+      byCurrency.set(code, prevCur);
+
+      const cat = item.category || '其他';
+      byCategoryHome.set(cat, (byCategoryHome.get(cat) || 0) + homeVal);
+    }
+
+    const lines = [];
+    const dateSpan =
+      activeTrip.startDate && activeTrip.endDate
+        ? `（${activeTrip.startDate} ～ ${activeTrip.endDate}）`
+        : '';
+    lines.push(`💰 ${activeTrip.name || '旅程'}｜旅費結算摘要${dateSpan}`);
+    lines.push(`共 ${list.length} 筆支出`);
+
+    const orderedCodes = Array.from(byCurrency.keys()).sort((c1, c2) => {
+      if (c1 === local) return -1;
+      if (c2 === local) return 1;
+      if (c1 === home) return -1;
+      if (c2 === home) return 1;
+      return c1.localeCompare(c2);
+    });
+
+    if (orderedCodes.length > 0) {
+      lines.push('');
+      lines.push('【各幣別小計】');
+      for (const code of orderedCodes) {
+        const entry = byCurrency.get(code);
+        const rawStr = a.formatMoney(entry.raw, code);
+        if (code !== home) {
+          lines.push(`· ${code}：${rawStr}（約 ${a.formatMoney(entry.homeVal, home)}）`);
+        } else {
+          lines.push(`· ${code}：${rawStr}`);
+        }
+      }
+    }
+
+    lines.push('');
+    lines.push(`【總計（折合${homeName}）】${a.formatMoney(totalHome, home)}`);
+    if (travelers.total > 1) {
+      const perPerson = totalHome / travelers.total;
+      lines.push(`👥 全團 ${travelers.total} 人 · 平均每人約 ${a.formatMoney(perPerson, home)}`);
+    }
+
+    const catEntries = Array.from(byCategoryHome.entries())
+      .filter(([, v]) => v > 0)
+      .sort((x, y) => y[1] - x[1]);
+    if (catEntries.length > 0) {
+      lines.push('');
+      lines.push('【分類支出】');
+      for (const [cat, val] of catEntries) {
+        const label = cat === '住宿飯店' ? '酒店住宿' : cat;
+        lines.push(`· ${label}：${a.formatMoney(val, home)}`);
+      }
+    }
+
+    return lines.join('\n');
+  }
+
+  async function copyExpenseSettlementSummary() {
+    const a = app();
+    if (!a) return;
+    const summary = buildExpenseSettlementText();
+    if (!summary) {
+      a.showToast('目前尚未記錄任何旅費，無法複製結算摘要', 'info');
+      return;
+    }
+    try {
+      if (navigator.clipboard && window.isSecureContext) {
+        await navigator.clipboard.writeText(summary);
+      } else {
+        const ta = document.createElement('textarea');
+        ta.value = summary;
+        ta.style.position = 'fixed';
+        ta.style.opacity = '0';
+        document.body.appendChild(ta);
+        ta.select();
+        document.execCommand('copy');
+        document.body.removeChild(ta);
+      }
+      a.showToast('已複製旅費結算摘要，可直接貼上分享 📋', 'success');
+    } catch {
+      a.showToast('複製失敗，請確認瀏覽器剪貼簿權限', 'error');
+    }
   }
 
   function prefillExpenseForm({ title = '', date = '', category = '', amount = '' } = {}) {
@@ -890,7 +1183,30 @@
 
     document.getElementById('quick-convert-input')?.addEventListener('input', updateQuickConvertDisplay);
     document.getElementById('expense-amount')?.addEventListener('input', updateExpenseFormPreview);
+    document.getElementById('expense-amount')?.addEventListener('blur', (e) => {
+      const raw = e.target.value;
+      if (hasArithmeticOperator(raw)) {
+        const val = evaluateSafeArithmetic(raw);
+        if (val !== null) {
+          e.target.value = String(val);
+          updateExpenseFormPreview();
+        }
+      }
+    });
     document.getElementById('expense-currency')?.addEventListener('change', updateExpenseFormPreview);
+    document.getElementById('expense-category')?.addEventListener('change', () => {
+      hasUserPickedExpenseCategory = true;
+    });
+    document.getElementById('expense-title')?.addEventListener('input', (e) => {
+      const isEdit = Boolean(document.getElementById('expense-edit-id')?.value);
+      if (isEdit || hasUserPickedExpenseCategory) return;
+      const inferred = inferExpenseCategoryFromTitle(e.target.value);
+      const catEl = document.getElementById('expense-category');
+      if (inferred && catEl && Array.from(catEl.options).some((o) => o.value === inferred)) {
+        catEl.value = inferred;
+      }
+    });
+    document.getElementById('btn-copy-expense-summary')?.addEventListener('click', copyExpenseSettlementSummary);
 
     // Expenses: Budget, Add/Edit, Delete, Filter
     let budgetInputTimer = null;
@@ -913,12 +1229,13 @@
       const currency = document.getElementById('expense-currency')?.value || a.getHomeCurrency();
       const rateToHome = a.getRateToHome(currency);
 
-      const parsedAmt = Number(document.getElementById('expense-amount').value);
+      const rawAmountInput = document.getElementById('expense-amount').value;
+      const evaluatedAmt = evaluateSafeArithmetic(rawAmountInput);
       const expenseData = {
         date: document.getElementById('expense-date').value,
         category: document.getElementById('expense-category').value,
         title: document.getElementById('expense-title').value.trim(),
-        amount: Number.isFinite(parsedAmt) && parsedAmt > 0 ? Math.round(parsedAmt * 100) / 100 : 0,
+        amount: evaluatedAmt !== null ? evaluatedAmt : 0,
         currency,
         rateToHome,
         method: document.getElementById('expense-method').value,
@@ -926,9 +1243,11 @@
 
       if (!expenseData.title) return;
       if (!expenseData.amount) {
-        a.showToast('請輸入大於 0 的有效金額', 'error');
+        a.showToast('請輸入大於 0 的有效金額或算式（例如 1280+350）', 'error');
         return;
       }
+
+      saveLastExpensePrefs(trip.id, { method: expenseData.method, currency: expenseData.currency });
 
       if (editId) {
         const idx = trip.expenses.findIndex((item) => item.id === editId);
@@ -939,6 +1258,7 @@
         resetExpenseForm();
       } else {
         trip.expenses.push({ id: a.uid('exp'), ...expenseData });
+        hasUserPickedExpenseCategory = false;
         document.getElementById('expense-title').value = '';
         document.getElementById('expense-amount').value = '';
         updateExpenseFormPreview();
@@ -974,6 +1294,7 @@
       if (editBtn) {
         const item = trip.expenses.find((x) => x.id === editBtn.dataset.editExpense);
         if (!item) return;
+        hasUserPickedExpenseCategory = true;
         document.getElementById('expense-edit-id').value = item.id;
         document.getElementById('expense-date').value = item.date || trip.startDate;
         document.getElementById('expense-category').value = item.category || '餐飲美食';
@@ -994,7 +1315,9 @@
         document.getElementById('btn-submit-expense').textContent = '更新';
         document.getElementById('btn-cancel-expense-edit').classList.remove('hidden');
         updateExpenseFormPreview();
-        document.getElementById('expense-title').focus();
+        if (window.matchMedia?.('(pointer: fine)')?.matches && window.innerWidth >= 768) {
+          document.getElementById('expense-title').focus();
+        }
         return;
       }
 
@@ -1097,6 +1420,10 @@
 
   window.TravelExpenses = {
     EXPENSE_CATEGORIES,
+    evaluateSafeArithmetic,
+    inferExpenseCategoryFromTitle,
+    buildExpenseSettlementText,
+    copyExpenseSettlementSummary,
     render: renderExpenses,
     renderCurrencyControls,
     updateQuickConvertDisplay,

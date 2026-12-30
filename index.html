@@ -21,7 +21,7 @@
   />
 
   <!-- Pre-compiled Tailwind CSS (Zero runtime JIT overhead, 100% offline-ready) -->
-  <link rel="stylesheet" href="tailwind.generated.css?v=20261230b" />
+  <link rel="stylesheet" href="tailwind.generated.css?v=20261230c" />
   <link rel="stylesheet" href="styles.css?v=20261229f" />
   <!-- html2canvas for high-resolution PNG export -->
   <script src="https://cdn.jsdelivr.net/npm/html2canvas@1.4.1/dist/html2canvas.min.js" integrity="sha384-ZZ1pncU3bQe8y31yfZdMFdSpttDoPmOZg2wguVK9almUodir1PghgT0eY7Mrty8H" crossorigin="anonymous" defer></script>
@@ -898,8 +898,8 @@
               </div>
             </div>
 
-            <!-- Budget Progress -->
-            <div class="space-y-1.5">
+            <!-- Budget Progress & One-Click Settlement Copy -->
+            <div class="space-y-2">
               <div class="flex items-center justify-between text-xs gap-2">
                 <span id="budget-status-label" class="text-ink-muted">預算使用進度</span>
                 <span id="budget-remaining-text" class="num-display font-medium text-forest-sage-dark whitespace-nowrap">尚餘 $0.00</span>
@@ -910,6 +910,17 @@
                   class="h-full rounded-full bg-forest-sage transition-all duration-500"
                   style="width: 0%"
                 ></div>
+              </div>
+              <div class="flex justify-end pt-1">
+                <button
+                  id="btn-copy-expense-summary"
+                  type="button"
+                  title="複製各幣別小計、總額與每人分攤摘要，方便貼上群組分享"
+                  class="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl text-[11px] font-medium bg-cream-100 hover:bg-forest-sage text-forest-sage-dark hover:text-white border border-forest-sage/30 transition-colors whitespace-nowrap"
+                >
+                  <span>📋</span>
+                  <span>複製結算摘要</span>
+                </button>
               </div>
             </div>
           </div>
@@ -992,12 +1003,12 @@
                   </label>
                   <input
                     id="expense-amount"
-                    type="number"
-                    min="0.01"
-                    step="any"
+                    type="text"
+                    inputmode="decimal"
+                    autocomplete="off"
                     required
-                    placeholder="0"
-                    class="num-display w-full px-3 py-2.5 rounded-xl bg-cream-100 border border-cream-300 text-sm text-ink focus:outline-none focus:border-forest-sage focus:bg-white"
+                    placeholder="0 或 1280+350"
+                    class="num-display w-full px-3 py-2.5 rounded-xl bg-cream-100 border border-cream-300 text-sm text-ink placeholder:text-ink-light focus:outline-none focus:border-forest-sage focus:bg-white"
                   />
                 </div>
                 <div class="col-span-5">
@@ -4114,7 +4125,7 @@
   <script src="trip-modal.js?v=20261227d" defer></script>
   <script src="packing.js?v=20261230b" defer></script>
   <script src="transit-ui.js?v=20261230b" defer></script>
-  <script src="expenses.js?v=20261230b" defer></script>
+  <script src="expenses.js?v=20261230c" defer></script>
   <script src="map-ui.js?v=20261212f" defer></script>
   <script src="journal.js?v=20261228e" defer></script>
   <script src="advisor.js?v=20261228b" defer></script>
