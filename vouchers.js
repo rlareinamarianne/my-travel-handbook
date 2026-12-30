@@ -1758,7 +1758,7 @@
     modal.classList.remove('hidden');
     modal.classList.add('flex');
 
-    if (focusSmartPaste) {
+    if (focusSmartPaste && window.matchMedia?.('(pointer: fine)')?.matches && window.innerWidth >= 768) {
       setTimeout(() => document.getElementById('voucher-smart-paste-input')?.focus(), 60);
     }
   }
@@ -1985,7 +1985,7 @@
       const body = document.getElementById('voucher-smart-paste-body');
       const willOpen = body?.classList.contains('hidden');
       setSmartPasteExpanded(Boolean(willOpen));
-      if (willOpen) {
+      if (willOpen && window.matchMedia?.('(pointer: fine)')?.matches && window.innerWidth >= 768) {
         setTimeout(() => document.getElementById('voucher-smart-paste-input')?.focus(), 40);
       }
     });

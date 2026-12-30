@@ -1001,14 +1001,38 @@
       const delBtn = e.target.closest('[data-delete-expense]');
       if (delBtn) {
         const id = delBtn.dataset.deleteExpense;
-        trip.expenses = trip.expenses.filter((x) => x.id !== id);
+        const origIdx = trip.expenses.findIndex((x) => x.id === id);
+        if (origIdx === -1) return;
+        const removedItem = JSON.parse(JSON.stringify(trip.expenses[origIdx]));
+        const targetTripId = trip.id;
+        let undone = false;
+
+        trip.expenses.splice(origIdx, 1);
         if (document.getElementById('expense-edit-id').value === id) {
           resetExpenseForm();
         }
         a.saveState();
         a.renderTripHeader();
         renderExpenses();
-        a.showToast('已刪除該筆旅費紀錄', 'info');
+        a.showToast(`已刪除「${removedItem.title || '旅費紀錄'}」`, 'info', {
+          actionLabel: '復原',
+          durationMs: 5500,
+          onAction: () => {
+            if (undone) return;
+            undone = true;
+            const activeTrip = a.getState();
+            if (!activeTrip || activeTrip.id !== targetTripId) return;
+            if (!Array.isArray(activeTrip.expenses)) activeTrip.expenses = [];
+            if (!activeTrip.expenses.some((x) => x.id === removedItem.id)) {
+              const insertAt = Math.min(origIdx, activeTrip.expenses.length);
+              activeTrip.expenses.splice(insertAt, 0, removedItem);
+            }
+            a.saveState();
+            a.renderTripHeader();
+            renderExpenses();
+            a.showToast('已復原該筆旅費紀錄', 'success');
+          },
+        });
       }
     });
 

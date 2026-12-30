@@ -895,11 +895,41 @@
       return;
     }
 
+    let upNextSpotId = null;
+    let upNextState = '';
+    const activeDayIso = getIsoDateForDay(uiState.activeDay);
+    if (activeDayIso) {
+      const now = new Date();
+      const todayIso = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+      if (activeDayIso === todayIso) {
+        const nowMins = now.getHours() * 60 + now.getMinutes();
+        for (const s of displaySpots) {
+          if (s.completed || isPlanBSpot(s)) continue;
+          const sStart = parseTimeToMinutes(s.time);
+          if (sStart === null) continue;
+          const sStay = window.TravelRouting?.parseStayMinutes
+            ? window.TravelRouting.parseStayMinutes(s, trip)
+            : (normalizeDurationMins(s.durationMins) ?? 60);
+          if (nowMins >= sStart && nowMins < sStart + sStay) {
+            upNextSpotId = s.id;
+            upNextState = 'now';
+            break;
+          }
+          if (sStart > nowMins) {
+            upNextSpotId = s.id;
+            upNextState = 'next';
+            break;
+          }
+        }
+      }
+    }
+
     timelineEl.className = 'relative space-y-4 timeline-rail';
     timelineEl.innerHTML = displaySpots
       .map((spot, idx) => {
         const meta = getSpotCategoryMeta(spot.category);
         const isCompleted = Boolean(spot.completed);
+        const isUpNext = Boolean(upNextSpotId && spot.id === upNextSpotId);
         const needsLoc = spotNeedsLocation(spot);
         const isIntercityCard = isFlightOrIntercitySpot(spot);
         const showIntercityLocation =
@@ -966,14 +996,14 @@
           .filter(Boolean)
           .join('');
         return `
-          <article class="relative pl-9 sm:pl-12 group min-w-0 ${isPlanBSpot(spot) ? 'opacity-80' : ''}" data-spot-card="${safeSpotId}">
+          <article class="relative pl-9 sm:pl-12 group min-w-0 ${isPlanBSpot(spot) ? 'opacity-80' : ''}" data-spot-card="${safeSpotId}"${isUpNext ? ` data-up-next-spot="${upNextState}"` : ''}>
             <!-- Timeline Dot -->
-            <div class="absolute left-[7px] sm:left-[11px] top-4 w-[18px] h-[18px] rounded-full ${isCompleted ? 'bg-forest-sage border-2 border-forest-sage text-white' : 'bg-cream-50 border-2 border-cream-300'} flex items-center justify-center z-10 transition-colors">
+            <div class="absolute left-[7px] sm:left-[11px] top-4 w-[18px] h-[18px] rounded-full ${isCompleted ? 'bg-forest-sage border-2 border-forest-sage text-white' : isUpNext ? 'bg-forest-sage-soft border-2 border-forest-sage ring-2 ring-forest-sage/25' : 'bg-cream-50 border-2 border-cream-300'} flex items-center justify-center z-10 transition-colors">
               ${isCompleted ? '<span class="text-[10px] font-bold leading-none">✓</span>' : `<span class="w-2.5 h-2.5 rounded-full ${meta.dot}"></span>`}
             </div>
 
             <!-- Card -->
-            <div class="rounded-2xl ${isCompleted ? 'bg-forest-sage-soft/35 border-forest-sage/30' : 'bg-cream-100/65 hover:bg-cream-100 border-cream-300/80'} border p-3.5 sm:p-4 transition-all">
+            <div class="rounded-2xl ${isCompleted ? 'bg-forest-sage-soft/35 border-forest-sage/30' : isUpNext ? 'bg-cream-50 border-forest-sage/60 ring-2 ring-forest-sage/20 shadow-xs' : 'bg-cream-100/65 hover:bg-cream-100 border-cream-300/80'} border p-3.5 sm:p-4 transition-all">
               <!-- Tier 1: Compact Meta Row (Drag + Checkbox + Time + Category) & Actions -->
               <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
                 <div class="flex flex-wrap items-center gap-1.5 min-w-0 flex-1">
@@ -1007,6 +1037,11 @@
                   <span class="text-[11px] font-medium px-2 py-0.5 rounded-full ${meta.bg} ${meta.text}">
                     ${escapeHtml(spot.category || '景點體驗')}
                   </span>
+                  ${
+                    isUpNext
+                      ? `<span class="inline-flex items-center gap-0.5 text-[10px] font-semibold px-2 py-0.5 rounded-full bg-forest-sage text-white shadow-xs">${upNextState === 'now' ? '🟢 進行中' : '✨ 下一站'}</span>`
+                      : ''
+                  }
                   ${
                     spot.mealType
                       ? `<span class="text-[10px] font-medium px-2 py-0.5 rounded-full bg-forest-ochre-soft text-forest-ochre-dark border border-forest-ochre/25">🍽️ ${escapeHtml(spot.mealType)}</span>`

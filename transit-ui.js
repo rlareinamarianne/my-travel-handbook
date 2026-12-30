@@ -117,7 +117,9 @@
 
     modal.classList.remove('hidden');
     modal.classList.add('flex');
-    document.getElementById('transit-board-station')?.focus();
+    if (window.matchMedia?.('(pointer: fine)')?.matches && window.innerWidth >= 768) {
+      document.getElementById('transit-board-station')?.focus();
+    }
   }
 
   function closeTransitLegModal() {
