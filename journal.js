@@ -2329,6 +2329,105 @@
       scheduleDebouncedJournalPageRender(220);
     });
 
+    // One-Click Auto-Fill Daily Weather & Draft Summary from Itinerary + Weather Cache
+    document.getElementById('btn-journal-auto-fill-meta')?.addEventListener('click', () => {
+      const a = app();
+      if (!a || activeJournalDay < 1) return;
+      const trip = a.getState();
+      const dayData = ensureDayJournalData(activeJournalDay);
+
+      // 1. Weather from cached forecast (WMO code -> sunny / cloudy / rainy / breeze)
+      const forecast = window.TravelWeather?.getWeatherForDay?.(trip, activeJournalDay);
+      let weatherUpdated = false;
+      if (forecast && Number.isFinite(Number(forecast.code))) {
+        const code = Number(forecast.code);
+        if (code <= 1) dayData.weather = 'sunny';
+        else if (code <= 3 || (code >= 45 && code <= 48)) dayData.weather = 'cloudy';
+        else if (code >= 51) dayData.weather = 'rainy';
+        else dayData.weather = 'breeze';
+        dayData.weatherManual = true;
+        weatherUpdated = true;
+      } else if (!dayData.weather) {
+        dayData.weather = 'sunny';
+        dayData.weatherManual = true;
+      }
+
+      // 2. Draft concise one-line summary from day's spots (completed spots first, fallback to main spots)
+      const daySpots = (trip.itinerary || []).filter(
+        (s) => Number(s.day) === Number(activeJournalDay) && !s.isPlanB && String(s.name || '').trim()
+      );
+      const completed = daySpots.filter((s) => s.completed);
+      const source = completed.length > 0 ? completed : daySpots;
+      const names = source
+        .map((s) => String(s.name || '').trim())
+        .filter((n, idx, arr) => n && arr.indexOf(n) === idx)
+        .slice(0, 3);
+
+      let draftSummary = '';
+      if (names.length === 1) {
+        draftSummary = `走訪${names[0]}，度過悠閒自在的一天。`;
+      } else if (names.length === 2) {
+        draftSummary = `走訪${names[0]}與${names[1]}，留下滿滿旅途回憶。`;
+      } else if (names.length >= 3) {
+        draftSummary = `依序造訪${names[0]}、${names[1]}與${names[2]}，充實又難忘。`;
+      } else {
+        draftSummary = `Day ${activeJournalDay} 漫步放空，細細感受旅途中的風景。`;
+      }
+      dayData.summary = draftSummary.slice(0, 60);
+
+      a.saveState();
+      renderDayMetaControls();
+      renderJournalPage();
+      a.showToast(
+        weatherUpdated ? '已自動帶入當日預報天氣與一句話總結 ✨' : '已依當日行程自動草擬一句話總結 ✨',
+        'success'
+      );
+    });
+
+    // Safe Mobile Horizontal Swipe to Turn Journal Pages
+    const journalSwipeRoot = document.getElementById('journal-canvas-preview') || document.getElementById('journal-preview-shell');
+    if (journalSwipeRoot) {
+      let sx = 0;
+      let sy = 0;
+      let st = 0;
+      let ignoreSwipe = false;
+      journalSwipeRoot.addEventListener(
+        'touchstart',
+        (e) => {
+          if (e.touches.length !== 1) {
+            ignoreSwipe = true;
+            return;
+          }
+          const target = e.target;
+          if (target?.closest?.('input, textarea, select, button, a, [data-placed-sticker-id], .sticker-delete-btn')) {
+            ignoreSwipe = true;
+            return;
+          }
+          ignoreSwipe = false;
+          sx = e.touches[0].clientX;
+          sy = e.touches[0].clientY;
+          st = Date.now();
+        },
+        { passive: true }
+      );
+      journalSwipeRoot.addEventListener(
+        'touchend',
+        (e) => {
+          if (ignoreSwipe || !e.changedTouches.length) return;
+          const dx = e.changedTouches[0].clientX - sx;
+          const dy = e.changedTouches[0].clientY - sy;
+          const dt = Date.now() - st;
+          if (dt > 550 || Math.abs(dx) < 64 || Math.abs(dx) < Math.abs(dy) * 1.8) return;
+          if (dx < 0) {
+            document.getElementById('btn-journal-next-top')?.click();
+          } else {
+            document.getElementById('btn-journal-prev-top')?.click();
+          }
+        },
+        { passive: true }
+      );
+    }
+
     // Layout Switcher (3 Core Layouts: japanese / vintage / magazine)
     document.getElementById('journal-theme-switcher')?.addEventListener('click', (e) => {
       const btn = e.target.closest('[data-journal-theme]');

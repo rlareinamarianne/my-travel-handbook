@@ -165,6 +165,11 @@
       deleteTripBtn.classList.toggle('hidden', !isEdit);
       deleteTripBtn.classList.toggle('inline-flex', isEdit);
     }
+    const duplicateTripBtn = document.getElementById('btn-duplicate-trip');
+    if (duplicateTripBtn) {
+      duplicateTripBtn.classList.toggle('hidden', !isEdit);
+      duplicateTripBtn.classList.toggle('inline-flex', isEdit);
+    }
 
     const countrySel = document.getElementById('trip-modal-country');
     const currencySel = document.getElementById('trip-modal-currency');
@@ -208,13 +213,15 @@
     updateTripModalRateHint();
     modal.classList.remove('hidden');
     modal.classList.add('flex');
-    setTimeout(() => {
-      const nameInput = document.getElementById('trip-modal-name');
-      if (nameInput) {
-        nameInput.focus();
-        if (!isEdit) nameInput.select();
-      }
-    }, 50);
+    if (window.matchMedia?.('(pointer: fine)')?.matches && window.innerWidth >= 768) {
+      setTimeout(() => {
+        const nameInput = document.getElementById('trip-modal-name');
+        if (nameInput) {
+          nameInput.focus();
+          if (!isEdit) nameInput.select();
+        }
+      }, 50);
+    }
   }
 
   function closeTripModal() {

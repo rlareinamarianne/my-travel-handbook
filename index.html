@@ -21,7 +21,7 @@
   />
 
   <!-- Pre-compiled Tailwind CSS (Zero runtime JIT overhead, 100% offline-ready) -->
-  <link rel="stylesheet" href="tailwind.generated.css?v=20261230d" />
+  <link rel="stylesheet" href="tailwind.generated.css?v=20261230e" />
   <link rel="stylesheet" href="styles.css?v=20261230d" />
   <!-- html2canvas for high-resolution PNG export -->
   <script src="https://cdn.jsdelivr.net/npm/html2canvas@1.4.1/dist/html2canvas.min.js" integrity="sha384-ZZ1pncU3bQe8y31yfZdMFdSpttDoPmOZg2wguVK9almUodir1PghgT0eY7Mrty8H" crossorigin="anonymous" defer></script>
@@ -284,8 +284,17 @@
                 />
               </div>
 
-              <!-- Secondary Actions: Reminders, Share & Edit Trip -->
-              <div class="flex items-center gap-1.5">
+              <!-- Secondary Actions: Search, Reminders, Share & Edit Trip -->
+              <div class="flex flex-wrap items-center gap-1.5">
+                <button
+                  id="btn-open-trip-search"
+                  type="button"
+                  title="搜尋本趟旅程的所有景點、備忘、記帳、行李與憑證（Ctrl/⌘+K）"
+                  class="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl text-xs font-medium bg-cream-100 hover:bg-forest-sage-soft text-ink-muted hover:text-forest-sage-dark border border-cream-300/80 transition-colors"
+                >
+                  <span>🔍</span>
+                  <span>搜尋</span>
+                </button>
                 <button
                   id="btn-open-reminder-settings"
                   type="button"
@@ -1693,7 +1702,18 @@
           <div id="journal-daily-editor-sections" class="divide-y divide-cream-200/90">
             <!-- Section 2: Daily Weather, Mood & One-Line Summary -->
             <div class="p-3.5 space-y-2.5">
-              <h3 class="font-serif text-sm font-semibold text-ink">當日天氣、心情與總結</h3>
+              <div class="flex flex-wrap items-center justify-between gap-1.5">
+                <h3 class="font-serif text-sm font-semibold text-ink">當日天氣、心情與總結</h3>
+                <button
+                  id="btn-journal-auto-fill-meta"
+                  type="button"
+                  title="依當日預報天氣與已排景點自動草擬一句話總結"
+                  class="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg text-[11px] font-medium bg-forest-sage-soft/80 hover:bg-forest-sage text-forest-sage-dark hover:text-white border border-forest-sage/30 transition-colors whitespace-nowrap"
+                >
+                  <span>✨</span>
+                  <span>自動帶入</span>
+                </button>
+              </div>
 
               <div id="journal-weather-picker" class="grid grid-cols-2 sm:grid-cols-4 gap-1.5 sm:gap-1">
                 <button type="button" data-journal-weather="sunny" class="journal-meta-pill px-2 sm:px-1.5 py-1.5 rounded-lg text-[11px] font-medium border border-cream-300 bg-cream-100 hover:bg-forest-sage-soft text-ink transition-colors whitespace-nowrap">☀️ 晴</button>
@@ -2484,24 +2504,35 @@
         </div>
       </form>
 
-      <div class="shrink-0 px-5 sm:px-6 py-3 bg-cream-50 border-t border-cream-200 flex items-center justify-between gap-2.5">
-        <button
-          id="btn-delete-trip"
-          type="button"
-          class="hidden min-h-[40px] inline-flex items-center gap-1 px-3 py-2 rounded-xl text-xs font-medium text-forest-rose-dark hover:bg-forest-rose-soft transition-colors"
-        >
-          <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
-            <polyline points="3 6 5 6 21 6" />
-            <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2" />
-          </svg>
-          <span>刪除此旅程</span>
-        </button>
+      <div class="shrink-0 px-4 sm:px-6 py-3 bg-cream-50 border-t border-cream-200 flex flex-wrap items-center justify-between gap-2">
+        <div class="flex flex-wrap items-center gap-1.5">
+          <button
+            id="btn-delete-trip"
+            type="button"
+            class="hidden min-h-[38px] inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl text-xs font-medium text-forest-rose-dark hover:bg-forest-rose-soft transition-colors whitespace-nowrap"
+          >
+            <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+              <polyline points="3 6 5 6 21 6" />
+              <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2" />
+            </svg>
+            <span>刪除</span>
+          </button>
+          <button
+            id="btn-duplicate-trip"
+            type="button"
+            title="複製整趟行程與行李為新範本（自動清空開支、完成狀態與舊照片）"
+            class="hidden min-h-[38px] inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl text-xs font-medium bg-cream-100 hover:bg-forest-sage-soft text-forest-sage-dark border border-forest-sage/30 transition-colors whitespace-nowrap"
+          >
+            <span>📋</span>
+            <span>複製旅程</span>
+          </button>
+        </div>
 
         <div class="flex items-center gap-2 ml-auto">
           <button
             id="btn-cancel-trip-modal"
             type="button"
-            class="min-h-[40px] px-4 py-2 rounded-xl text-sm font-medium text-ink-muted hover:bg-cream-200 transition-colors"
+            class="min-h-[40px] px-3.5 sm:px-4 py-2 rounded-xl text-sm font-medium text-ink-muted hover:bg-cream-200 transition-colors"
           >
             取消
           </button>
@@ -2509,7 +2540,7 @@
             id="btn-submit-trip-modal"
             type="submit"
             form="trip-form"
-            class="min-h-[40px] px-5 py-2 rounded-xl text-sm font-medium bg-forest-sage hover:bg-forest-sage-dark text-white transition-colors"
+            class="min-h-[40px] px-4 sm:px-5 py-2 rounded-xl text-sm font-medium bg-forest-sage hover:bg-forest-sage-dark text-white transition-colors whitespace-nowrap"
           >
             建立旅程
           </button>
@@ -4148,6 +4179,41 @@
     </div>
   </div>
 
+  <!-- ==================== MODAL: 全趟關鍵字快搜 ==================== -->
+  <div
+    id="trip-search-modal"
+    class="modal-backdrop fixed inset-0 z-50 hidden items-start justify-center p-3 sm:p-6 pt-12 sm:pt-16 bg-ink/35 backdrop-blur-[2px] overflow-y-auto"
+    role="dialog"
+    aria-modal="true"
+    aria-labelledby="trip-search-modal-title"
+  >
+    <div class="modal-sheet bg-cream-50 rounded-3xl border border-cream-300 shadow-xl w-full max-w-lg animate-modal-in max-h-[82dvh] flex flex-col overflow-hidden">
+      <div class="shrink-0 px-4 sm:px-5 py-3 border-b border-cream-200 bg-cream-50 flex items-center gap-2.5">
+        <span class="text-base shrink-0" aria-hidden="true">🔍</span>
+        <input
+          id="trip-search-input"
+          type="search"
+          autocomplete="off"
+          placeholder="搜尋本趟景點、備忘、記帳、行李或憑證..."
+          aria-labelledby="trip-search-modal-title"
+          class="flex-1 min-w-0 bg-transparent text-sm text-ink placeholder:text-ink-light focus:outline-none py-1"
+        />
+        <span id="trip-search-modal-title" class="sr-only">全趟關鍵字快搜</span>
+        <button
+          id="btn-close-trip-search"
+          type="button"
+          class="w-8 h-8 rounded-full hover:bg-cream-200 flex items-center justify-center text-ink-muted transition-colors shrink-0"
+          aria-label="關閉搜尋"
+        >
+          ✕
+        </button>
+      </div>
+      <div id="trip-search-results" class="flex-1 min-h-0 overflow-y-auto px-3 sm:px-4 py-3 space-y-2 text-xs">
+        <p class="text-center text-ink-light py-6">輸入關鍵字（如餐廳名、地址、訂位代號或備忘）即可跨模組搜尋</p>
+      </div>
+    </div>
+  </div>
+
   <!-- Toast Notification Container -->
   <div id="toast-container" class="fixed bottom-[max(1.25rem,env(safe-area-inset-bottom))] left-4 right-4 sm:left-auto sm:right-5 z-[70] flex flex-col gap-2 pointer-events-none"></div>
 
@@ -4160,16 +4226,16 @@
   <script src="map-core.js?v=20261228b" defer></script>
   <script src="map-osm.js?v=20261212f" defer></script>
   <script src="map-amap.js?v=20261212f" defer></script>
-  <script src="app.js?v=20261230d" defer></script>
+  <script src="app.js?v=20261230e" defer></script>
   <script src="routing.js?v=20261228c" defer></script>
   <script src="itinerary.js?v=20261230d" defer></script>
   <script src="spot-modal.js?v=20261230a" defer></script>
-  <script src="trip-modal.js?v=20261227d" defer></script>
+  <script src="trip-modal.js?v=20261230e" defer></script>
   <script src="packing.js?v=20261230d" defer></script>
   <script src="transit-ui.js?v=20261230b" defer></script>
   <script src="expenses.js?v=20261230c" defer></script>
   <script src="map-ui.js?v=20261212f" defer></script>
-  <script src="journal.js?v=20261228e" defer></script>
+  <script src="journal.js?v=20261230e" defer></script>
   <script src="advisor.js?v=20261228b" defer></script>
   <script src="vouchers.js?v=20261230d" defer></script>
   <script src="reminders.js?v=20261212f" defer></script>
