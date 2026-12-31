@@ -2679,12 +2679,18 @@
     document.getElementById('btn-cancel-spot-modal').addEventListener('click', closeSpotModal);
 
     document.addEventListener('keydown', (e) => {
+      if ((e.ctrlKey || e.metaKey) && String(e.key || '').toLowerCase() === 'k') {
+        e.preventDefault();
+        openTripSearchModal();
+        return;
+      }
       if (e.key !== 'Escape') return;
       closeSmartScheduleMenu();
       const isOpen = (id) => {
         const el = document.getElementById(id);
         return Boolean(el && !el.classList.contains('hidden'));
       };
+      if (isOpen('trip-search-modal')) closeTripSearchModal();
       if (isOpen('spot-modal')) closeSpotModal();
       if (isOpen('trip-modal')) closeTripModal();
       if (isOpen('delete-trip-modal')) closeDeleteTripModal();
@@ -3347,6 +3353,262 @@
         showToast('複製失敗，請確認瀏覽器剪貼簿權限', 'error');
       }
     });
+
+    // ==================== GLOBAL TRIP KEYWORD SEARCH ====================
+    let tripSearchTimer = null;
+
+    function renderTripSearchResults(rawQuery) {
+      const container = document.getElementById('trip-search-results');
+      if (!container) return;
+      const q = String(rawQuery || '').trim().toLowerCase();
+      if (!q) {
+        container.innerHTML =
+          '<p class="text-center text-ink-light py-6">輸入關鍵字（如餐廳名、地址、訂位代號或備忘）即可跨模組搜尋</p>';
+        return;
+      }
+
+      const trip = getActiveTrip();
+      const results = [];
+
+      // 1. Itinerary spots & notes
+      for (const s of trip.itinerary || []) {
+        const hay = [s.name, s.location, s.notes, s.alertNote, s.cutoffAlert, s.closingNote, s.planB, s.actualMeal, s.category]
+          .filter(Boolean)
+          .join(' ')
+          .toLowerCase();
+        if (hay.includes(q)) {
+          const snippet = [s.location, s.notes, s.alertNote].filter(Boolean).join(' · ').slice(0, 64);
+          results.push({
+            type: 'spot',
+            badge: `🗓️ Day ${Number(s.day) || 1}${s.time ? ` ${s.time}` : ''}`,
+            title: s.name || '未命名景點',
+            snippet,
+            day: Number(s.day) || 1,
+            spotId: s.id,
+          });
+        }
+      }
+
+      // 2. Expenses
+      for (const ex of trip.expenses || []) {
+        const hay = [ex.title, ex.category, ex.method, ex.currency].filter(Boolean).join(' ').toLowerCase();
+        if (hay.includes(q)) {
+          results.push({
+            type: 'expense',
+            badge: `💰 記帳 · ${ex.date || ''}`,
+            title: ex.title || '旅費項目',
+            snippet: `${formatMoney(ex.amount, ex.currency || getLocalCurrency())} · ${ex.category || ''} · ${ex.method || ''}`,
+          });
+        }
+      }
+
+      // 3. Vouchers
+      for (const v of trip.vouchers || []) {
+        const hay = [v.title, v.bookingRef, v.provider, v.from, v.to, v.address, v.venue, v.notes]
+          .filter(Boolean)
+          .join(' ')
+          .toLowerCase();
+        if (hay.includes(q)) {
+          const snippet = [v.bookingRef ? `編號 ${v.bookingRef}` : '', v.date || '', v.provider || '']
+            .filter(Boolean)
+            .join(' · ');
+          results.push({
+            type: 'voucher',
+            badge: '🎫 憑證',
+            title: v.title || '交通／住宿憑證',
+            snippet,
+          });
+        }
+      }
+
+      // 4. Packing items
+      for (const p of trip.packing || []) {
+        const hay = [p.name, p.category].filter(Boolean).join(' ').toLowerCase();
+        if (hay.includes(q)) {
+          results.push({
+            type: 'packing',
+            badge: `🧳 行李 · ${p.checked ? '已完成' : '未完成'}`,
+            title: p.name || '行李項目',
+            snippet: `${p.category || '其他'} ×${Math.max(1, Number(p.qty) || 1)}`,
+          });
+        }
+      }
+
+      if (results.length === 0) {
+        container.innerHTML = `<p class="text-center text-ink-muted py-6">找不到與「${escapeHtml(rawQuery)}」相符的紀錄</p>`;
+        return;
+      }
+
+      container.innerHTML = results
+        .slice(0, 30)
+        .map(
+          (r) => `
+          <button
+            type="button"
+            data-search-jump-type="${escapeHtml(r.type)}"
+            data-search-jump-day="${r.day || ''}"
+            data-search-jump-spot="${escapeHtml(r.spotId || '')}"
+            class="w-full text-left px-3.5 py-2.5 rounded-2xl bg-white hover:bg-forest-sage-soft/60 border border-cream-300/80 transition-colors space-y-0.5"
+          >
+            <div class="flex items-center justify-between gap-2">
+              <span class="font-medium text-ink text-xs sm:text-sm truncate">${escapeHtml(r.title)}</span>
+              <span class="text-[10px] px-2 py-0.5 rounded-full bg-cream-100 text-ink-muted border border-cream-300/70 shrink-0">${escapeHtml(r.badge)}</span>
+            </div>
+            ${r.snippet ? `<div class="text-[11px] text-ink-muted truncate">${escapeHtml(r.snippet)}</div>` : ''}
+          </button>
+        `
+        )
+        .join('');
+    }
+
+    function openTripSearchModal() {
+      const modal = document.getElementById('trip-search-modal');
+      const input = document.getElementById('trip-search-input');
+      if (!modal) return;
+      modal.classList.remove('hidden');
+      modal.classList.add('flex');
+      if (input) {
+        input.value = '';
+        renderTripSearchResults('');
+        setTimeout(() => input.focus(), 40);
+      }
+    }
+
+    function closeTripSearchModal() {
+      const modal = document.getElementById('trip-search-modal');
+      if (!modal) return;
+      modal.classList.add('hidden');
+      modal.classList.remove('flex');
+    }
+
+    document.getElementById('btn-open-trip-search')?.addEventListener('click', openTripSearchModal);
+    document.getElementById('btn-close-trip-search')?.addEventListener('click', closeTripSearchModal);
+    document.getElementById('trip-search-modal')?.addEventListener('click', (e) => {
+      if (e.target.id === 'trip-search-modal') closeTripSearchModal();
+    });
+    document.getElementById('trip-search-input')?.addEventListener('input', (e) => {
+      clearTimeout(tripSearchTimer);
+      const val = e.target.value;
+      tripSearchTimer = setTimeout(() => renderTripSearchResults(val), 120);
+    });
+    document.getElementById('trip-search-results')?.addEventListener('click', (e) => {
+      const btn = e.target.closest('[data-search-jump-type]');
+      if (!btn) return;
+      const type = btn.dataset.searchJumpType;
+      const dayNum = Number(btn.dataset.searchJumpDay) || 1;
+      const spotId = btn.dataset.searchJumpSpot || '';
+      closeTripSearchModal();
+      switchMainTab('manager');
+      if (type === 'spot') {
+        switchSubTab('itinerary');
+        uiState.activeDay = Math.min(Math.max(dayNum, 1), getTripDays());
+        renderItinerary();
+        if (spotId) {
+          requestAnimationFrame(() => {
+            const card = document.querySelector(`[data-spot-card="${CSS.escape(spotId)}"]`);
+            if (card) {
+              card.scrollIntoView({ behavior: 'smooth', block: 'center' });
+              card.classList.add('ring-2', 'ring-forest-sage', 'rounded-2xl');
+              setTimeout(() => card.classList.remove('ring-2', 'ring-forest-sage', 'rounded-2xl'), 1800);
+            }
+          });
+        }
+      } else if (type === 'expense') {
+        switchSubTab('expenses');
+      } else if (type === 'voucher') {
+        switchSubTab('vouchers');
+      } else if (type === 'packing') {
+        switchSubTab('packing');
+      }
+    });
+
+    // ==================== ONE-CLICK DUPLICATE TRIP TEMPLATE ====================
+    document.getElementById('btn-duplicate-trip')?.addEventListener('click', () => {
+      const activeTrip = getActiveTrip();
+      if (!activeTrip) return;
+      const cloned = JSON.parse(JSON.stringify(activeTrip));
+      cloned.id = uid('trip');
+      cloned.title = `${String(activeTrip.title || '新旅程').replace(/（副本）$/, '')}（副本）`;
+      cloned.itinerary = (cloned.itinerary || []).map((s) => {
+        const nextSpot = { ...s, id: uid('spot'), completed: false };
+        delete nextSpot.refImageRef;
+        delete nextSpot.refImageFallback;
+        return nextSpot;
+      });
+      cloned.packing = (cloned.packing || []).map((p) => ({
+        ...p,
+        id: uid('pack'),
+        checked: false,
+      }));
+      cloned.expenses = [];
+      cloned.vouchers = [];
+      cloned.journal = { theme: cloned.journal?.theme || 'japanese', palette: cloned.journal?.palette || 'sage', customColor: cloned.journal?.customColor || '#6B8E78', font: cloned.journal?.font || 'default', days: {} };
+      delete cloned.shareId;
+      delete cloned.shareEnabled;
+
+      store.trips.push(cloned);
+      store.activeTripId = cloned.id;
+      uiState.activeDay = 1;
+      closeTripModal();
+      saveState();
+      renderAll();
+      showToast(`已複製為新旅程「${cloned.title}」（已重設完成狀態、開支與照片）`, 'success');
+    });
+
+    // ==================== SAFE MOBILE HORIZONTAL SWIPE TO SWITCH ITINERARY DAY ====================
+    const itinerarySwipeRoot = document.getElementById('panel-itinerary');
+    if (itinerarySwipeRoot) {
+      let sx = 0;
+      let sy = 0;
+      let st = 0;
+      let ignoreSwipe = false;
+      itinerarySwipeRoot.addEventListener(
+        'touchstart',
+        (e) => {
+          if (e.touches.length !== 1) {
+            ignoreSwipe = true;
+            return;
+          }
+          const target = e.target;
+          if (target?.closest?.('input, textarea, select, button, a, [data-spot-drag-handle]')) {
+            ignoreSwipe = true;
+            return;
+          }
+          let cur = target;
+          while (cur && cur !== itinerarySwipeRoot) {
+            if (cur.scrollWidth > cur.clientWidth + 4) {
+              ignoreSwipe = true;
+              return;
+            }
+            cur = cur.parentElement;
+          }
+          ignoreSwipe = false;
+          sx = e.touches[0].clientX;
+          sy = e.touches[0].clientY;
+          st = Date.now();
+        },
+        { passive: true }
+      );
+      itinerarySwipeRoot.addEventListener(
+        'touchend',
+        (e) => {
+          if (ignoreSwipe || !e.changedTouches.length) return;
+          const dx = e.changedTouches[0].clientX - sx;
+          const dy = e.changedTouches[0].clientY - sy;
+          const dt = Date.now() - st;
+          if (dt > 550 || Math.abs(dx) < 64 || Math.abs(dx) < Math.abs(dy) * 1.8) return;
+          const totalDays = getTripDays();
+          if (dx < 0 && uiState.activeDay < totalDays) {
+            uiState.activeDay += 1;
+            renderItinerary();
+          } else if (dx > 0 && uiState.activeDay > 1) {
+            uiState.activeDay -= 1;
+            renderItinerary();
+          }
+        },
+        { passive: true }
+      );
+    }
 
     // Packing & Expense event bindings moved to packing.js (TravelPacking.bindEvents) & expenses.js (TravelExpenses.bindEvents)
   }
