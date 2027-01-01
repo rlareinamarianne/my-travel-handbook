@@ -2572,6 +2572,39 @@
       }
     });
 
+    document.getElementById('btn-save-schedule-prefs-only')?.addEventListener('click', () => {
+      const trip = getActiveTrip();
+      const fallbackName =
+        document.getElementById('hotel-schedule-fallback-name')?.value.trim() || '酒店（待定）';
+      const shouldRecalcAll = Boolean(document.getElementById('hotel-schedule-recalc-all-after-save')?.checked);
+      const prevPrefs = normalizeSchedulePrefs(trip.schedulePrefs);
+      const nextPrefs = normalizeSchedulePrefs({
+        pace: document.getElementById('hotel-schedule-pace')?.value || prevPrefs.pace,
+        checkinBufferMins: document.getElementById('hotel-schedule-checkin-buffer')?.value ?? prevPrefs.checkinBufferMins,
+        travelMode: document.getElementById('hotel-schedule-travel-mode')?.value || prevPrefs.travelMode,
+        fallbackTravelMins: document.getElementById('hotel-schedule-fallback-travel')?.value ?? prevPrefs.fallbackTravelMins,
+        onlineRouting: Boolean(document.getElementById('hotel-schedule-online-routing')?.checked),
+        fallbackHotelName: fallbackName,
+      });
+      trip.schedulePrefs = nextPrefs;
+      window.TravelMapCore?.setOnlineRoutingEnabled?.(nextPrefs.onlineRouting);
+
+      const recalcCheckbox = document.getElementById('hotel-schedule-recalc-all-after-save');
+      if (recalcCheckbox) recalcCheckbox.checked = false;
+
+      closeHotelScheduleModal();
+      if (shouldRecalcAll) {
+        calibrateAllTripDaysTimes();
+        return;
+      }
+
+      saveState();
+      renderAll();
+      window.TravelMapUI?.refresh?.();
+      const paceLabel = SCHEDULE_PACE_PRESETS[nextPrefs.pace]?.label || '標準平衡';
+      showToast(`⚙️ 已儲存排程節奏參數（${paceLabel}），未更動任何酒店節點`, 'success');
+    });
+
     document.getElementById('btn-calibrate-all-times')?.addEventListener('click', () => {
       closeSmartScheduleMenu();
       calibrateAllTripDaysTimes();
@@ -2582,7 +2615,7 @@
       const trip = getActiveTrip();
       const daySpots = getSortedDaySpots(uiState.activeDay, trip).filter((s) => !isPlanBSpot(s));
       if (daySpots.length < 2) {
-        showToast(`Day ${uiState.activeDay} 至少需要 2 個景點才能進行順路排序`, 'info');
+        showToast(`Day ${uiState.activeDay} 至少需要 2 個景點才能整理路線與時間`, 'info');
         return;
       }
       openOptimizeConfirmModal();
@@ -2612,6 +2645,11 @@
         openHotelScheduleModal();
         return;
       }
+      if (e.target.closest('[data-goto-geocode-from-health]')) {
+        switchMainTab('explore');
+        showToast('已切換至「地圖探索」，可為未定位景點補齊座標', 'info');
+        return;
+      }
       if (e.target.closest('[data-fix-closed-days]')) {
         window.TravelRouting?.fixClosedDayConflictsForDay?.(getActiveTrip(), uiState.activeDay);
         return;
@@ -2625,13 +2663,23 @@
       }
     });
 
+    document.getElementById('optimize-action-mode-group')?.addEventListener('click', (e) => {
+      const btn = e.target.closest('[data-optimize-mode]');
+      if (!btn) return;
+      window.TravelItinerary?.setOptimizeModalMode?.(btn.dataset.optimizeMode);
+    });
     document.getElementById('optimize-start-mode')?.addEventListener('change', renderOptimizeConfirmPreview);
     document.getElementById('optimize-custom-start-spot')?.addEventListener('change', renderOptimizeConfirmPreview);
     document.getElementById('btn-cancel-optimize-confirm')?.addEventListener('click', closeOptimizeConfirmModal);
     document.getElementById('btn-confirm-optimize-route')?.addEventListener('click', () => {
+      const mode = window.TravelItinerary?.getOptimizeModalMode?.() || 'route';
       const startMode = document.getElementById('optimize-start-mode')?.value || 'auto';
       const customStartId = document.getElementById('optimize-custom-start-spot')?.value || '';
       closeOptimizeConfirmModal();
+      if (mode === 'time_only') {
+        window.TravelRouting?.calibrateDayTimesOnly?.(getActiveTrip(), uiState.activeDay);
+        return;
+      }
       optimizeActiveDayRoute({ startMode, customStartId });
     });
 
@@ -4420,7 +4468,9 @@
       recalculateDayTimeline,
       reorderSpotWithinDay,
       shouldSkipIntracityLeg,
+      showToast,
       spotNeedsLocation,
+      switchMainTab,
       uid,
     },
     _spotModalDeps: {
