@@ -610,6 +610,13 @@
             <!-- Rendered by itinerary.js -->
           </div>
 
+          <div
+            id="itinerary-geocode-banner"
+            class="hidden rounded-2xl bg-forest-sage-soft/75 border border-forest-sage/25 px-3.5 py-2 text-xs text-forest-sage-dark flex items-center justify-between gap-2"
+            role="status"
+            aria-live="polite"
+          ></div>
+
           <div id="itinerary-timeline" class="relative space-y-5">
             <!-- Rendered by JS -->
           </div>
@@ -2595,19 +2602,20 @@
     aria-modal="true"
     aria-labelledby="ai-import-modal-title"
   >
-    <div class="modal-sheet bg-cream-50 rounded-3xl border border-cream-300 shadow-xl w-full max-w-xl p-5 sm:p-6 space-y-5 animate-modal-in max-h-[90dvh] overflow-y-auto">
-      <div class="flex items-center justify-between border-b border-cream-200 pb-3.5">
-        <div>
+    <div class="modal-sheet bg-cream-50 rounded-3xl border border-cream-300 shadow-xl w-full max-w-xl max-h-[90dvh] flex flex-col overflow-hidden animate-modal-in">
+      <!-- Fixed Header -->
+      <div class="shrink-0 px-5 sm:px-6 pt-5 pb-3.5 border-b border-cream-200 flex items-center justify-between gap-2">
+        <div class="min-w-0">
           <h3 id="ai-import-modal-title" class="font-serif text-lg font-semibold text-ink flex items-center gap-2">
             <span>📋</span>
             <span>AI 智慧行程匯入助手</span>
           </h3>
-          <p class="text-[11px] text-ink-muted mt-0.5">支援 ChatGPT／Gemini／Claude／DeepSeek 等免費網頁版 AI</p>
+          <p class="text-[11px] text-ink-muted mt-0.5">支援 ChatGPT／Gemini／Claude／DeepSeek 等免費網頁版 AI，先預覽再匯入</p>
         </div>
         <button
           id="btn-close-ai-import-modal"
           type="button"
-          class="w-8 h-8 rounded-full hover:bg-cream-200 flex items-center justify-center text-ink-muted transition-colors"
+          class="w-8 h-8 rounded-full hover:bg-cream-200 flex items-center justify-center text-ink-muted transition-colors shrink-0"
           aria-label="關閉視窗"
         >
           <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
@@ -2617,89 +2625,190 @@
         </button>
       </div>
 
-      <!-- Step 1: Generate & Copy Prompt -->
-      <div class="rounded-2xl bg-cream-100/90 border border-cream-300/80 p-4 space-y-3">
-        <div class="flex items-center gap-2">
-          <span class="w-5 h-5 rounded-full bg-forest-sage text-white text-[11px] font-bold inline-flex items-center justify-center shrink-0">1</span>
-          <h4 class="text-sm font-semibold text-ink">複製提問指令，貼到任意 AI 對話框</h4>
-        </div>
+      <!-- Scrollable Body -->
+      <div class="flex-1 min-h-0 overflow-y-auto px-5 sm:px-6 py-4 space-y-4">
+        <!-- Step 1: Generate & Copy Prompt -->
+        <div class="rounded-2xl bg-cream-100/90 border border-cream-300/80 p-3.5 sm:p-4 space-y-3">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <div class="flex items-center gap-2">
+              <span class="w-5 h-5 rounded-full bg-forest-sage text-white text-[11px] font-bold inline-flex items-center justify-center shrink-0">1</span>
+              <h4 class="text-sm font-semibold text-ink">複製提問指令，貼到任意 AI 對話框</h4>
+            </div>
+          </div>
 
-        <div class="grid grid-cols-1 sm:grid-cols-12 gap-2.5">
-          <div class="sm:col-span-6">
-            <label for="ai-import-destination" class="block text-[11px] text-ink-muted mb-1">想去的目的地／主題</label>
-            <input
-              id="ai-import-destination"
-              type="text"
-              placeholder="輸入想去的目的地城市與旅遊主題"
-              class="w-full px-3 py-2 rounded-xl bg-cream-50 border border-cream-300 text-xs sm:text-sm text-ink placeholder:text-ink-light focus:outline-none focus:border-forest-sage"
-            />
-          </div>
-          <div class="sm:col-span-2">
-            <label for="ai-import-days" class="block text-[11px] text-ink-muted mb-1">天數</label>
-            <input
-              id="ai-import-days"
-              type="number"
-              min="1"
-              max="30"
-              value="3"
-              class="w-full px-3 py-2 rounded-xl bg-cream-50 border border-cream-300 text-xs sm:text-sm text-center text-ink focus:outline-none focus:border-forest-sage"
-            />
-          </div>
-          <div class="sm:col-span-4 flex items-end">
+          <!-- Prompt Mode Toggle: Plan from scratch vs Convert text guide -->
+          <div id="ai-prompt-mode-group" class="grid grid-cols-2 gap-1.5 p-1 rounded-2xl bg-cream-50 border border-cream-300/80" role="tablist" aria-label="AI 提問模式">
             <button
-              id="btn-copy-ai-prompt"
               type="button"
-              class="w-full inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl text-xs font-medium bg-forest-sage hover:bg-forest-sage-dark text-white transition-colors"
+              data-ai-prompt-mode="plan"
+              aria-pressed="true"
+              class="min-h-[34px] px-2.5 py-1.5 rounded-xl text-xs font-semibold transition-all bg-forest-sage text-white shadow-sm"
             >
-              <span>📋 一鍵複製提問指令</span>
+              ✨ 從零規劃行程
+            </button>
+            <button
+              type="button"
+              data-ai-prompt-mode="convert"
+              aria-pressed="false"
+              class="min-h-[34px] px-2.5 py-1.5 rounded-xl text-xs font-medium transition-all text-ink-muted hover:text-ink hover:bg-cream-100"
+            >
+              📝 攻略文字轉 JSON
             </button>
           </div>
+
+          <div id="ai-prompt-context-summary" class="rounded-xl bg-forest-sage-soft/55 border border-forest-sage/20 px-3 py-1.5 text-[11px] text-forest-sage-dark leading-relaxed">
+            將自動帶入旅程日期與星期幾、已登記航班／酒店及旅行節奏
+          </div>
+
+          <div class="grid grid-cols-1 sm:grid-cols-12 gap-2.5">
+            <div class="sm:col-span-6">
+              <label for="ai-import-destination" class="block text-[11px] text-ink-muted mb-1">想去的目的地／主題</label>
+              <input
+                id="ai-import-destination"
+                type="text"
+                placeholder="輸入想去的目的地城市與旅遊主題"
+                class="w-full min-h-[38px] px-3 py-1.5 rounded-xl bg-cream-50 border border-cream-300 text-xs sm:text-sm text-ink placeholder:text-ink-light focus:outline-none focus:border-forest-sage"
+              />
+            </div>
+            <div class="sm:col-span-2">
+              <label for="ai-import-days" class="block text-[11px] text-ink-muted mb-1">天數</label>
+              <input
+                id="ai-import-days"
+                type="number"
+                min="1"
+                max="30"
+                value="3"
+                class="w-full min-h-[38px] px-3 py-1.5 rounded-xl bg-cream-50 border border-cream-300 text-xs sm:text-sm text-center text-ink focus:outline-none focus:border-forest-sage"
+              />
+            </div>
+            <div class="sm:col-span-4 flex items-end">
+              <button
+                id="btn-copy-ai-prompt"
+                type="button"
+                class="w-full min-h-[38px] inline-flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold bg-forest-sage hover:bg-forest-sage-dark text-white transition-colors"
+              >
+                <span>📋 一鍵複製指令</span>
+              </button>
+            </div>
+          </div>
+
+          <!-- Optional source text box for "Convert guide text to JSON" mode -->
+          <div id="ai-import-source-text-wrap" class="hidden space-y-1.5">
+            <label for="ai-import-source-text" class="block text-[11px] text-ink-muted">
+              貼上攻略／網誌／朋友訊息的純文字行程（選填，留空則產生空白轉檔指令）
+            </label>
+            <textarea
+              id="ai-import-source-text"
+              rows="3"
+              placeholder="例如：Day1 上午先去清水寺，中午吃二年坂湯豆腐，下午逛祇園花見小路..."
+              class="w-full px-3 py-2 rounded-xl bg-cream-50 border border-cream-300 text-xs text-ink placeholder:text-ink-light focus:outline-none focus:border-forest-sage leading-relaxed resize-y"
+            ></textarea>
+          </div>
+
+          <div id="ai-prompt-copied-hint" class="hidden text-[11px] text-forest-sage-dark bg-forest-sage-soft/80 rounded-xl px-3 py-1.5">
+            ✓ 已複製提問指令！請貼給您慣用的免費 AI，待 AI 回覆 JSON 後貼回下方步驟 2。
+          </div>
         </div>
 
-        <div id="ai-prompt-copied-hint" class="hidden text-[11px] text-forest-sage-dark bg-forest-sage-soft/80 rounded-xl px-3 py-1.5">
-          ✓ 已複製提問指令！請直接貼給您慣用的免費 AI，待 AI 回覆 JSON 後貼回下方步驟 2。
+        <!-- Step 2: Paste AI Output, Preview & Select -->
+        <div class="rounded-2xl bg-cream-100/90 border border-cream-300/80 p-3.5 sm:p-4 space-y-3">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <div class="flex items-center gap-2 min-w-0">
+              <span class="w-5 h-5 rounded-full bg-forest-sage text-white text-[11px] font-bold inline-flex items-center justify-center shrink-0">2</span>
+              <h4 class="text-sm font-semibold text-ink">貼上 AI 回覆的 JSON，預覽後匯入</h4>
+            </div>
+            <div class="flex items-center gap-1.5 shrink-0">
+              <button
+                id="btn-paste-ai-json"
+                type="button"
+                class="min-h-[30px] px-2.5 py-1 rounded-lg text-[11px] font-medium bg-cream-50 hover:bg-cream-200 border border-cream-300 text-ink transition-colors"
+              >
+                📋 貼上剪貼簿
+              </button>
+              <button
+                id="btn-clear-ai-json"
+                type="button"
+                class="min-h-[30px] px-2.5 py-1 rounded-lg text-[11px] font-medium bg-cream-50 hover:bg-cream-200 border border-cream-300 text-ink-muted hover:text-ink transition-colors"
+              >
+                🧹 清空
+              </button>
+            </div>
+          </div>
+
+          <textarea
+            id="ai-import-json-input"
+            rows="5"
+            placeholder='將 AI 回覆的內容直接貼在這裡（含說明文字、```json 標記、尾隨逗號或按天分組格式皆可自動容錯解析）...'
+            class="w-full px-3.5 py-2.5 rounded-xl bg-cream-50 border border-cream-300 text-xs font-mono text-ink placeholder:text-ink-light focus:outline-none focus:border-forest-sage leading-relaxed resize-y"
+          ></textarea>
+
+          <div id="ai-import-error-box" class="hidden rounded-xl bg-forest-rose-soft text-forest-rose-dark border border-forest-rose/30 px-3 py-2 text-xs leading-relaxed"></div>
+
+          <!-- Parsed Preview & Selection Panel -->
+          <div id="ai-import-preview-panel" class="hidden space-y-3 pt-1">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <div id="ai-import-preview-summary" class="text-xs font-semibold text-forest-sage-dark"></div>
+              <button
+                id="btn-toggle-ai-select-all"
+                type="button"
+                class="text-[11px] font-medium text-forest-sage-dark hover:underline"
+              >
+                取消全選
+              </button>
+            </div>
+
+            <div id="ai-import-preview-list" class="max-h-60 overflow-y-auto space-y-2 pr-0.5">
+              <!-- Rendered dynamically by advisor.js -->
+            </div>
+
+            <!-- 3-Way Import Strategy -->
+            <div class="space-y-1.5 pt-2 border-t border-cream-300/70">
+              <div class="text-[11px] font-semibold text-ink-muted">匯入方式（匯入後皆支援 8 秒一鍵復原）</div>
+              <div class="grid grid-cols-1 sm:grid-cols-3 gap-1.5 text-xs">
+                <label class="flex items-center gap-2 p-2 rounded-xl bg-cream-50 border border-cream-300 cursor-pointer hover:border-forest-sage">
+                  <input type="radio" name="ai-import-mode" value="append" checked class="accent-[#6B8E78]" />
+                  <span class="font-medium text-ink">➕ 追加至現有</span>
+                </label>
+                <label class="flex items-center gap-2 p-2 rounded-xl bg-cream-50 border border-cream-300 cursor-pointer hover:border-forest-sage">
+                  <input type="radio" name="ai-import-mode" value="replace_days" class="accent-[#6B8E78]" />
+                  <span class="font-medium text-ink">🔄 僅覆蓋對應天數</span>
+                </label>
+                <label class="flex items-center gap-2 p-2 rounded-xl bg-cream-50 border border-cream-300 cursor-pointer hover:border-forest-rose">
+                  <input type="radio" name="ai-import-mode" value="replace_all" class="accent-[#C67D63]" />
+                  <span class="font-medium text-forest-rose-dark">🗑️ 清空全部舊行程</span>
+                </label>
+              </div>
+              <div id="ai-import-replace-warning" class="hidden rounded-xl bg-forest-rose-soft/90 border border-forest-rose/35 px-3 py-2 text-[11px] text-forest-rose-dark leading-relaxed">
+                ⚠️ 將清空本趟旅程目前全部舊行程，並以勾選的景點取代（匯入後 8 秒內可點「復原」還原）。
+              </div>
+            </div>
+          </div>
         </div>
       </div>
 
-      <!-- Step 2: Paste AI Output & Auto Parse -->
-      <div class="rounded-2xl bg-cream-100/90 border border-cream-300/80 p-4 space-y-3">
-        <div class="flex items-center gap-2">
-          <span class="w-5 h-5 rounded-full bg-forest-sage text-white text-[11px] font-bold inline-flex items-center justify-center shrink-0">2</span>
-          <h4 class="text-sm font-semibold text-ink">貼上 AI 產出的 JSON 行程，匯入時間軸</h4>
-        </div>
-
-        <textarea
-          id="ai-import-json-input"
-          rows="6"
-          placeholder='將 AI 回覆的內容直接貼在這裡（就算前後有說明文字或 ```json 標記也沒關係，系統會自動擷取解析）...'
-          class="w-full px-3.5 py-2.5 rounded-xl bg-cream-50 border border-cream-300 text-xs font-mono text-ink placeholder:text-ink-light focus:outline-none focus:border-forest-sage leading-relaxed resize-y"
-        ></textarea>
-
-        <div id="ai-import-error-box" class="hidden rounded-xl bg-forest-rose-soft text-forest-rose-dark border border-forest-rose/30 px-3 py-2 text-xs"></div>
-
-        <div class="flex flex-wrap items-center justify-between gap-2.5 pt-1">
-          <label class="inline-flex items-center gap-2 text-xs text-ink-muted cursor-pointer">
-            <input id="ai-import-replace-checkbox" type="checkbox" class="forest-checkbox" />
-            <span>匯入前先清空目前旅程的舊行程</span>
-          </label>
-
-          <div class="flex items-center gap-2 ml-auto">
-            <button
-              id="btn-cancel-ai-import-modal"
-              type="button"
-              class="px-3.5 py-2 rounded-xl text-xs sm:text-sm font-medium text-ink-muted hover:bg-cream-200 transition-colors"
-            >
-              取消
-            </button>
-            <button
-              id="btn-parse-ai-import"
-              type="button"
-              class="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs sm:text-sm font-medium bg-forest-sage hover:bg-forest-sage-dark text-white transition-colors"
-            >
-              <span>✨ 自動解析排入行程</span>
-            </button>
-          </div>
-        </div>
+      <!-- Fixed Footer -->
+      <div class="shrink-0 px-5 sm:px-6 py-3 border-t border-cream-200 bg-cream-50 flex flex-wrap items-center justify-end gap-2">
+        <button
+          id="btn-cancel-ai-import-modal"
+          type="button"
+          class="min-h-[40px] px-3.5 py-2 rounded-xl text-xs sm:text-sm font-medium text-ink-muted hover:bg-cream-200 transition-colors"
+        >
+          取消
+        </button>
+        <button
+          id="btn-preview-ai-import"
+          type="button"
+          class="min-h-[40px] px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold bg-forest-sage hover:bg-forest-sage-dark text-white transition-colors"
+        >
+          🔍 解析並預覽
+        </button>
+        <button
+          id="btn-parse-ai-import"
+          type="button"
+          class="hidden min-h-[40px] px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold bg-forest-sage hover:bg-forest-sage-dark text-white transition-colors"
+        >
+          ✨ 確認匯入
+        </button>
       </div>
     </div>
   </div>
@@ -4255,7 +4364,7 @@
   <script src="map-core.js?v=20261228b" defer></script>
   <script src="map-osm.js?v=20261212f" defer></script>
   <script src="map-amap.js?v=20261212f" defer></script>
-  <script src="app.js?v=20261231a" defer></script>
+  <script src="app.js?v=20261231b" defer></script>
   <script src="routing.js?v=20261231a" defer></script>
   <script src="itinerary.js?v=20261231a" defer></script>
   <script src="spot-modal.js?v=20261230a" defer></script>
@@ -4263,9 +4372,9 @@
   <script src="packing.js?v=20261230d" defer></script>
   <script src="transit-ui.js?v=20261230b" defer></script>
   <script src="expenses.js?v=20261230c" defer></script>
-  <script src="map-ui.js?v=20261212f" defer></script>
+  <script src="map-ui.js?v=20261231b" defer></script>
   <script src="journal.js?v=20261230e" defer></script>
-  <script src="advisor.js?v=20261228b" defer></script>
+  <script src="advisor.js?v=20261231b" defer></script>
   <script src="vouchers.js?v=20261230d" defer></script>
   <script src="reminders.js?v=20261212f" defer></script>
   <script src="weather.js?v=20261212f" defer></script>

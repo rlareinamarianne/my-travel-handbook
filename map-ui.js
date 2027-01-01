@@ -767,7 +767,19 @@
       typeof window.TravelMapAmap?.geocodeSpotToWgs84 === 'function';
 
     let resolvedCount = 0;
+    const failedSpotNames = [];
     let usedNominatimBefore = false;
+    const itineraryBanner = document.getElementById('itinerary-geocode-banner');
+    const setItineraryGeocodeBanner = (text) => {
+      if (!itineraryBanner) return;
+      if (!text) {
+        itineraryBanner.classList.add('hidden');
+        itineraryBanner.textContent = '';
+        return;
+      }
+      itineraryBanner.textContent = text;
+      itineraryBanner.classList.remove('hidden');
+    };
 
     try {
       for (let i = 0; i < missingSpots.length; i++) {
@@ -775,8 +787,9 @@
         if (app().getState()?.id !== targetTripId) break;
 
         const spot = missingSpots[i];
-        const progressText = `📍 正在自動解析景點座標 ${i + 1} / ${missingSpots.length}：${spot.name}…`;
+        const progressText = `📍 正在背景自動補齊座標 ${i + 1} / ${missingSpots.length}：${spot.name}…`;
         showMapStatusBanner(progressText);
+        setItineraryGeocodeBanner(progressText);
         if (geocodeBtn) geocodeBtn.textContent = `補齊中 ${i + 1}/${missingSpots.length}…`;
 
         const queries = buildSpotGeocodeQueries(spot, trip.destinationCity);
@@ -807,10 +820,13 @@
           spot.lat = hit.lat;
           spot.lon = hit.lon;
           resolvedCount++;
+        } else if (app().getState()?.id === targetTripId) {
+          failedSpotNames.push(spot.name);
         }
       }
 
       showMapStatusBanner('');
+      setItineraryGeocodeBanner('');
       if (resolvedCount > 0 && app().getState()?.id === targetTripId) {
         app().saveState();
         app().renderItinerary?.();
@@ -819,14 +835,39 @@
           await syncMapView();
         }
       }
-      if (resolvedCount > 0) {
-        app().showToast(`✓ 已成功補齊 ${resolvedCount} / ${missingSpots.length} 個景點座標`, 'success');
-      } else {
-        app().showToast('未能自動查到缺漏景點座標，建議將景點名稱改為完整正式地標後再試', 'info');
+      const failedPreview =
+        failedSpotNames.length > 0
+          ? failedSpotNames.length <= 3
+            ? failedSpotNames.join('、')
+            : `${failedSpotNames.slice(0, 3).join('、')} 等 ${failedSpotNames.length} 站`
+          : '';
+      const gotoExploreOpts =
+        failedSpotNames.length > 0 && typeof app()?.switchMainTab === 'function'
+          ? {
+              actionLabel: '前往手動定位',
+              durationMs: 8000,
+              onAction: () => app().switchMainTab('explore'),
+            }
+          : {};
+      if (resolvedCount > 0 && failedSpotNames.length > 0) {
+        app().showToast(
+          `✓ 已補齊 ${resolvedCount} / ${missingSpots.length} 站座標；未能定位：${failedPreview}`,
+          'info',
+          gotoExploreOpts
+        );
+      } else if (resolvedCount > 0) {
+        app().showToast(`✓ 已成功補齊全部 ${resolvedCount} 個景點座標`, 'success');
+      } else if (failedSpotNames.length > 0) {
+        app().showToast(
+          `未能自動定位：${failedPreview}，建議補上完整地標名稱或地址`,
+          'info',
+          gotoExploreOpts
+        );
       }
       return resolvedCount;
     } finally {
       isBatchGeocoding = false;
+      setItineraryGeocodeBanner('');
       if (geocodeBtn) geocodeBtn.disabled = false;
       updateHeaderAndSummary();
     }
