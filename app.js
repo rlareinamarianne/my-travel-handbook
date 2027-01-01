@@ -2635,6 +2635,18 @@
     document.getElementById('btn-confirm-cluster-schedule')?.addEventListener('click', () => {
       window.TravelItinerary?.confirmClusterSchedule?.();
     });
+    document.getElementById('cluster-day-checkboxes')?.addEventListener('click', (e) => {
+      const btn = e.target.closest('[data-cluster-day-toggle]');
+      if (!btn) return;
+      window.TravelItinerary?.toggleClusterDay?.(btn.dataset.clusterDayToggle);
+    });
+    document.getElementById('btn-cluster-select-all-days')?.addEventListener('click', () => {
+      window.TravelItinerary?.selectAllClusterDays?.();
+    });
+    document.addEventListener('click', (e) => {
+      if (e.target.closest('[data-toggle-shift-menu]') || e.target.closest('[data-shift-menu]')) return;
+      document.querySelectorAll('[data-shift-menu]:not(.hidden)').forEach((m) => m.classList.add('hidden'));
+    });
 
     document.getElementById('btn-open-ai-import-modal')?.addEventListener('click', () => {
       closeSmartScheduleMenu();
@@ -2654,8 +2666,16 @@
         window.TravelRouting?.fixClosedDayConflictsForDay?.(getActiveTrip(), uiState.activeDay);
         return;
       }
+      if (e.target.closest('[data-swap-rain-planb]')) {
+        window.TravelRouting?.swapOutdoorWithPlanBForDay?.(getActiveTrip(), uiState.activeDay);
+        return;
+      }
       if (e.target.closest('[data-autofix-schedule]')) {
         window.TravelRouting?.autoFixDayScheduleOverlapAndOvertime?.(getActiveTrip(), uiState.activeDay);
+        return;
+      }
+      if (e.target.closest('[data-decompress-day]')) {
+        window.TravelRouting?.applyCrossDayDecompression?.(getActiveTrip(), uiState.activeDay);
         return;
       }
       if (e.target.closest('[data-open-optimize-from-health]')) {
@@ -3224,6 +3244,29 @@
       const moveDownBtn = e.target.closest('[data-move-spot-down]');
       if (moveDownBtn) {
         moveSpotInDay(moveDownBtn.dataset.moveSpotDown, 1);
+        return;
+      }
+
+      const toggleShiftBtn = e.target.closest('[data-toggle-shift-menu]');
+      if (toggleShiftBtn) {
+        e.stopPropagation();
+        const sid = toggleShiftBtn.dataset.toggleShiftMenu;
+        document.querySelectorAll('[data-shift-menu]').forEach((m) => {
+          if (m.dataset.shiftMenu !== sid) m.classList.add('hidden');
+        });
+        const menu = document.querySelector(`[data-shift-menu="${CSS.escape(sid)}"]`);
+        if (menu) menu.classList.toggle('hidden');
+        return;
+      }
+
+      const shiftSpotBtn = e.target.closest('[data-shift-spot]');
+      if (shiftSpotBtn) {
+        e.stopPropagation();
+        const sid = shiftSpotBtn.dataset.shiftSpot;
+        const deltaRaw = shiftSpotBtn.dataset.shiftDelta;
+        document.querySelectorAll('[data-shift-menu]').forEach((m) => m.classList.add('hidden'));
+        const deltaVal = deltaRaw === 'now' ? 'now' : Number(deltaRaw);
+        window.TravelRouting?.shiftFromSpotInDay?.(getActiveTrip(), uiState.activeDay, sid, deltaVal);
         return;
       }
 

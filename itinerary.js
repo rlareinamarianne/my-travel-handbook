@@ -796,8 +796,43 @@
       `;
     }
 
+    const rainSwap = window.TravelRouting?.getRainPlanBSuggestion?.(trip, uiState.activeDay) || null;
+    const rainSwapPill = rainSwap
+      ? `
+        <button
+          type="button"
+          data-swap-rain-planb
+          title="${escapeHtml(`預報${rainSwap.weatherLabel}${typeof rainSwap.precipProb === 'number' ? `（降雨 ${rainSwap.precipProb}%）` : ''}：一鍵將「${rainSwap.outdoorSpot.name}」與備案「${rainSwap.planBSpot.name}」互換`)}"
+          class="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-semibold bg-forest-slate-soft text-forest-slate-dark border border-forest-slate/35 hover:brightness-95 transition-all"
+        >
+          <span>${escapeHtml(rainSwap.weatherIcon)} 降雨偏高 · 啟用備案 →</span>
+        </button>
+      `
+      : '';
+
+    const decomp = health.isOvertime
+      ? window.TravelRouting?.findCrossDayDecompressionSuggestion?.(trip, uiState.activeDay) || null
+      : null;
+    const decompShortName = decomp?.spot?.name
+      ? decomp.spot.name.length > 7
+        ? `${decomp.spot.name.slice(0, 7)}…`
+        : decomp.spot.name
+      : '';
+    const decompPill = decomp
+      ? `
+        <button
+          type="button"
+          data-decompress-day
+          title="${escapeHtml(`將「${decomp.spot.name}」移至較寬鬆的 Day ${decomp.toDay}，預計減壓約 ${decomp.savedMins} 分鐘（支援復原）`)}"
+          class="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-semibold bg-forest-ochre-soft text-forest-ochre-dark border border-forest-ochre/35 hover:brightness-95 transition-all"
+        >
+          <span>🧳 移「${escapeHtml(decompShortName)}」至 D${decomp.toDay} 減壓 →</span>
+        </button>
+      `
+      : '';
+
     // 同一時間最多只顯示 1 個最高優先級行動膠囊，避免手機端橫向擁擠
-    const primaryActionPill = closedFixPill || autoFixPill || statusPill;
+    const primaryActionPill = closedFixPill || rainSwapPill || autoFixPill || decompPill || statusPill;
 
     barEl.className = 'flex flex-wrap items-center gap-1.5 px-1';
     barEl.innerHTML = `${pacePill}${missingPill}${primaryActionPill}`;
@@ -814,13 +849,17 @@
 
     const dayVouchers = getDayVoucherItems(trip, uiState.activeDay);
 
-    // Populate Single-Row Day Dropdown & Prev/Next Stepper Buttons
+    // Populate Single-Row Day Dropdown with Whole-Trip Health Indicator (⚠️)
     if (daySelectEl) {
       let optsHtml = '';
       for (let d = 1; d <= totalDays; d++) {
-        const count = trip.itinerary.filter((s) => Number(s.day) === d).length;
+        const dayAllSpots = getSortedDaySpots(d, trip);
+        const count = dayAllSpots.length;
         const dateLabel = getDateForDay(d);
-        const label = `Day ${d}${dateLabel ? ` · ${dateLabel}` : ''}${count > 0 ? ` (${count})` : ''}`;
+        const dayHealth =
+          count > 0 ? window.TravelRouting?.evaluateDayScheduleHealth?.(dayAllSpots, trip) : null;
+        const hasWarn = dayHealth?.status === 'warn';
+        const label = `Day ${d}${dateLabel ? ` · ${dateLabel}` : ''}${count > 0 ? ` (${count})` : ''}${hasWarn ? ' ⚠️' : ''}`;
         optsHtml += `<option value="${d}" ${d === uiState.activeDay ? 'selected' : ''}>${escapeHtml(label)}</option>`;
       }
       daySelectEl.innerHTML = optsHtml;
@@ -1115,6 +1154,31 @@
                   >
                     💰
                   </button>
+                  ${
+                    !isPlanBSpot(spot) && spot.time
+                      ? `<div class="relative inline-flex">
+                          <button
+                            type="button"
+                            data-toggle-shift-menu="${safeSpotId}"
+                            title="旅途中現場順延／提前後續行程時間"
+                            aria-label="現場順延或提前時間"
+                            class="min-h-[36px] min-w-[36px] sm:min-h-0 sm:min-w-0 inline-flex items-center justify-center p-1.5 rounded-xl sm:rounded-lg bg-cream-50/80 sm:bg-transparent border border-cream-300/70 sm:border-0 text-ink-muted hover:text-forest-sage-dark hover:bg-forest-sage-soft transition-colors text-sm sm:text-xs leading-none"
+                          >
+                            ⏱️
+                          </button>
+                          <div
+                            data-shift-menu="${safeSpotId}"
+                            class="hidden absolute right-0 top-full mt-1 z-30 w-36 rounded-2xl bg-cream-50 border border-cream-300 shadow-lg p-1.5 space-y-1 text-left"
+                          >
+                            <div class="px-2 py-0.5 text-[10px] font-semibold text-ink-muted">從此站起順推</div>
+                            <button type="button" data-shift-spot="${safeSpotId}" data-shift-delta="15" class="w-full text-left px-2.5 py-1.5 rounded-xl text-xs font-medium text-ink hover:bg-forest-sage-soft hover:text-forest-sage-dark transition-colors">⏳ 順延 +15 分</button>
+                            <button type="button" data-shift-spot="${safeSpotId}" data-shift-delta="30" class="w-full text-left px-2.5 py-1.5 rounded-xl text-xs font-medium text-ink hover:bg-forest-sage-soft hover:text-forest-sage-dark transition-colors">⏳ 順延 +30 分</button>
+                            <button type="button" data-shift-spot="${safeSpotId}" data-shift-delta="-15" class="w-full text-left px-2.5 py-1.5 rounded-xl text-xs font-medium text-ink hover:bg-forest-sage-soft hover:text-forest-sage-dark transition-colors">⚡ 提前 -15 分</button>
+                            <button type="button" data-shift-spot="${safeSpotId}" data-shift-delta="now" class="w-full text-left px-2.5 py-1.5 rounded-xl text-xs font-medium text-forest-sage-dark hover:bg-forest-sage-soft transition-colors border-t border-cream-200 pt-1.5">🕒 依現在重算</button>
+                          </div>
+                        </div>`
+                      : ''
+                  }
                   ${
                     totalDays > 1
                       ? `<select
@@ -1822,9 +1886,64 @@
       .join('');
   }
 
+  let clusterSelectedDays = new Set();
+
+  function renderClusterDayCheckboxes(totalDays) {
+    const box = document.getElementById('cluster-day-checkboxes');
+    if (!box) return;
+    let html = '';
+    for (let d = 1; d <= totalDays; d++) {
+      const checked = clusterSelectedDays.has(d);
+      const dateStr = getDateForDay(d);
+      html += `
+        <button
+          type="button"
+          data-cluster-day-toggle="${d}"
+          aria-pressed="${checked ? 'true' : 'false'}"
+          class="min-h-[30px] px-2.5 py-1 rounded-full text-[11px] font-medium border transition-colors ${
+            checked
+              ? 'bg-forest-sage text-white border-forest-sage shadow-xs'
+              : 'bg-cream-50 text-ink-muted border-cream-300 hover:border-forest-sage/50 hover:text-ink'
+          }"
+        >
+          ${checked ? '✓ ' : ''}Day ${d}${dateStr ? ` (${escapeHtml(dateStr)})` : ''}
+        </button>
+      `;
+    }
+    box.innerHTML = html;
+  }
+
+  function replanClusterScheduleWithSelection() {
+    const trip = getActiveTrip();
+    const totalDays = Math.max(1, getTripDays());
+    renderClusterDayCheckboxes(totalDays);
+    const selectedArr = Array.from(clusterSelectedDays).sort((a, b) => a - b);
+    const plan = window.TravelRouting?.planMultiDayClusterSchedule?.(trip, { selectedDays: selectedArr });
+    pendingClusterPlan = plan?.ok ? plan : null;
+    renderClusterSchedulePreview(plan);
+  }
+
+  function toggleClusterDay(dayNum) {
+    const d = Number(dayNum);
+    if (!Number.isInteger(d) || d < 1) return;
+    if (clusterSelectedDays.has(d)) clusterSelectedDays.delete(d);
+    else clusterSelectedDays.add(d);
+    replanClusterScheduleWithSelection();
+  }
+
+  function selectAllClusterDays() {
+    const totalDays = Math.max(1, getTripDays());
+    clusterSelectedDays = new Set(Array.from({ length: totalDays }, (_, i) => i + 1));
+    replanClusterScheduleWithSelection();
+  }
+
   function openClusterScheduleModal() {
     const trip = getActiveTrip();
-    const plan = window.TravelRouting?.planMultiDayClusterSchedule?.(trip);
+    const totalDays = Math.max(1, getTripDays());
+    clusterSelectedDays = new Set(Array.from({ length: totalDays }, (_, i) => i + 1));
+    const plan = window.TravelRouting?.planMultiDayClusterSchedule?.(trip, {
+      selectedDays: Array.from(clusterSelectedDays),
+    });
     if (!plan || !plan.ok) {
       const reason = plan?.reason || '目前行程條件不足，無法進行跨日地理分區排程';
       const needsCoords = /座標|定位/.test(reason);
@@ -1842,6 +1961,7 @@
       return;
     }
     pendingClusterPlan = plan;
+    renderClusterDayCheckboxes(totalDays);
     renderClusterSchedulePreview(plan);
     const modal = document.getElementById('cluster-schedule-modal');
     if (!modal) return;
@@ -1879,6 +1999,8 @@
     openClusterScheduleModal,
     closeClusterScheduleModal,
     confirmClusterSchedule,
+    toggleClusterDay,
+    selectAllClusterDays,
     resolveDayHotelPlan,
     isSpotMatchingHotelRole,
     findExistingHotelRoleSpot,
