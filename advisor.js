@@ -754,68 +754,319 @@ out center 60;`;
   }
 
   // ==================== KEYLESS EXTERNAL AI IMPORT HELPER ====================
-  function buildExternalAiPrompt(destination, days) {
-    const dest = destination || '京都慢旅';
-    const dCount = Math.min(Math.max(Number(days) || 3, 1), 30);
-    return `請幫我規劃一趟「${dest}」的 ${dCount} 天旅遊行程，行程動線要順路、包含必去景點、在地美食或特色咖啡廳。
+  const AI_WEEKDAY_LABELS = ['週日', '週一', '週二', '週三', '週四', '週五', '週六'];
+  let aiPromptMode = 'plan'; // 'plan' | 'convert'
+  let pendingAiImportItems = [];
+  let selectedAiImportSet = new Set();
 
-請【嚴格只輸出標準 JSON 陣列】，不要加上其他多餘說明文字，每個行程物件格式如下：
-[
-  {
-    "day": 1,
-    "time": "09:30",
-    "name": "官方正式完整地標名稱（例如：南京博物院、清水寺）",
-    "category": "景點體驗",
-    "address": "完整城市＋區＋街道門牌地址（例如：南京市玄武區中山東路321號）",
-    "lat": 32.0405,
-    "lng": 118.8249,
-    "notes": "建議停留時間、交通方式或必吃美食備註"
-  }
-]
-
-規則提醒：
-1. day 為數字 1 到 ${dCount}，time 為 24 小時制 HH:MM（例如 09:30、12:30、15:00）。
-2. name 必須填寫官方正式完整地標或餐廳名稱，避免籠統描述（如「市區逛街」、「附近午餐」），以便地圖精準定位。
-3. address 請盡量提供完整「城市＋行政區＋街道門牌地址」。
-4. lat 與 lng 請填寫標準 WGS-84 經緯度數字（選填；若不確定準確座標請直接省略或填 null，系統會自動查詢補齊）。
-5. category 只能是以下之一：景點體驗、美食餐飲、購物逛街、住宿入住、航班／班次、通關／交通樞紐、寄放行李、自由／備忘；每天安排 3 到 5 個順路行程即可。`;
-  }
-
-  function parseExternalAiJson(rawText) {
-    const trimmed = String(rawText || '').trim();
-    if (!trimmed) throw new Error('請先貼上 AI 產出的 JSON 內容。');
-
-    const withoutFences = trimmed
-      .replace(/```(?:json)?/gi, '')
-      .replace(/```/g, '')
-      .trim();
-
-    const candidates = [withoutFences];
-    const firstBracket = withoutFences.indexOf('[');
-    const lastBracket = withoutFences.lastIndexOf(']');
-    if (firstBracket !== -1 && lastBracket > firstBracket) {
-      candidates.push(withoutFences.slice(firstBracket, lastBracket + 1));
-    }
-    const firstBrace = withoutFences.indexOf('{');
-    const lastBrace = withoutFences.lastIndexOf('}');
-    if (firstBrace !== -1 && lastBrace > firstBrace) {
-      candidates.push(withoutFences.slice(firstBrace, lastBrace + 1));
-    }
-
-    for (const candidate of candidates) {
-      try {
-        const parsed = JSON.parse(candidate);
-        if (Array.isArray(parsed)) return parsed;
-        if (parsed && typeof parsed === 'object') {
-          const nested = parsed.itinerary || parsed.schedule || parsed.days || parsed.items || parsed.spots;
-          if (Array.isArray(nested)) return nested;
-        }
-      } catch {
-        // try next
+  function collectTripPromptContext(daysCount) {
+    const trip = app()?.getState?.();
+    const dCount = Math.min(Math.max(Number(daysCount) || app()?.getTripDays?.() || 3, 1), 30);
+    const dayCalendarLines = [];
+    const startDate = trip?.startDate || '';
+    if (startDate && typeof app()?.getIsoDateForDay === 'function') {
+      for (let d = 1; d <= dCount; d++) {
+        const iso = app().getIsoDateForDay(d, trip);
+        if (!iso) continue;
+        const dt = new Date(`${iso}T12:00:00`);
+        const wd = Number.isNaN(dt.getTime()) ? '' : AI_WEEKDAY_LABELS[dt.getDay()];
+        dayCalendarLines.push(`Day ${d}：${iso}${wd ? `（${wd}）` : ''}`);
       }
     }
 
+    const vouchers = Array.isArray(trip?.vouchers) ? trip.vouchers : [];
+    const flightLines = [];
+    const hotelLines = [];
+    for (const v of vouchers) {
+      if (!v) continue;
+      if (v.type === 'flight' || v.type === 'train') {
+        const parts = [
+          v.title || v.flightNo || v.trainNo || (v.type === 'flight' ? '航班' : '鐵路'),
+          v.departDate || v.date || '',
+          v.departTime && v.arriveTime ? `${v.departTime}→${v.arriveTime}` : v.departTime || '',
+          v.departAirport || v.fromStation || '',
+          v.arriveAirport || v.toStation ? `→ ${v.arriveAirport || v.toStation}` : '',
+        ].filter(Boolean);
+        if (parts.length > 0) flightLines.push(parts.join(' '));
+      } else if (v.type === 'hotel' && (v.hotelName || v.title)) {
+        const dateRange = v.checkIn && v.checkOut ? `（${v.checkIn} ～ ${v.checkOut}）` : '';
+        const addr = v.address ? `，地址：${v.address}` : '';
+        hotelLines.push(`${v.hotelName || v.title}${dateRange}${addr}`);
+      }
+    }
+
+    const prefs = typeof app()?.getSchedulePrefs === 'function' ? app().getSchedulePrefs(trip) : null;
+    const paceLabel = app()?.SCHEDULE_PACE_PRESETS?.[prefs?.pace]?.label || '標準平衡';
+    const travelModeMap = { driving: '打車／自駕', transit: '大眾運輸', walking: '步行' };
+    const travelModeLabel = travelModeMap[prefs?.travelMode] || '大眾運輸';
+
+    return {
+      dCount,
+      dayCalendarLines,
+      flightLines,
+      hotelLines,
+      paceLabel,
+      travelModeLabel,
+    };
+  }
+
+  function refreshAiPromptContextSummary() {
+    const el = document.getElementById('ai-prompt-context-summary');
+    if (!el) return;
+    const daysVal = document.getElementById('ai-import-days')?.value || app()?.getTripDays?.() || 3;
+    const ctx = collectTripPromptContext(daysVal);
+    const pills = [];
+    if (ctx.dayCalendarLines.length > 0) pills.push(`📅 已帶入 ${ctx.dayCalendarLines.length} 天日期與星期`);
+    if (ctx.flightLines.length > 0) pills.push(`✈️ ${ctx.flightLines.length} 筆航班／車次`);
+    if (ctx.hotelLines.length > 0) pills.push(`🏨 ${ctx.hotelLines.length} 間已訂酒店`);
+    pills.push(`⚖️ ${ctx.paceLabel}・${ctx.travelModeLabel}`);
+    el.textContent = `自動帶入脈絡：${pills.join(' · ')}`;
+  }
+
+  function syncAiPromptModeUi() {
+    const group = document.getElementById('ai-prompt-mode-group');
+    const sourceWrap = document.getElementById('ai-import-source-text-wrap');
+    if (group) {
+      group.querySelectorAll('[data-ai-prompt-mode]').forEach((btn) => {
+        const isActive = btn.dataset.aiPromptMode === aiPromptMode;
+        btn.setAttribute('aria-pressed', isActive ? 'true' : 'false');
+        btn.className = isActive
+          ? 'min-h-[34px] px-2.5 py-1.5 rounded-xl text-xs font-semibold transition-all bg-forest-sage text-white shadow-sm'
+          : 'min-h-[34px] px-2.5 py-1.5 rounded-xl text-xs font-medium transition-all text-ink-muted hover:text-ink hover:bg-cream-100';
+      });
+    }
+    if (sourceWrap) {
+      sourceWrap.classList.toggle('hidden', aiPromptMode !== 'convert');
+    }
+  }
+
+  function buildExternalAiPrompt(destination, days, mode = aiPromptMode, sourceText = '') {
+    const dest = destination || '京都慢旅';
+    const ctx = collectTripPromptContext(days);
+    const dCount = ctx.dCount;
+
+    const contextLines = [];
+    if (ctx.dayCalendarLines.length > 0) {
+      contextLines.push(`- 旅程日期與星期：${ctx.dayCalendarLines.join('、')}`);
+    }
+    if (ctx.flightLines.length > 0) {
+      contextLines.push(`- 已登記航班／班次：${ctx.flightLines.join('；')}`);
+    }
+    if (ctx.hotelLines.length > 0) {
+      contextLines.push(`- 已登記住宿酒店：${ctx.hotelLines.join('；')}`);
+    }
+    contextLines.push(`- 旅行節奏與市區通勤：${ctx.paceLabel}／以「${ctx.travelModeLabel}」為主`);
+
+    const schemaBlock = `[
+  {
+    "day": 1,
+    "time": "09:30",
+    "name": "官方正式完整地標名稱（例如：清水寺、南京博物院）",
+    "category": "景點體驗",
+    "address": "完整城市＋行政區＋街道門牌地址",
+    "durationMins": 90,
+    "openTime": "09:00",
+    "closeTime": "17:00",
+    "closedDays": [1],
+    "bookingStatus": "none",
+    "isFixed": false,
+    "cutoffAlert": "",
+    "planB": "",
+    "notes": "必看亮點、交通轉乘或必點菜色簡註"
+  }
+]`;
+
+    const rulesBlock = `格式規則：
+1. 請【嚴格只輸出標準 JSON 陣列】，不要加前後解說文字。
+2. day 為數字 1 到 ${dCount}，time 為 24 小時制 HH:MM；durationMins 為建議停留分鐘數（如 60、90、120）。
+3. name 請寫官方正式完整地標或餐廳名稱，address 請盡量提供「城市＋區＋街道地址」。**不需要輸出 lat 或 lng**（手冊會自動依名稱與地址精準定位，避免座標偏差）。
+4. category 只能是以下 8 種之一：景點體驗、美食餐飲、購物逛街、住宿入住、航班／班次、通關／交通樞紐、寄放行李、自由／備忘。
+5. openTime／closeTime（HH:MM）、closedDays（數字陣列：0=週日, 1=週一…6=週六）、bookingStatus（none/booked/pending/walkin）、isFixed（航班或預約鎖定時段填 true）、cutoffAlert（如「最後入場 16:30」）、planB（雨天備案）皆為選填，不確定可省略或留空。`;
+
+    if (mode === 'convert') {
+      const cleanedSrc = String(sourceText || '').trim();
+      const bodySection = cleanedSrc
+        ? `以下是我想轉換的原始攻略／行程文字：\n"""\n${cleanedSrc}\n"""`
+        : `以下是我準備貼上的原始攻略／行程文字（請我貼上後再轉換）：\n"""\n[請在此貼上你的網誌／社團／朋友行程文字]\n"""`;
+      return `請幫我把這段「${dest}」（${dCount} 天）的旅遊文字行程，整理並轉換成旅行手冊可直接匯入的標準 JSON 陣列，保留原本想去的景點、餐廳與備註，並補齊官方地標名稱、地址、合理時間與建議停留分鐘數。
+
+目前旅程背景：
+${contextLines.join('\n')}
+
+${bodySection}
+
+請依以下 JSON 格式輸出：
+${schemaBlock}
+
+${rulesBlock}`;
+    }
+
+    return `請幫我規劃一趟「${dest}」的 ${dCount} 天旅遊行程，動線需地理順路、兼顧必去景點與在地美食／咖啡，並避開景點公休日（請對照下方每日星期幾）以及配合已登記的航班與酒店位置安排首尾日。
+
+目前旅程背景：
+${contextLines.join('\n')}
+
+請依以下 JSON 格式輸出（每天安排 3 到 5 個順路主線行程即可）：
+${schemaBlock}
+
+${rulesBlock}`;
+  }
+
+  function parseExternalAiJson(rawText) {
+    if (typeof app()?.sanitizeAiJsonInput === 'function') {
+      return app().sanitizeAiJsonInput(rawText);
+    }
+    const trimmed = String(rawText || '').trim();
+    if (!trimmed) throw new Error('請先貼上 AI 產出的 JSON 內容。');
+    const parsed = JSON.parse(trimmed.replace(/```(?:json)?/gi, '').replace(/```/g, '').trim());
+    if (Array.isArray(parsed)) return parsed;
     throw new Error('無法解析為有效的 JSON 行程陣列，請確認已完整複製 AI 回覆的 [ ... ] 內容。');
+  }
+
+  function resetAiPreviewState() {
+    pendingAiImportItems = [];
+    selectedAiImportSet = new Set();
+    document.getElementById('ai-import-preview-panel')?.classList.add('hidden');
+    document.getElementById('btn-parse-ai-import')?.classList.add('hidden');
+    const previewBtn = document.getElementById('btn-preview-ai-import');
+    if (previewBtn) {
+      previewBtn.textContent = '🔍 解析並預覽';
+      previewBtn.className =
+        'min-h-[40px] px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold bg-forest-sage hover:bg-forest-sage-dark text-white transition-colors';
+    }
+  }
+
+  function updateAiImportConfirmButton() {
+    const confirmBtn = document.getElementById('btn-parse-ai-import');
+    const summaryEl = document.getElementById('ai-import-preview-summary');
+    const toggleAllBtn = document.getElementById('btn-toggle-ai-select-all');
+    const total = pendingAiImportItems.length;
+    const selectedCount = selectedAiImportSet.size;
+    const daysSet = new Set(pendingAiImportItems.map((it) => it.day));
+    const sortedDays = Array.from(daysSet).sort((a, b) => a - b);
+    const dayRangeText =
+      sortedDays.length === 1
+        ? `Day ${sortedDays[0]}`
+        : sortedDays.length > 1
+          ? `Day ${sortedDays[0]}–${sortedDays[sortedDays.length - 1]}`
+          : '';
+    const truncNote = pendingAiImportItems._recoveredTruncated
+      ? ' · ⚠️ 偵測到尾端截斷，已自動搶救完整項目'
+      : '';
+
+    if (summaryEl) {
+      summaryEl.textContent = `✓ 解析成功：共 ${total} 站（${dayRangeText}），已勾選 ${selectedCount} 站${truncNote}`;
+    }
+    if (toggleAllBtn) {
+      toggleAllBtn.textContent = selectedCount === total && total > 0 ? '取消全選' : '全選全部';
+    }
+    if (confirmBtn) {
+      confirmBtn.classList.remove('hidden');
+      confirmBtn.disabled = selectedCount === 0;
+      confirmBtn.textContent = selectedCount > 0 ? `✨ 確認匯入（${selectedCount} 站）` : '請至少勾選 1 站';
+    }
+  }
+
+  function renderAiImportPreviewList() {
+    const panel = document.getElementById('ai-import-preview-panel');
+    const listEl = document.getElementById('ai-import-preview-list');
+    const previewBtn = document.getElementById('btn-preview-ai-import');
+    if (!panel || !listEl) return;
+
+    const byDay = new Map();
+    pendingAiImportItems.forEach((item, idx) => {
+      const d = item.day || 1;
+      if (!byDay.has(d)) byDay.set(d, []);
+      byDay.get(d).push({ item, idx });
+    });
+
+    const sortedDays = Array.from(byDay.keys()).sort((a, b) => a - b);
+    const esc = app()?.escapeHtml || ((s) => String(s || ''));
+
+    listEl.innerHTML = sortedDays
+      .map((d) => {
+        const rows = byDay.get(d) || [];
+        const dateStr = app()?.getDateForDay ? app().getDateForDay(d) : '';
+        const rowsHtml = rows
+          .map(({ item, idx }) => {
+            const checked = selectedAiImportSet.has(idx);
+            const dupDay = findExistingSpotDay(item.name);
+            const metaTags = [];
+            if (item.durationMins) metaTags.push(`${item.durationMins}分`);
+            if (item.openTime || item.closeTime) metaTags.push(`${item.openTime || '?'}–${item.closeTime || '?'}`);
+            if (Array.isArray(item.closedDays) && item.closedDays.length > 0) {
+              metaTags.push(`${item.closedDays.map((w) => AI_WEEKDAY_LABELS[w] || w).join('/')}休`);
+            }
+            if (item.isFixed) metaTags.push('🔒固定');
+            if (item.planB) metaTags.push('備案');
+            const metaHtml =
+              metaTags.length > 0
+                ? `<div class="text-[10px] text-ink-muted truncate mt-0.5">${esc(metaTags.join(' · '))}</div>`
+                : '';
+            const dupHtml =
+              dupDay !== null
+                ? `<span class="inline-flex items-center px-1.5 py-0.5 rounded-full text-[10px] font-semibold bg-forest-ochre-soft text-forest-ochre-dark border border-forest-ochre/30 shrink-0">⚠️ Day ${dupDay} 已有同名</span>`
+                : '';
+            return `
+              <label class="flex items-start gap-2 px-3 py-2 cursor-pointer hover:bg-cream-100/70 transition-colors">
+                <input
+                  type="checkbox"
+                  data-ai-preview-idx="${idx}"
+                  ${checked ? 'checked' : ''}
+                  class="forest-checkbox mt-0.5 shrink-0"
+                />
+                <div class="min-w-0 flex-1">
+                  <div class="flex flex-wrap items-center gap-1.5">
+                    <span class="font-mono text-[11px] font-semibold text-forest-sage-dark shrink-0">${esc(item.time)}</span>
+                    <span class="text-xs font-medium text-ink truncate">${esc(item.name)}</span>
+                    <span class="text-[10px] px-1.5 py-0.5 rounded-full bg-cream-200/90 text-ink-muted shrink-0">${esc(item.category)}</span>
+                    ${dupHtml}
+                  </div>
+                  ${metaHtml}
+                </div>
+              </label>
+            `;
+          })
+          .join('');
+        return `
+          <div class="rounded-2xl border border-cream-300/80 bg-cream-50 overflow-hidden">
+            <div class="px-3 py-1.5 bg-cream-100 border-b border-cream-200/80 flex items-center justify-between text-[11px]">
+              <span class="font-semibold text-ink">Day ${d}${dateStr ? ` · ${esc(dateStr)}` : ''}</span>
+              <span class="text-ink-muted">${rows.length} 站</span>
+            </div>
+            <div class="divide-y divide-cream-200/70">${rowsHtml}</div>
+          </div>
+        `;
+      })
+      .join('');
+
+    panel.classList.remove('hidden');
+    if (previewBtn) {
+      previewBtn.textContent = '🔄 重新解析';
+      previewBtn.className =
+        'min-h-[40px] px-3.5 py-2 rounded-xl text-xs sm:text-sm font-medium bg-cream-100 hover:bg-cream-200 border border-cream-300 text-ink transition-colors';
+    }
+    updateAiImportConfirmButton();
+  }
+
+  function runAiJsonPreview() {
+    const raw = document.getElementById('ai-import-json-input')?.value || '';
+    const errBox = document.getElementById('ai-import-error-box');
+    if (errBox) errBox.classList.add('hidden');
+    try {
+      const items = parseExternalAiJson(raw);
+      pendingAiImportItems = items;
+      selectedAiImportSet = new Set(items.map((_, idx) => idx));
+      renderAiImportPreviewList();
+      return true;
+    } catch (err) {
+      resetAiPreviewState();
+      if (errBox) {
+        errBox.textContent = err.message || 'JSON 格式解析失敗';
+        errBox.classList.remove('hidden');
+      }
+      return false;
+    }
   }
 
   function openAiImportModal() {
@@ -825,7 +1076,6 @@ out center 60;`;
     const trip = app().getState();
     const destInput = document.getElementById('ai-import-destination');
     const daysInput = document.getElementById('ai-import-days');
-    const jsonInput = document.getElementById('ai-import-json-input');
 
     if (destInput && !destInput.value.trim()) {
       destInput.value = trip?.title || '';
@@ -833,9 +1083,11 @@ out center 60;`;
     if (daysInput) {
       daysInput.value = String(app().getTripDays() || 3);
     }
-    if (jsonInput) jsonInput.value = '';
+    // 保留未匯入的草稿內容（誤觸關閉不會遺失），僅隱藏舊提示
     document.getElementById('ai-prompt-copied-hint')?.classList.add('hidden');
     document.getElementById('ai-import-error-box')?.classList.add('hidden');
+    syncAiPromptModeUi();
+    refreshAiPromptContextSummary();
 
     modal.classList.remove('hidden');
     modal.classList.add('flex');
@@ -1015,47 +1267,147 @@ out center 60;`;
     document.getElementById('btn-close-ai-import-modal')?.addEventListener('click', closeAiImportModal);
     document.getElementById('btn-cancel-ai-import-modal')?.addEventListener('click', closeAiImportModal);
 
+    // Prompt Mode Toggle (Plan vs Convert)
+    document.getElementById('ai-prompt-mode-group')?.addEventListener('click', (e) => {
+      const btn = e.target.closest('[data-ai-prompt-mode]');
+      if (!btn) return;
+      aiPromptMode = btn.dataset.aiPromptMode === 'convert' ? 'convert' : 'plan';
+      syncAiPromptModeUi();
+    });
+
+    document.getElementById('ai-import-days')?.addEventListener('change', refreshAiPromptContextSummary);
+
     // Step 1: Copy AI Prompt
     document.getElementById('btn-copy-ai-prompt')?.addEventListener('click', async () => {
       const dest = document.getElementById('ai-import-destination')?.value.trim() || '京都慢旅';
       const days = document.getElementById('ai-import-days')?.value || 3;
-      const prompt = buildExternalAiPrompt(dest, days);
+      const sourceText = document.getElementById('ai-import-source-text')?.value || '';
+      const prompt = buildExternalAiPrompt(dest, days, aiPromptMode, sourceText);
 
       try {
         await copyTextToClipboard(prompt);
         document.getElementById('ai-prompt-copied-hint')?.classList.remove('hidden');
-        app().showToast('已複製 AI 提問指令，可直接貼到任何免費 AI！', 'success');
+        app().showToast(
+          aiPromptMode === 'convert'
+            ? '已複製「攻略文字轉 JSON」指令，可直接貼給任何免費 AI！'
+            : '已複製帶旅程脈絡的 AI 規劃指令，可直接貼給任何免費 AI！',
+          'success'
+        );
       } catch {
         app().showToast('無法自動複製，請確認瀏覽器剪貼簿權限', 'error');
       }
     });
 
-    // Step 2: Parse & Import AI Itinerary JSON
-    document.getElementById('btn-parse-ai-import')?.addEventListener('click', () => {
-      const raw = document.getElementById('ai-import-json-input')?.value || '';
-      const replaceExisting = Boolean(document.getElementById('ai-import-replace-checkbox')?.checked);
-      const errBox = document.getElementById('ai-import-error-box');
-      if (errBox) errBox.classList.add('hidden');
-
+    // Step 2: Mobile-friendly Paste & Clear buttons
+    document.getElementById('btn-paste-ai-json')?.addEventListener('click', async () => {
+      const ta = document.getElementById('ai-import-json-input');
+      if (!ta) return;
       try {
-        const items =
-          typeof app()?.sanitizeAiJsonInput === 'function'
-            ? app().sanitizeAiJsonInput(raw)
-            : parseExternalAiJson(raw);
-        const count = app().importSpotsBatch(items, { replaceExisting });
-        if (count === 0) {
-          throw new Error('JSON 中未找到包含有效 name 的行程項目。');
+        if (!navigator.clipboard || !navigator.clipboard.readText) {
+          throw new Error('no-clipboard');
         }
-        closeAiImportModal();
-        app().showToast(`✨ 已匯入 ${count} 個行程，正在背景自動補齊缺漏座標...`, 'success');
-        // 匯入完成後立即於背景針對缺漏座標的景點進行批次地理編碼（高德優先轉 WGS-84／OSM 禮貌節流降級）
-        window.TravelMapUI?.geocodeMissingSpots?.({ scope: 'all', silentIfNone: true });
-      } catch (err) {
-        if (errBox) {
-          errBox.textContent = err.message || 'JSON 格式解析失敗';
-          errBox.classList.remove('hidden');
+        const clip = await navigator.clipboard.readText();
+        if (!clip || !clip.trim()) {
+          app().showToast('剪貼簿目前為空', 'info');
+          return;
         }
+        ta.value = clip;
+        runAiJsonPreview();
+      } catch {
+        ta.focus();
+        app().showToast('瀏覽器未開放自動讀取剪貼簿，請於輸入框長按貼上', 'info');
       }
+    });
+
+    document.getElementById('btn-clear-ai-json')?.addEventListener('click', () => {
+      const ta = document.getElementById('ai-import-json-input');
+      if (ta) ta.value = '';
+      document.getElementById('ai-import-error-box')?.classList.add('hidden');
+      resetAiPreviewState();
+    });
+
+    document.getElementById('ai-import-json-input')?.addEventListener('input', () => {
+      if (pendingAiImportItems.length > 0) {
+        resetAiPreviewState();
+      }
+    });
+
+    // Step 2A: Parse & Preview
+    document.getElementById('btn-preview-ai-import')?.addEventListener('click', () => {
+      runAiJsonPreview();
+    });
+
+    // Preview checkboxes & Select All toggle
+    document.getElementById('ai-import-preview-list')?.addEventListener('change', (e) => {
+      const cb = e.target.closest('[data-ai-preview-idx]');
+      if (!cb) return;
+      const idx = Number(cb.dataset.aiPreviewIdx);
+      if (cb.checked) selectedAiImportSet.add(idx);
+      else selectedAiImportSet.delete(idx);
+      updateAiImportConfirmButton();
+    });
+
+    document.getElementById('btn-toggle-ai-select-all')?.addEventListener('click', () => {
+      const total = pendingAiImportItems.length;
+      if (selectedAiImportSet.size === total) {
+        selectedAiImportSet.clear();
+      } else {
+        selectedAiImportSet = new Set(pendingAiImportItems.map((_, idx) => idx));
+      }
+      document.querySelectorAll('#ai-import-preview-list [data-ai-preview-idx]').forEach((cb) => {
+        cb.checked = selectedAiImportSet.has(Number(cb.dataset.aiPreviewIdx));
+      });
+      updateAiImportConfirmButton();
+    });
+
+    // 3-Way Import Mode Warning Toggle
+    document.querySelectorAll('input[name="ai-import-mode"]').forEach((radio) => {
+      radio.addEventListener('change', () => {
+        const selectedMode = document.querySelector('input[name="ai-import-mode"]:checked')?.value || 'append';
+        document.getElementById('ai-import-replace-warning')?.classList.toggle('hidden', selectedMode !== 'replace_all');
+      });
+    });
+
+    // Step 2B: Confirm Import with 8s Undo Toast
+    document.getElementById('btn-parse-ai-import')?.addEventListener('click', () => {
+      if (pendingAiImportItems.length === 0) {
+        if (!runAiJsonPreview()) return;
+      }
+      const chosenItems = pendingAiImportItems.filter((_, idx) => selectedAiImportSet.has(idx));
+      if (chosenItems.length === 0) {
+        app().showToast('請至少勾選 1 個要匯入的景點', 'info');
+        return;
+      }
+      const importMode = document.querySelector('input[name="ai-import-mode"]:checked')?.value || 'append';
+      const result = app().importSpotsBatch(chosenItems, { importMode });
+      const count = typeof result === 'number' ? result : Number(result?.count || 0);
+      if (count === 0) {
+        app().showToast('未找到可匯入的有效行程項目', 'error');
+        return;
+      }
+
+      // Clear draft only after successful import
+      const ta = document.getElementById('ai-import-json-input');
+      if (ta) ta.value = '';
+      resetAiPreviewState();
+      closeAiImportModal();
+
+      const modeDesc =
+        importMode === 'replace_all'
+          ? '（已取代舊行程）'
+          : importMode === 'replace_days'
+            ? '（已覆蓋對應天數）'
+            : '';
+      const undoOpts =
+        result?.prevSnapshot && typeof app()?.restoreItinerarySnapshot === 'function'
+          ? {
+              actionLabel: '復原',
+              durationMs: 8000,
+              onAction: () => app().restoreItinerarySnapshot(result.prevSnapshot, '已復原 AI 匯入前的行程'),
+            }
+          : {};
+      app().showToast(`✨ 已匯入 ${count} 個行程${modeDesc}，正在背景精準補齊座標...`, 'success', undoOpts);
+      window.TravelMapUI?.geocodeMissingSpots?.({ scope: 'all', silentIfNone: true });
     });
 
     document.addEventListener('keydown', (e) => {

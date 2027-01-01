@@ -3911,85 +3911,434 @@
     return slot;
   }
 
-  function importSpotsBatch(spotsArray, options = {}) {
-    if (!Array.isArray(spotsArray) || spotsArray.length === 0) return 0;
-    const trip = getActiveTrip();
+  function normalizeAiSpotCategory(rawCat) {
     const validCategories = getAllSpotCategoryNames();
+    const cleaned = String(rawCat || '').trim();
+    if (!cleaned) return '景點體驗';
+    const mapped = normalizeSpotCategory(cleaned);
+    if (validCategories.includes(mapped)) return mapped;
+    const lower = cleaned.toLowerCase();
+    if (/寄放|寄存|行李|locker|luggage/.test(lower)) return '寄放行李';
+    if (/航班|飛機|飞机|班機|班机|高鐵|高铁|新幹線|新干线|動車|动车|火車|火车|flight|train/.test(lower)) return '航班／班次';
+    if (/通關|通关|機場|机场|車站|车站|地鐵|地铁|捷運|捷运|樞紐|枢纽|交通|巴士|公車|公车|transit|station|airport/.test(lower)) return '通關／交通樞紐';
+    if (/酒店|飯店|饭店|民宿|旅館|旅馆|住宿|入住|退房|hotel|resort|hostel/.test(lower)) return '住宿入住';
+    if (/美食|餐廳|餐厅|餐飲|餐饮|咖啡|甜點|甜点|小吃|料理|拉麵|拉面|居酒屋|早餐|午餐|晚餐|下午茶|茶屋|茶室|food|restaurant|cafe|dining/.test(lower)) return '美食餐飲';
+    if (/購物|购物|逛街|商場|商场|百貨|百货|藥妝|药妆|商店街|夜市|市場|市场|伴手禮|伴手礼|outlet|mall|shopping/.test(lower)) return '購物逛街';
+    if (/自由|備忘|备忘|休息|彈性|弹性|散步|free|note|rest/.test(lower)) return '自由／備忘';
+    if (/景點|景点|觀光|观光|博物館|博物馆|美術館|美术馆|公園|公园|寺廟|寺庙|神社|古蹟|古迹|體驗|体验|樂園|乐园|地標|地标|spot|attraction|sightseeing/.test(lower)) return '景點體驗';
+    return '景點體驗';
+  }
 
-    if (options.replaceExisting) {
-      trip.itinerary = [];
+  function normalizeAiTimeStr(rawVal) {
+    const str = String(rawVal || '').replace(/：/g, ':').trim();
+    const m = str.match(/(\d{1,2}):(\d{2})/);
+    if (!m) return '';
+    const hh = Math.min(23, Math.max(0, Number(m[1])));
+    const mm = Math.min(59, Math.max(0, Number(m[2])));
+    return `${String(hh).padStart(2, '0')}:${String(mm).padStart(2, '0')}`;
+  }
+
+  function normalizeAiClosedDays(rawVal) {
+    if (rawVal === null || rawVal === undefined || rawVal === '') return [];
+    const tokens = Array.isArray(rawVal)
+      ? rawVal
+      : String(rawVal)
+          .split(/[、,，/／\s]+/)
+          .filter(Boolean);
+    const out = new Set();
+    for (const t of tokens) {
+      if (typeof t === 'number' && Number.isInteger(t) && t >= 0 && t <= 6) {
+        out.add(t);
+        continue;
+      }
+      const s = String(t || '').trim().toLowerCase();
+      if (!s) continue;
+      if (/^[0-6]$/.test(s)) {
+        out.add(Number(s));
+      } else if (/日|天|sun|7/.test(s)) {
+        out.add(0);
+      } else if (/一|mon|1/.test(s)) {
+        out.add(1);
+      } else if (/二|tue|2/.test(s)) {
+        out.add(2);
+      } else if (/三|wed|3/.test(s)) {
+        out.add(3);
+      } else if (/四|thu|4/.test(s)) {
+        out.add(4);
+      } else if (/五|fri|5/.test(s)) {
+        out.add(5);
+      } else if (/六|sat|6/.test(s)) {
+        out.add(6);
+      }
+    }
+    return Array.from(out).sort((a, b) => a - b);
+  }
+
+  function normalizeAiBookingStatus(rawVal) {
+    const s = String(rawVal || '').trim().toLowerCase();
+    if (!s) return 'none';
+    if (s === 'booked' || /已預訂|已预订|已預約|已预约|已訂位|已订位|已購票|已购票|confirmed/.test(s)) return 'booked';
+    if (s === 'pending' || /待預訂|待预订|需預訂|需预订|需預約|需预约|待訂位|待订位|搶票|抢票|待搶|todo/.test(s)) return 'pending';
+    if (s === 'walkin' || /現場|现场|排隊|排队|walk/.test(s)) return 'walkin';
+    return 'none';
+  }
+
+  function repairAiJsonSyntax(text) {
+    // Strip BOM, zero-width chars, and smart quotes
+    let s = String(text || '')
+      .replace(/^\uFEFF/, '')
+      .replace(/[\u200B-\u200D\uFEFF]/g, '')
+      .replace(/[“”]/g, '"')
+      .replace(/[‘’]/g, "'");
+
+    // Strip // and /* */ comments and normalize full-width punctuation ONLY outside double-quoted strings
+    let out = '';
+    let inStr = false;
+    let escaped = false;
+    for (let i = 0; i < s.length; i++) {
+      const ch = s[i];
+      const next = s[i + 1];
+      if (inStr) {
+        if (escaped) {
+          out += ch;
+          escaped = false;
+        } else if (ch === '\\') {
+          out += ch;
+          escaped = true;
+        } else if (ch === '"') {
+          out += ch;
+          inStr = false;
+        } else if (ch === '\n' || ch === '\r') {
+          out += ' ';
+        } else {
+          out += ch;
+        }
+        continue;
+      }
+      if (ch === '"') {
+        inStr = true;
+        out += ch;
+        continue;
+      }
+      if (ch === '/' && next === '/') {
+        while (i < s.length && s[i] !== '\n') i++;
+        continue;
+      }
+      if (ch === '/' && next === '*') {
+        i += 2;
+        while (i < s.length && !(s[i] === '*' && s[i + 1] === '/')) i++;
+        i++;
+        continue;
+      }
+      if (ch === '，') {
+        out += ',';
+      } else if (ch === '：') {
+        out += ':';
+      } else {
+        out += ch;
+      }
     }
 
+    // Remove trailing commas before ] or }
+    return out.replace(/,\s*([}\]])/g, '$1').trim();
+  }
+
+  function flattenAiParsedStructure(parsed) {
+    let rawList = null;
+    if (Array.isArray(parsed)) {
+      rawList = parsed;
+    } else if (parsed && typeof parsed === 'object') {
+      const nested = parsed.itinerary || parsed.schedule || parsed.days || parsed.items || parsed.spots || parsed.plan;
+      if (Array.isArray(nested)) {
+        rawList = nested;
+      } else if (parsed.name) {
+        rawList = [parsed];
+      }
+    }
+    if (!Array.isArray(rawList)) return [];
+
+    const flattened = [];
+    for (let i = 0; i < rawList.length; i++) {
+      const entry = rawList[i];
+      if (!entry || typeof entry !== 'object') continue;
+      // Support nested day-grouped format: [{ day: 1, spots: [...] }]
+      const childSpots = entry.spots || entry.items || entry.activities || entry.places || entry.schedule;
+      if (Array.isArray(childSpots) && !entry.name) {
+        const groupDay = Math.min(Math.max(Math.round(Number(entry.day) || i + 1), 1), 60);
+        for (const child of childSpots) {
+          if (child && typeof child === 'object') {
+            flattened.push({ ...child, day: child.day ?? groupDay });
+          }
+        }
+      } else {
+        flattened.push(entry);
+      }
+    }
+    return flattened;
+  }
+
+  function recoverTruncatedJsonObjects(text) {
+    const recovered = [];
+    let inStr = false;
+    let escaped = false;
+    let depth = 0;
+    let startIdx = -1;
+    for (let i = 0; i < text.length; i++) {
+      const ch = text[i];
+      if (inStr) {
+        if (escaped) escaped = false;
+        else if (ch === '\\') escaped = true;
+        else if (ch === '"') inStr = false;
+        continue;
+      }
+      if (ch === '"') {
+        inStr = true;
+        continue;
+      }
+      if (ch === '{') {
+        if (depth === 0) startIdx = i;
+        depth++;
+      } else if (ch === '}') {
+        if (depth > 0) depth--;
+        if (depth === 0 && startIdx !== -1) {
+          const slice = text.slice(startIdx, i + 1);
+          try {
+            const obj = JSON.parse(slice);
+            if (obj && typeof obj === 'object') recovered.push(obj);
+          } catch {
+            // skip malformed chunk
+          }
+          startIdx = -1;
+        }
+      }
+    }
+    return flattenAiParsedStructure(recovered);
+  }
+
+  function sanitizeAiJsonInput(rawText) {
+    const trimmed = String(rawText || '').trim();
+    if (!trimmed) throw new Error('請先貼上 AI 產出的 JSON 內容。');
+
+    const withoutFences = trimmed
+      .replace(/```(?:json|javascript|js)?/gi, '')
+      .replace(/```/g, '')
+      .trim();
+
+    const repaired = repairAiJsonSyntax(withoutFences);
+    const candidates = [repaired];
+
+    const firstBracket = repaired.indexOf('[');
+    const lastBracket = repaired.lastIndexOf(']');
+    if (firstBracket !== -1 && lastBracket > firstBracket) {
+      candidates.push(repaired.slice(firstBracket, lastBracket + 1));
+    }
+    const firstBrace = repaired.indexOf('{');
+    const lastBrace = repaired.lastIndexOf('}');
+    if (firstBrace !== -1 && lastBrace > firstBrace && (firstBracket === -1 || firstBrace < firstBracket)) {
+      candidates.push(repaired.slice(firstBrace, lastBrace + 1));
+    }
+
+    let rawItems = [];
+    for (const candidate of candidates) {
+      try {
+        const parsed = JSON.parse(candidate);
+        const flat = flattenAiParsedStructure(parsed);
+        if (flat.length > 0) {
+          rawItems = flat;
+          break;
+        }
+      } catch {
+        // try next candidate
+      }
+    }
+
+    // Fallback: recover complete objects if AI output was truncated mid-stream
+    let recoveredTruncated = false;
+    if (rawItems.length === 0) {
+      const recovered = recoverTruncatedJsonObjects(repaired);
+      if (recovered.length > 0) {
+        rawItems = recovered;
+        recoveredTruncated = true;
+      }
+    }
+
+    if (rawItems.length === 0) {
+      throw new Error('無法解析為有效的 JSON 行程陣列，請確認已複製 AI 回覆的行程內容。');
+    }
+
+    const normalized = [];
+    for (const raw of rawItems) {
+      const name = String(raw?.name || raw?.title || raw?.place || '').trim();
+      if (!name) continue;
+      const dayMatch = String(raw?.day ?? '').match(/\d+/);
+      const day = Math.min(Math.max(Math.round(Number(dayMatch ? dayMatch[0] : raw?.day) || 1), 1), 60);
+      const time = normalizeAiTimeStr(raw?.time) || '10:00';
+      const category = normalizeAiSpotCategory(raw?.category || raw?.type);
+      const address = String(raw?.address || raw?.location || '').trim();
+      const notes = String(raw?.notes || raw?.note || raw?.description || '').trim();
+      const durationRaw = Number(raw?.durationMins ?? raw?.duration ?? raw?.stayMins);
+      const durationMins =
+        Number.isFinite(durationRaw) && durationRaw >= 10 && durationRaw <= 720
+          ? Math.round(durationRaw / 5) * 5
+          : null;
+      const openTime = normalizeAiTimeStr(raw?.openTime);
+      const closeTime = normalizeAiTimeStr(raw?.closeTime);
+      const closedDays = normalizeAiClosedDays(raw?.closedDays);
+      const cutoffAlert = String(raw?.cutoffAlert || raw?.alert || '').trim();
+      const planB = String(raw?.planB || '').trim();
+      const isFixed = Boolean(raw?.isFixed || raw?.fixedTime || raw?.locked);
+      const bookingStatus = normalizeAiBookingStatus(raw?.bookingStatus || raw?.booking);
+
+      normalized.push({
+        day,
+        time,
+        name,
+        category,
+        address,
+        notes,
+        durationMins,
+        openTime,
+        closeTime,
+        closedDays,
+        cutoffAlert,
+        planB,
+        isFixed,
+        bookingStatus,
+      });
+    }
+
+    if (normalized.length === 0) {
+      throw new Error('JSON 中未找到包含有效名稱（name）的行程項目。');
+    }
+    normalized._recoveredTruncated = recoveredTruncated;
+    return normalized;
+  }
+
+  function importSpotsBatch(spotsArray, options = {}) {
+    if (!Array.isArray(spotsArray) || spotsArray.length === 0) {
+      return { count: 0, prevSnapshot: null, importMode: 'append', affectedDays: [] };
+    }
+    const trip = getActiveTrip();
+    const prevSnapshot = captureItinerarySnapshot(trip);
+    const importMode =
+      options.importMode || (options.replaceExisting ? 'replace_all' : 'append');
+
+    const prepared = [];
+    const affectedDaysSet = new Set();
     let maxImportedDay = 1;
-    let addedCount = 0;
 
     for (const raw of spotsArray) {
       const name = String(raw?.name || '').trim();
       if (!name) continue;
       const day = Math.min(Math.max(Math.round(Number(raw?.day) || 1), 1), 60);
       if (day > maxImportedDay) maxImportedDay = day;
+      affectedDaysSet.add(day);
 
-      const timeMatch = String(raw?.time || '').match(/(\d{1,2}):(\d{2})/);
-      const time = timeMatch
-        ? `${String(Math.min(23, Math.max(0, Number(timeMatch[1])))).padStart(2, '0')}:${String(Math.min(59, Math.max(0, Number(timeMatch[2])))).padStart(2, '0')}`
-        : '10:00';
-
-      const normCat = normalizeSpotCategory(raw?.category);
+      const time = normalizeAiTimeStr(raw?.time) || '10:00';
+      const category = normalizeAiSpotCategory(raw?.category);
       const spot = {
         id: uid('spot'),
         day,
         time,
         name,
-        category: validCategories.includes(normCat) ? normCat : '景點體驗',
+        category,
         location: String(raw?.address || raw?.location || '').trim(),
         notes: String(raw?.notes || '').trim(),
       };
 
-      const parsedLat = raw?.lat !== null && raw?.lat !== '' && raw?.lat !== undefined ? Number(raw.lat) : NaN;
-      const rawLonVal = raw?.lon ?? raw?.lng;
-      const parsedLon = rawLonVal !== null && rawLonVal !== '' && rawLonVal !== undefined ? Number(rawLonVal) : NaN;
-      if (
-        Number.isFinite(parsedLat) &&
-        Number.isFinite(parsedLon) &&
-        Math.abs(parsedLat) <= 90 &&
-        Math.abs(parsedLon) <= 180 &&
-        !(parsedLat === 0 && parsedLon === 0)
-      ) {
-        spot.lat = parsedLat;
-        spot.lon = parsedLon;
+      const durVal = Number(raw?.durationMins);
+      if (Number.isFinite(durVal) && durVal >= 10 && durVal <= 720) {
+        spot.durationMins = Math.round(durVal / 5) * 5;
+      }
+      const openTime = normalizeAiTimeStr(raw?.openTime);
+      const closeTime = normalizeAiTimeStr(raw?.closeTime);
+      if (openTime) spot.openTime = openTime;
+      if (closeTime) spot.closeTime = closeTime;
+
+      const closedDays = normalizeAiClosedDays(raw?.closedDays);
+      if (closedDays.length > 0) spot.closedDays = closedDays;
+
+      const cutoffAlert = String(raw?.cutoffAlert || '').trim();
+      if (cutoffAlert) spot.cutoffAlert = cutoffAlert;
+
+      const planB = String(raw?.planB || '').trim();
+      if (planB) spot.planB = planB;
+
+      if (raw?.isFixed) spot.isFixed = true;
+
+      const bookingStatus = normalizeAiBookingStatus(raw?.bookingStatus);
+      if (bookingStatus && bookingStatus !== 'none') spot.bookingStatus = bookingStatus;
+
+      // 預設不採用 AI 猜測的經緯度（避免幻覺座標阻礙背景精準地理編碼），僅於明確指定 trustAiCoords 時採用
+      if (options.trustAiCoords === true) {
+        const parsedLat = raw?.lat !== null && raw?.lat !== '' && raw?.lat !== undefined ? Number(raw.lat) : NaN;
+        const rawLonVal = raw?.lon ?? raw?.lng;
+        const parsedLon = rawLonVal !== null && rawLonVal !== '' && rawLonVal !== undefined ? Number(rawLonVal) : NaN;
+        if (
+          Number.isFinite(parsedLat) &&
+          Number.isFinite(parsedLon) &&
+          Math.abs(parsedLat) <= 90 &&
+          Math.abs(parsedLon) <= 180 &&
+          !(parsedLat === 0 && parsedLon === 0)
+        ) {
+          spot.lat = parsedLat;
+          spot.lon = parsedLon;
+        }
       }
 
+      prepared.push(spot);
+    }
+
+    if (prepared.length === 0) {
+      return { count: 0, prevSnapshot: null, importMode, affectedDays: [] };
+    }
+
+    if (importMode === 'replace_all') {
+      trip.itinerary = [];
+    } else if (importMode === 'replace_days') {
+      trip.itinerary = (trip.itinerary || []).filter((s) => !affectedDaysSet.has(Number(s.day) || 1));
+    }
+
+    for (const spot of prepared) {
       trip.itinerary.push(spot);
-      addedCount++;
     }
 
     // Automatically extend trip endDate if imported itinerary spans more days
-    if (addedCount > 0 && maxImportedDay > getTripDays()) {
+    if (maxImportedDay > getTripDays()) {
       const startObj = parseDate(trip.startDate) || new Date();
       const newEndObj = new Date(startObj);
       newEndObj.setDate(newEndObj.getDate() + (maxImportedDay - 1));
       trip.endDate = formatDateInput(newEndObj);
     }
 
-    if (addedCount > 0) {
-      // AI 匯入完成後，自動依備註停留時長與錨點規則校準每一天的時間軸
-      const daysAfterImport = getTripDays();
-      for (let d = 1; d <= daysAfterImport; d++) {
-        const daySpots = getSortedDaySpots(d, trip);
-        if (daySpots.length >= 2) {
-          recalculateDayTimeline(daySpots, trip);
-          daySpots.forEach((s, idx) => {
-            s.order = idx;
-          });
-        }
+    // AI 匯入完成後，自動依備註停留時長與錨點規則校準涵蓋到的天數時間軸
+    const daysAfterImport = getTripDays();
+    const daysToRecalc =
+      importMode === 'replace_all'
+        ? Array.from({ length: daysAfterImport }, (_, idx) => idx + 1)
+        : Array.from(affectedDaysSet).sort((a, b) => a - b);
+    for (const d of daysToRecalc) {
+      const daySpots = getSortedDaySpots(d, trip);
+      if (daySpots.length >= 2) {
+        recalculateDayTimeline(daySpots, trip);
+        daySpots.forEach((s, idx) => {
+          s.order = idx;
+        });
       }
-      uiState.activeDay = 1;
-      saveState();
-      renderAll();
-      window.TravelMapUI?.refresh?.();
     }
 
-    return addedCount;
+    const affectedDays = Array.from(affectedDaysSet).sort((a, b) => a - b);
+    uiState.activeDay = affectedDays[0] || 1;
+    saveState();
+    renderAll();
+    window.TravelMapUI?.refresh?.();
+
+    return {
+      count: prepared.length,
+      prevSnapshot,
+      importMode,
+      affectedDays,
+    };
   }
 
   function setActiveDay(dayNum) {
@@ -4402,7 +4751,14 @@
     getSortedDaySpots,
     addSpotToItinerary,
     moveSpotToSmartSlot,
+    sanitizeAiJsonInput,
+    normalizeAiSpotCategory,
     importSpotsBatch,
+    captureItinerarySnapshot,
+    restoreItinerarySnapshot,
+    getSchedulePrefs,
+    SCHEDULE_PACE_PRESETS,
+    getIsoDateForDay,
     buildDualMapButtonsHtml,
     refreshStorageWarning,
     switchMainTab,
