@@ -533,38 +533,20 @@
                 role="menu"
                 class="smart-schedule-menu hidden absolute mt-2 w-64 rounded-2xl bg-cream-50 border border-cream-300 shadow-card p-1.5 z-20 space-y-1"
               >
-                <button
-                  id="btn-open-hotel-schedule"
-                  type="button"
-                  role="menuitem"
-                  title="主動套用每日酒店出發／返回與 Check-in / Check-out 排程（支援未預訂占位）"
-                  class="w-full min-h-[44px] text-left px-3 py-2 rounded-xl hover:bg-forest-sage-soft/80 transition-colors flex flex-col justify-center gap-0.5"
-                >
-                  <span class="text-xs font-semibold text-ink">🏨 酒店排程</span>
-                  <span class="text-[11px] text-ink-muted">安排出發／返回與入住退房預留</span>
-                </button>
-
-                <button
-                  id="btn-calibrate-all-times"
-                  type="button"
-                  role="menuitem"
-                  title="依備註停留時長、兩點路程與航班錨點，一鍵校準整趟旅程（Day 1 至最後一天）的行程時間"
-                  class="w-full min-h-[44px] text-left px-3 py-2 rounded-xl hover:bg-forest-sage-soft/80 transition-colors flex flex-col justify-center gap-0.5"
-                >
-                  <span class="text-xs font-semibold text-ink">⏱️ 校準全旅程時間</span>
-                  <span class="text-[11px] text-ink-muted">依停留時長與車程統一校準各日</span>
-                </button>
-
+                <div class="px-3 pt-1 pb-0.5 text-[10px] font-semibold tracking-wider text-ink-light">當日整理</div>
                 <button
                   id="btn-optimize-route"
                   type="button"
                   role="menuitem"
-                  title="針對當日行程，依真實經緯度距離與時間錨點自動重排最短順路順序並補齊座標"
+                  title="針對當日行程預覽並套用順路排序，或保留次序僅順推當日時間"
                   class="w-full min-h-[44px] text-left px-3 py-2 rounded-xl hover:bg-forest-sage-soft/80 transition-colors flex flex-col justify-center gap-0.5 disabled:opacity-60 disabled:cursor-wait"
                 >
-                  <span class="text-xs font-semibold text-ink">🧭 自動排順路</span>
-                  <span class="text-[11px] text-ink-muted">依經緯度距離與時間錨點重排當日</span>
+                  <span class="text-xs font-semibold text-ink">🧭 整理當日路線與時間</span>
+                  <span class="text-[11px] text-ink-muted">自動排順路，或保留次序僅順推時間</span>
                 </button>
+
+                <div class="my-1 border-t border-cream-200"></div>
+                <div class="px-3 pt-0.5 pb-0.5 text-[10px] font-semibold tracking-wider text-ink-light">整趟規劃</div>
 
                 <button
                   id="btn-open-cluster-modal"
@@ -573,11 +555,23 @@
                   title="自動將整趟旅程未鎖定的景點依地理位置分天分區，並避開公休日"
                   class="w-full min-h-[44px] text-left px-3 py-2 rounded-xl hover:bg-forest-sage-soft/80 transition-colors flex flex-col justify-center gap-0.5"
                 >
-                  <span class="text-xs font-semibold text-ink">🗺️ 跨日地理分區排程</span>
+                  <span class="text-xs font-semibold text-ink">🗺️ 跨日地理分區</span>
                   <span class="text-[11px] text-ink-muted">依地點聚類自動分天（保留固定／酒店）</span>
                 </button>
 
+                <button
+                  id="btn-open-hotel-schedule"
+                  type="button"
+                  role="menuitem"
+                  title="調整旅行節奏與車程參數，或主動套用每日酒店出發／返回節點"
+                  class="w-full min-h-[44px] text-left px-3 py-2 rounded-xl hover:bg-forest-sage-soft/80 transition-colors flex flex-col justify-center gap-0.5"
+                >
+                  <span class="text-xs font-semibold text-ink">🏨 酒店與節奏設定</span>
+                  <span class="text-[11px] text-ink-muted">調整節奏車程，或安排酒店出發／返回</span>
+                </button>
+
                 <div class="my-1 border-t border-cream-200"></div>
+                <div class="px-3 pt-0.5 pb-0.5 text-[10px] font-semibold tracking-wider text-ink-light">快速匯入</div>
 
                 <button
                   id="btn-open-ai-import-modal"
@@ -3237,7 +3231,7 @@
           <span class="text-lg">🧭</span>
         </div>
         <div class="space-y-1 min-w-0 flex-1">
-          <h3 id="optimize-confirm-title" class="font-serif text-base sm:text-lg font-semibold text-ink">自動排順路預覽（不直接覆蓋）</h3>
+          <h3 id="optimize-confirm-title" class="font-serif text-base sm:text-lg font-semibold text-ink">整理當日路線與時間（預覽確認）</h3>
           <p id="optimize-confirm-desc" class="text-xs text-ink-muted leading-relaxed">
             已自動保護航班、預約與固定時間錨點，並納入營業時間約束計算最短順路方案。確認無誤後才會套用至當日時間軸。
           </p>
@@ -3245,8 +3239,28 @@
       </div>
 
       <div class="flex-1 min-h-0 overflow-y-auto px-5 sm:px-6 py-4 space-y-4">
+        <!-- 2-Way Action Mode Toggle: Route+Time vs Time-Only -->
+        <div id="optimize-action-mode-group" class="grid grid-cols-2 gap-1.5 p-1 rounded-2xl bg-cream-100 border border-cream-300/80" role="tablist" aria-label="整理模式">
+          <button
+            type="button"
+            data-optimize-mode="route"
+            aria-pressed="true"
+            class="min-h-[36px] px-2.5 py-1.5 rounded-xl text-xs font-semibold transition-all bg-forest-sage text-white shadow-sm"
+          >
+            🧭 排順路＋校準時間
+          </button>
+          <button
+            type="button"
+            data-optimize-mode="time_only"
+            aria-pressed="false"
+            class="min-h-[36px] px-2.5 py-1.5 rounded-xl text-xs font-medium transition-all text-ink-muted hover:text-ink hover:bg-cream-50"
+          >
+            ⏱️ 保留次序・僅順推時間
+          </button>
+        </div>
+
         <!-- Multi-Start Mode Selector -->
-        <div class="rounded-2xl bg-cream-100/85 border border-cream-300/80 p-3 space-y-2.5">
+        <div id="optimize-start-mode-box" class="rounded-2xl bg-cream-100/85 border border-cream-300/80 p-3 space-y-2.5">
           <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
             <label for="optimize-start-mode" class="text-xs font-semibold text-ink shrink-0">🎯 起點模式</label>
             <select
@@ -3841,9 +3855,9 @@
         <div class="min-w-0">
           <h3 id="hotel-schedule-modal-title" class="font-serif text-lg font-semibold text-ink flex items-center gap-2">
             <span>🏨</span>
-            <span>酒店與入住排程</span>
+            <span>酒店與排程節奏設定</span>
           </h3>
-          <p class="text-[11px] text-ink-muted mt-0.5">自動帶入憑證夾酒店或建立占位，並依實測／自訂參數校準時間</p>
+          <p class="text-[11px] text-ink-muted mt-0.5">可僅調整旅行節奏與車程參數，或自動為各天安排酒店節點</p>
         </div>
         <button
           id="btn-close-hotel-schedule-modal"
@@ -3960,27 +3974,42 @@
               <span class="block text-[11px] text-ink-muted">依實際道路估算站間車程並自動快取，離線時改以距離估算。</span>
             </span>
           </label>
+
+          <label class="flex items-start gap-2 text-xs text-ink cursor-pointer pt-1.5 border-t border-cream-200">
+            <input id="hotel-schedule-recalc-all-after-save" type="checkbox" class="forest-checkbox mt-0.5" />
+            <span class="leading-relaxed">
+              <strong class="font-semibold">⏱️ 儲存節奏參數時，順便依新參數重算全旅程時間</strong>
+              <span class="block text-[11px] text-ink-muted">僅順推各天時間軸、不改變景點順序，套用後可一鍵復原。</span>
+            </span>
+          </label>
         </div>
 
         <p class="text-[11px] text-ink-muted leading-relaxed">
-          • 若當日已有酒店預留節點，再次套用會自動更新名稱與時間，不重複堆疊。
+          • 按「僅儲存節奏參數」只會更新上方設定，不會自動新增酒店卡片；按「套用酒店排程」才會建立／更新各天酒店節點。
         </p>
       </form>
       </div>
 
-      <div class="shrink-0 px-5 sm:px-6 py-3 border-t border-cream-200 bg-cream-50 flex items-center justify-end gap-2">
+      <div class="shrink-0 px-5 sm:px-6 py-3 border-t border-cream-200 bg-cream-50 flex flex-wrap items-center justify-end gap-2">
         <button
           id="btn-cancel-hotel-schedule"
           type="button"
-          class="min-h-[40px] px-4 py-2 rounded-xl text-sm font-medium text-ink-muted hover:bg-cream-200 transition-colors"
+          class="min-h-[40px] px-3.5 py-2 rounded-xl text-xs sm:text-sm font-medium text-ink-muted hover:bg-cream-200 transition-colors"
         >
           取消
+        </button>
+        <button
+          id="btn-save-schedule-prefs-only"
+          type="button"
+          class="min-h-[40px] px-3.5 py-2 rounded-xl text-xs sm:text-sm font-semibold bg-cream-100 hover:bg-cream-200 border border-forest-sage/40 text-forest-sage-dark transition-colors"
+        >
+          僅儲存節奏參數
         </button>
         <button
           id="btn-submit-hotel-schedule"
           type="submit"
           form="hotel-schedule-form"
-          class="min-h-[40px] px-5 py-2 rounded-xl text-sm font-semibold bg-forest-sage hover:bg-forest-sage-dark text-white transition-colors disabled:opacity-60 disabled:cursor-wait"
+          class="min-h-[40px] px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold bg-forest-sage hover:bg-forest-sage-dark text-white transition-colors disabled:opacity-60 disabled:cursor-wait"
         >
           套用酒店排程
         </button>
@@ -4226,9 +4255,9 @@
   <script src="map-core.js?v=20261228b" defer></script>
   <script src="map-osm.js?v=20261212f" defer></script>
   <script src="map-amap.js?v=20261212f" defer></script>
-  <script src="app.js?v=20261230e" defer></script>
-  <script src="routing.js?v=20261228c" defer></script>
-  <script src="itinerary.js?v=20261230d" defer></script>
+  <script src="app.js?v=20261231a" defer></script>
+  <script src="routing.js?v=20261231a" defer></script>
+  <script src="itinerary.js?v=20261231a" defer></script>
   <script src="spot-modal.js?v=20261230a" defer></script>
   <script src="trip-modal.js?v=20261230e" defer></script>
   <script src="packing.js?v=20261230d" defer></script>

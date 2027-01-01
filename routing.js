@@ -1209,6 +1209,72 @@
     }
   }
 
+  function calibrateDayTimesOnly(tripInput = null, dayNum = null) {
+    const deps = getDeps();
+    if (!deps) return { calibrated: false, changedCount: 0 };
+    const trip = tripInput || deps.getActiveTrip();
+    if (!trip) return { calibrated: false, changedCount: 0 };
+    const activeDay = Math.max(1, Number(dayNum) || Number(deps.uiState?.activeDay) || 1);
+    const allDaySpots = deps.getSortedDaySpots(activeDay, trip);
+    const mainSpots = allDaySpots.filter((s) => !isPlanBSpot(s));
+    const planBSpots = allDaySpots.filter((s) => isPlanBSpot(s));
+    if (mainSpots.length < 2) {
+      deps.showToast?.(`Day ${activeDay} 至少需要 2 個景點才能校準時間`, 'info');
+      return { calibrated: false, changedCount: 0 };
+    }
+
+    const prevSnapshot = deps.captureItinerarySnapshot?.(trip) || null;
+    const beforeTimes = new Map(mainSpots.map((s) => [s.id, String(s.time || '')]));
+    const prefs = getEffectiveSchedulePrefs(trip);
+    const paceMeta = getPacePresetMeta(prefs.pace);
+
+    const diag = recalculateDayTimeline(mainSpots, trip);
+    mainSpots.forEach((spot, idx) => {
+      spot.order = idx;
+    });
+    planBSpots.forEach((spot, offset) => {
+      spot.order = mainSpots.length + offset;
+    });
+
+    let changedCount = 0;
+    mainSpots.forEach((spot) => {
+      if ((beforeTimes.get(spot.id) || '') !== String(spot.time || '')) {
+        changedCount++;
+      }
+    });
+
+    if (changedCount === 0) {
+      deps.showToast?.(`⏱️ Day ${activeDay} 各站時間已符合「${paceMeta.label}」節奏，無需更動`, 'info');
+      return { calibrated: true, changedCount: 0 };
+    }
+
+    deps.saveState?.();
+    deps.renderAll?.();
+    window.TravelMapUI?.refresh?.();
+
+    const undoOpts = prevSnapshot
+      ? {
+          actionLabel: '復原',
+          durationMs: 8000,
+          onAction: () => deps.restoreItinerarySnapshot?.(prevSnapshot, `已復原 Day ${activeDay} 順推前的時間`),
+        }
+      : {};
+    deps.showToast?.(
+      `⏱️ 已保留順序並順推 Day ${activeDay} 共 ${changedCount} 站時間（${paceMeta.label}・${paceMeta.bufferMins} 分緩衝）`,
+      'success',
+      undoOpts
+    );
+
+    if (diag?.allWarnings?.length) {
+      const sample = diag.allWarnings[0];
+      const extra = diag.allWarnings.length > 1 ? `（另有 ${diag.allWarnings.length - 1} 項）` : '';
+      deps.showToast?.(`⚠️ 偵測到 ${diag.allWarnings.length} 項提醒：${sample}${extra}`, 'warning', {
+        durationMs: 7000,
+      });
+    }
+    return { calibrated: true, changedCount };
+  }
+
   function calibrateAllTripDaysTimes() {
     const deps = getDeps();
     if (!deps) return;
@@ -2042,6 +2108,8 @@
     }
 
     const prevSnapshot = deps.captureItinerarySnapshot?.(trip) || null;
+    const origStayById = new Map(mainSpots.map((s) => [s.id, parseStayMinutes(s, trip)]));
+    const spotById = new Map(mainSpots.map((s) => [s.id, s]));
     const trimmedById = new Map();
     let totalSavedMins = 0;
 
@@ -2109,6 +2177,20 @@
     deps.renderAll?.();
     window.TravelMapUI?.refresh?.();
 
+    const detailItems = [];
+    trimmedById.forEach((_saved, id) => {
+      const s = spotById.get(id);
+      if (!s) return;
+      const beforeM = origStayById.get(id) ?? parseStayMinutes(s, trip);
+      const afterM = parseStayMinutes(s, trip);
+      detailItems.push(`${s.name} ${beforeM}→${afterM}分`);
+    });
+    const detailPreview =
+      detailItems.length <= 3
+        ? detailItems.join('、')
+        : `${detailItems.slice(0, 3).join('、')} 等 ${detailItems.length} 站`;
+    const detailSuffix = detailPreview ? `（${detailPreview}）` : '';
+
     const undoOpts = prevSnapshot
       ? {
           actionLabel: '復原',
@@ -2119,8 +2201,8 @@
     const resolvedAll = !afterHealth.hasOverlapOrOvertime;
     deps.showToast?.(
       resolvedAll
-        ? `已自動微調 ${trimmedById.size} 站停留時間（共精簡 ${totalSavedMins} 分鐘），成功消除重疊與超時`
-        : `已微調 ${trimmedById.size} 站停留時間（共精簡 ${totalSavedMins} 分鐘），大幅紓緩排程壓力`,
+        ? `已微調 ${trimmedById.size} 站${detailSuffix}，共精簡 ${totalSavedMins} 分鐘並消除衝突`
+        : `已微調 ${trimmedById.size} 站${detailSuffix}，共精簡 ${totalSavedMins} 分鐘`,
       'success',
       undoOpts
     );
@@ -2447,6 +2529,7 @@
     recalculateDayTimeline,
     evaluateDayScheduleHealth,
     recalculateActiveDayWithLegs,
+    calibrateDayTimesOnly,
     calibrateAllTripDaysTimes,
     planOptimizedDayRoute,
     optimizeActiveDayRoute,
