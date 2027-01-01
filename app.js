@@ -4290,17 +4290,37 @@
     }
 
     if (prepared.length === 0) {
-      return { count: 0, prevSnapshot: null, importMode, affectedDays: [] };
+      return { count: 0, prevSnapshot: null, importMode, affectedDays: [], preservedAnchorCount: 0 };
     }
+
+    let preservedAnchorCount = 0;
+    const preservedAnchorKeys = new Set();
 
     if (importMode === 'replace_all') {
       trip.itinerary = [];
     } else if (importMode === 'replace_days') {
-      trip.itinerary = (trip.itinerary || []).filter((s) => !affectedDaysSet.has(Number(s.day) || 1));
+      const keepProtected = options.preserveAnchors !== false;
+      trip.itinerary = (trip.itinerary || []).filter((s) => {
+        const spotDay = Number(s.day) || 1;
+        if (!affectedDaysSet.has(spotDay)) return true;
+        const isProtected =
+          keepProtected &&
+          (isFixedTimeAnchor(s) || isFlightOrIntercitySpot(s) || isHotelCategory(s.category) || Boolean(s.hotelRole));
+        if (isProtected) {
+          preservedAnchorCount++;
+          preservedAnchorKeys.add(`${spotDay}|${String(s.name || '').trim().toLowerCase()}`);
+          return true;
+        }
+        return false;
+      });
     }
 
+    let addedCount = 0;
     for (const spot of prepared) {
+      const key = `${spot.day}|${String(spot.name || '').trim().toLowerCase()}`;
+      if (preservedAnchorKeys.has(key)) continue;
       trip.itinerary.push(spot);
+      addedCount++;
     }
 
     // Automatically extend trip endDate if imported itinerary spans more days
@@ -4334,10 +4354,11 @@
     window.TravelMapUI?.refresh?.();
 
     return {
-      count: prepared.length,
+      count: addedCount,
       prevSnapshot,
       importMode,
       affectedDays,
+      preservedAnchorCount,
     };
   }
 
@@ -4745,6 +4766,8 @@
     categoryNeedsLocation,
     spotNeedsLocation,
     isFlightOrIntercitySpot,
+    isFixedTimeAnchor,
+    isHotelCategory,
     shouldSkipIntracityLeg,
     getActiveDay: () => uiState.activeDay,
     setActiveDay,

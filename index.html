@@ -2656,12 +2656,61 @@
             </button>
           </div>
 
+          <!-- 3-Way Scope Selector: Current Day / Custom Range / Full Trip -->
+          <div class="space-y-2">
+            <div class="text-[11px] font-medium text-ink-muted">規劃／匯入範圍</div>
+            <div id="ai-scope-mode-group" class="grid grid-cols-3 gap-1.5 p-1 rounded-2xl bg-cream-50 border border-cream-300/80" role="tablist" aria-label="規劃範圍">
+              <button
+                type="button"
+                data-ai-scope-mode="single"
+                aria-pressed="false"
+                class="min-h-[34px] px-2 py-1.5 rounded-xl text-[11px] sm:text-xs font-medium transition-all text-ink-muted hover:text-ink hover:bg-cream-100 truncate"
+              >
+                <span id="ai-scope-single-label">📍 目前 Day 1</span>
+              </button>
+              <button
+                type="button"
+                data-ai-scope-mode="range"
+                aria-pressed="false"
+                class="min-h-[34px] px-2 py-1.5 rounded-xl text-[11px] sm:text-xs font-medium transition-all text-ink-muted hover:text-ink hover:bg-cream-100 truncate"
+              >
+                📆 指定區間
+              </button>
+              <button
+                type="button"
+                data-ai-scope-mode="all"
+                aria-pressed="true"
+                class="min-h-[34px] px-2 py-1.5 rounded-xl text-[11px] sm:text-xs font-semibold transition-all bg-forest-sage text-white shadow-sm truncate"
+              >
+                <span id="ai-scope-all-label">🗺️ 整趟行程</span>
+              </button>
+            </div>
+
+            <!-- Custom Day Range Inputs (shown only in "range" mode) -->
+            <div id="ai-scope-range-wrap" class="hidden grid grid-cols-2 gap-2">
+              <div>
+                <label for="ai-import-start-day" class="block text-[11px] text-ink-muted mb-1">起始天數</label>
+                <select
+                  id="ai-import-start-day"
+                  class="safari-field w-full min-h-[36px] px-2.5 py-1.5 rounded-xl bg-cream-50 border border-cream-300 text-xs text-ink focus:outline-none focus:border-forest-sage"
+                ></select>
+              </div>
+              <div>
+                <label for="ai-import-end-day" class="block text-[11px] text-ink-muted mb-1">結束天數</label>
+                <select
+                  id="ai-import-end-day"
+                  class="safari-field w-full min-h-[36px] px-2.5 py-1.5 rounded-xl bg-cream-50 border border-cream-300 text-xs text-ink focus:outline-none focus:border-forest-sage"
+                ></select>
+              </div>
+            </div>
+          </div>
+
           <div id="ai-prompt-context-summary" class="rounded-xl bg-forest-sage-soft/55 border border-forest-sage/20 px-3 py-1.5 text-[11px] text-forest-sage-dark leading-relaxed">
             將自動帶入旅程日期與星期幾、已登記航班／酒店及旅行節奏
           </div>
 
-          <div class="grid grid-cols-1 sm:grid-cols-12 gap-2.5">
-            <div class="sm:col-span-6">
+          <div class="flex flex-col sm:flex-row sm:items-end gap-2.5">
+            <div id="ai-import-dest-wrap" class="flex-1 min-w-0">
               <label for="ai-import-destination" class="block text-[11px] text-ink-muted mb-1">想去的目的地／主題</label>
               <input
                 id="ai-import-destination"
@@ -2670,7 +2719,7 @@
                 class="w-full min-h-[38px] px-3 py-1.5 rounded-xl bg-cream-50 border border-cream-300 text-xs sm:text-sm text-ink placeholder:text-ink-light focus:outline-none focus:border-forest-sage"
               />
             </div>
-            <div class="sm:col-span-2">
+            <div id="ai-import-days-wrap" class="w-full sm:w-20 shrink-0">
               <label for="ai-import-days" class="block text-[11px] text-ink-muted mb-1">天數</label>
               <input
                 id="ai-import-days"
@@ -2681,11 +2730,11 @@
                 class="w-full min-h-[38px] px-3 py-1.5 rounded-xl bg-cream-50 border border-cream-300 text-xs sm:text-sm text-center text-ink focus:outline-none focus:border-forest-sage"
               />
             </div>
-            <div class="sm:col-span-4 flex items-end">
+            <div class="shrink-0">
               <button
                 id="btn-copy-ai-prompt"
                 type="button"
-                class="w-full min-h-[38px] inline-flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold bg-forest-sage hover:bg-forest-sage-dark text-white transition-colors"
+                class="w-full sm:w-auto min-h-[38px] inline-flex items-center justify-center gap-1.5 px-3.5 py-1.5 rounded-xl text-xs font-semibold bg-forest-sage hover:bg-forest-sage-dark text-white transition-colors whitespace-nowrap"
               >
                 <span>📋 一鍵複製指令</span>
               </button>
@@ -2757,26 +2806,47 @@
               </button>
             </div>
 
+            <!-- Smart Day-Offset Alignment Notice -->
+            <div
+              id="ai-import-offset-banner"
+              class="hidden rounded-xl bg-forest-sage-soft/75 border border-forest-sage/25 px-3 py-2 text-[11px] text-forest-sage-dark flex flex-wrap items-center justify-between gap-2"
+            >
+              <span id="ai-import-offset-text"></span>
+              <button
+                id="btn-reset-ai-day-offset"
+                type="button"
+                class="font-semibold underline hover:text-ink shrink-0"
+              >
+                還原原編號
+              </button>
+            </div>
+
             <div id="ai-import-preview-list" class="max-h-60 overflow-y-auto space-y-2 pr-0.5">
               <!-- Rendered dynamically by advisor.js -->
             </div>
 
-            <!-- 3-Way Import Strategy -->
+            <!-- 3-Way Import Strategy (Replace All restricted to Full Trip scope) -->
             <div class="space-y-1.5 pt-2 border-t border-cream-300/70">
               <div class="text-[11px] font-semibold text-ink-muted">匯入方式（匯入後皆支援 8 秒一鍵復原）</div>
-              <div class="grid grid-cols-1 sm:grid-cols-3 gap-1.5 text-xs">
+              <div id="ai-import-mode-grid" class="grid grid-cols-1 sm:grid-cols-3 gap-1.5 text-xs">
                 <label class="flex items-center gap-2 p-2 rounded-xl bg-cream-50 border border-cream-300 cursor-pointer hover:border-forest-sage">
                   <input type="radio" name="ai-import-mode" value="append" checked class="accent-[#6B8E78]" />
-                  <span class="font-medium text-ink">➕ 追加至現有</span>
+                  <span class="font-medium text-ink">➕ 追加至目標天數</span>
                 </label>
                 <label class="flex items-center gap-2 p-2 rounded-xl bg-cream-50 border border-cream-300 cursor-pointer hover:border-forest-sage">
                   <input type="radio" name="ai-import-mode" value="replace_days" class="accent-[#6B8E78]" />
-                  <span class="font-medium text-ink">🔄 僅覆蓋對應天數</span>
+                  <span class="font-medium text-ink">🔄 僅覆蓋目標天數</span>
                 </label>
-                <label class="flex items-center gap-2 p-2 rounded-xl bg-cream-50 border border-cream-300 cursor-pointer hover:border-forest-rose">
+                <label
+                  id="ai-import-mode-replace-all-label"
+                  class="flex items-center gap-2 p-2 rounded-xl bg-cream-50 border border-cream-300 cursor-pointer hover:border-forest-rose"
+                >
                   <input type="radio" name="ai-import-mode" value="replace_all" class="accent-[#C67D63]" />
-                  <span class="font-medium text-forest-rose-dark">🗑️ 清空全部舊行程</span>
+                  <span class="font-medium text-forest-rose-dark">🗑️ 清空整趟舊行程</span>
                 </label>
+              </div>
+              <div id="ai-import-replace-days-note" class="hidden rounded-xl bg-forest-sage-soft/65 border border-forest-sage/25 px-3 py-2 text-[11px] text-forest-sage-dark leading-relaxed">
+                🛡️ 僅覆蓋目標天數的彈性景點，會自動保留該日已登記的航班、酒店與鎖定時間（🔒固定）節點。
               </div>
               <div id="ai-import-replace-warning" class="hidden rounded-xl bg-forest-rose-soft/90 border border-forest-rose/35 px-3 py-2 text-[11px] text-forest-rose-dark leading-relaxed">
                 ⚠️ 將清空本趟旅程目前全部舊行程，並以勾選的景點取代（匯入後 8 秒內可點「復原」還原）。
@@ -4364,7 +4434,7 @@
   <script src="map-core.js?v=20261228b" defer></script>
   <script src="map-osm.js?v=20261212f" defer></script>
   <script src="map-amap.js?v=20261212f" defer></script>
-  <script src="app.js?v=20261231b" defer></script>
+  <script src="app.js?v=20261231c" defer></script>
   <script src="routing.js?v=20261231a" defer></script>
   <script src="itinerary.js?v=20261231a" defer></script>
   <script src="spot-modal.js?v=20261230a" defer></script>
@@ -4372,9 +4442,9 @@
   <script src="packing.js?v=20261230d" defer></script>
   <script src="transit-ui.js?v=20261230b" defer></script>
   <script src="expenses.js?v=20261230c" defer></script>
-  <script src="map-ui.js?v=20261231b" defer></script>
+  <script src="map-ui.js?v=20261231c" defer></script>
   <script src="journal.js?v=20261230e" defer></script>
-  <script src="advisor.js?v=20261231b" defer></script>
+  <script src="advisor.js?v=20261231c" defer></script>
   <script src="vouchers.js?v=20261230d" defer></script>
   <script src="reminders.js?v=20261212f" defer></script>
   <script src="weather.js?v=20261212f" defer></script>

@@ -733,7 +733,7 @@
    * - 中國內地且已設高德 Key：優先高德 PlaceSearch／Geocoder（出口強制轉回 WGS-84）
    * - 無高德 Key 或境外：降級 OSM Nominatim（遵守約 1 秒禮貌節流間隔）
    */
-  async function geocodeMissingSpots({ scope = 'all', silentIfNone = false } = {}) {
+  async function geocodeMissingSpots({ scope = 'all', silentIfNone = false, priorityDays = [] } = {}) {
     if (!app() || !core()) return 0;
     if (isBatchGeocoding) {
       app().showToast('正在背景解析景點座標中，請稍候...', 'info');
@@ -755,6 +755,22 @@
       if (!silentIfNone) app().showToast('目前範圍內所有景點皆已有座標！', 'info');
       return 0;
     }
+
+    const prioritySet = new Set(
+      (Array.isArray(priorityDays) ? priorityDays : [])
+        .map((d) => Number(d))
+        .filter((d) => Number.isFinite(d) && d >= 1)
+    );
+    if (prioritySet.size > 0) {
+      missingSpots.sort((a, b) => {
+        const aP = prioritySet.has(Number(a.day) || 1) ? 0 : 1;
+        const bP = prioritySet.has(Number(b.day) || 1) ? 0 : 1;
+        if (aP !== bP) return aP - bP;
+        return (Number(a.day) || 1) - (Number(b.day) || 1);
+      });
+    }
+    const priorityTotal =
+      prioritySet.size > 0 ? missingSpots.filter((s) => prioritySet.has(Number(s.day) || 1)).length : 0;
 
     isBatchGeocoding = true;
     const geocodeBtn = document.getElementById('btn-geocode-missing-spots');
@@ -822,6 +838,22 @@
           resolvedCount++;
         } else if (app().getState()?.id === targetTripId) {
           failedSpotNames.push(spot.name);
+        }
+
+        // 優先天數剛補齊完畢且後面尚有其他天數時，立即存檔並刷新時間軸與地圖
+        if (
+          priorityTotal > 0 &&
+          i + 1 === priorityTotal &&
+          priorityTotal < missingSpots.length &&
+          resolvedCount > 0 &&
+          app().getState()?.id === targetTripId
+        ) {
+          app().saveState();
+          app().renderItinerary?.();
+          updateHeaderAndSummary();
+          if (isExplorePanelVisible()) {
+            await syncMapView();
+          }
         }
       }
 
