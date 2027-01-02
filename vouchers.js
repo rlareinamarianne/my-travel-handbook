@@ -1340,13 +1340,228 @@
     if (label) label.textContent = expanded ? '收合 ▴' : '展開 ▾';
   }
 
+  let activeVoucherSplitMode = '';
+  let syncAfterVoucherSave = false;
+
+  const VOUCHER_SPLIT_MODE_LABELS = {
+    aa: '全員 AA',
+    age: '按分齡計',
+    pool: '公費／統一付',
+    self: '各自自費',
+  };
+
   function setDetailsExpanded(expanded) {
+    const detailsEl = document.getElementById('drawer-voucher-details');
+    if (detailsEl) {
+      detailsEl.open = Boolean(expanded);
+      return;
+    }
     const body = document.getElementById('voucher-details-body');
     const btn = document.getElementById('btn-toggle-voucher-details');
     const label = document.getElementById('voucher-details-toggle-label');
     if (body) body.classList.toggle('hidden', !expanded);
     if (btn) btn.setAttribute('aria-expanded', expanded ? 'true' : 'false');
     if (label) label.textContent = expanded ? '收合 ▴' : '展開 ▾';
+  }
+
+  function parseVoucherLocalMidnight(dateStr) {
+    const parts = String(dateStr || '').trim().split('-').map(Number);
+    if (parts.length !== 3 || !parts[0] || !parts[1] || !parts[2]) return null;
+    return new Date(parts[0], parts[1] - 1, parts[2]);
+  }
+
+  function updateVoucherDateSpanBadge() {
+    const type = document.getElementById('voucher-type-input')?.value || 'flight';
+    const isHotel = type === 'hotel';
+    const isCar = type === 'car';
+    const headerEl = document.getElementById('voucher-datetime-header');
+    const sectionLabel = document.getElementById('voucher-datetime-section-label');
+    const badgeEl = document.getElementById('voucher-date-span-badge');
+    if (!headerEl || !badgeEl) return;
+
+    if (!isHotel && !isCar) {
+      headerEl.classList.add('hidden');
+      badgeEl.classList.add('hidden');
+      return;
+    }
+
+    headerEl.classList.remove('hidden');
+    if (sectionLabel) sectionLabel.textContent = isHotel ? '入住與退房時間' : '取車與還車時間';
+
+    const startD = parseVoucherLocalMidnight(document.getElementById('voucher-date')?.value);
+    const endD = parseVoucherLocalMidnight(document.getElementById('voucher-end-date')?.value);
+    if (!startD || !endD) {
+      badgeEl.classList.add('hidden');
+      return;
+    }
+    const diffDays = Math.round((endD.getTime() - startD.getTime()) / 86400000);
+    badgeEl.classList.remove('hidden');
+    if (diffDays < 0) {
+      badgeEl.textContent = isHotel ? '⚠️ 退房日期早於入住日期' : '⚠️ 還車日期早於取車日期';
+      badgeEl.className =
+        'text-[11px] font-semibold px-2.5 py-0.5 rounded-full bg-forest-rose-soft text-forest-rose-dark border border-forest-rose/35';
+    } else if (isHotel) {
+      badgeEl.textContent = diffDays === 0 ? '🌙 當日入住／退房' : `🌙 共 ${diffDays} 晚`;
+      badgeEl.className =
+        'text-[11px] font-semibold px-2.5 py-0.5 rounded-full bg-forest-sage-soft text-forest-sage-dark border border-forest-sage/25';
+    } else {
+      const rentalDays = Math.max(1, diffDays);
+      badgeEl.textContent = `🚗 共 ${rentalDays} 天`;
+      badgeEl.className =
+        'text-[11px] font-semibold px-2.5 py-0.5 rounded-full bg-forest-sage-soft text-forest-sage-dark border border-forest-sage/25';
+    }
+  }
+
+  function updateVoucherTicketAdvanceHint() {
+    const type = document.getElementById('voucher-type-input')?.value || 'flight';
+    const wrap = document.getElementById('voucher-ticket-advance-wrap');
+    const daysEl = document.getElementById('voucher-advance-booking-days');
+    const openTimeEl = document.getElementById('voucher-booking-open-time');
+    const statusEl = document.getElementById('voucher-booking-status');
+    const hintEl = document.getElementById('voucher-advance-booking-date-hint');
+    if (!wrap || !daysEl) return;
+
+    const isTicket = type === 'ticket';
+    wrap.classList.toggle('hidden', !isTicket);
+    if (!isTicket) return;
+
+    const rawDays = parseInt(String(daysEl.value || '').trim(), 10);
+    const hasDays = Number.isInteger(rawDays) && rawDays >= 1 && rawDays <= 365;
+    const isProminent = statusEl?.value === 'to_book' || hasDays;
+
+    wrap.classList.toggle('border-forest-ochre/45', isProminent);
+    wrap.classList.toggle('bg-forest-ochre-soft/35', isProminent);
+    wrap.classList.toggle('border-cream-300/90', !isProminent);
+    wrap.classList.toggle('bg-white/90', !isProminent);
+
+    if (hintEl) {
+      const visitD = parseVoucherLocalMidnight(document.getElementById('voucher-date')?.value);
+      if (hasDays && visitD) {
+        const openD = new Date(visitD.getFullYear(), visitD.getMonth(), visitD.getDate() - rawDays);
+        const tStr = String(openTimeEl?.value || '').trim();
+        hintEl.textContent = `將於 ${openD.getMonth() + 1}/${openD.getDate()}${tStr ? ` ${tStr}` : ''} 開放預約`;
+        hintEl.classList.remove('hidden');
+      } else {
+        hintEl.classList.add('hidden');
+      }
+    }
+  }
+
+  function updateVoucherDrawerBadges() {
+    const costBadge = document.getElementById('voucher-cost-split-badge');
+    if (costBadge) {
+      const total = Number(document.getElementById('voucher-split-est-total')?.value) || 0;
+      const note = document.getElementById('voucher-cost-split')?.value?.trim() || '';
+      const bits = [];
+      if (activeVoucherSplitMode && VOUCHER_SPLIT_MODE_LABELS[activeVoucherSplitMode]) {
+        bits.push(VOUCHER_SPLIT_MODE_LABELS[activeVoucherSplitMode]);
+      }
+      if (total > 0) bits.push(`${total.toLocaleString()}`);
+      else if (note) bits.push('已填備註');
+      costBadge.textContent = bits.length ? bits.join(' · ') : '選填';
+      costBadge.className = bits.length
+        ? 'text-[10px] px-2 py-0.5 rounded-full bg-forest-ochre-soft text-forest-ochre-dark font-medium'
+        : 'text-[10px] px-2 py-0.5 rounded-full bg-cream-200 text-ink-muted font-normal';
+    }
+
+    const detailsBadge = document.getElementById('voucher-details-badge');
+    if (detailsBadge) {
+      const type = document.getElementById('voucher-type-input')?.value || 'flight';
+      const room = type === 'hotel' ? document.getElementById('voucher-room-type')?.value?.trim() : '';
+      const freeCancel =
+        type === 'hotel' || type === 'car' ? document.getElementById('voucher-free-cancel-date')?.value?.trim() : '';
+      const notes = document.getElementById('voucher-notes')?.value?.trim() || '';
+      const bits = [];
+      if (room) bits.push('房型');
+      if (freeCancel) bits.push('免費取消');
+      if (notes) bits.push('備註');
+      detailsBadge.textContent = bits.length ? `已填 ${bits.join('／')}` : '選填';
+      detailsBadge.className = bits.length
+        ? 'text-[10px] px-2 py-0.5 rounded-full bg-forest-sage-soft text-forest-sage-dark font-medium'
+        : 'text-[10px] px-2 py-0.5 rounded-full bg-cream-200 text-ink-muted font-normal';
+    }
+  }
+
+  function updateVoucherCostSplitPreview() {
+    const a = app();
+    if (!a) return;
+    const total = Math.max(0, Number(document.getElementById('voucher-split-est-total')?.value) || 0);
+    const people = Math.max(1, Math.min(20, parseInt(document.getElementById('voucher-split-people-count')?.value, 10) || 1));
+    const chip = document.getElementById('voucher-split-per-person-chip');
+
+    document.querySelectorAll('#voucher-split-mode-chips [data-voucher-split-mode]').forEach((btn) => {
+      const isAct = btn.dataset.voucherSplitMode === activeVoucherSplitMode;
+      btn.classList.toggle('bg-forest-sage', isAct);
+      btn.classList.toggle('text-white', isAct);
+      btn.classList.toggle('border-forest-sage', isAct);
+      btn.classList.toggle('bg-cream-100', !isAct);
+      btn.classList.toggle('text-ink-muted', !isAct);
+      btn.classList.toggle('border-cream-300', !isAct);
+    });
+
+    if (chip) {
+      if (total > 0 && people > 1 && (activeVoucherSplitMode === 'aa' || activeVoucherSplitMode === 'age' || !activeVoucherSplitMode)) {
+        const per = Math.round((total / people) * 100) / 100;
+        chip.textContent = `約 ${per.toLocaleString()} / 人（${people} 人）`;
+        chip.className = 'text-[10px] font-semibold px-2 py-0.5 rounded-full bg-forest-sage-soft text-forest-sage-dark';
+      } else if (total > 0) {
+        chip.textContent = `總額 ${total.toLocaleString()}`;
+        chip.className = 'text-[10px] font-semibold px-2 py-0.5 rounded-full bg-forest-sage-soft text-forest-sage-dark';
+      } else if (activeVoucherSplitMode && VOUCHER_SPLIT_MODE_LABELS[activeVoucherSplitMode]) {
+        chip.textContent = VOUCHER_SPLIT_MODE_LABELS[activeVoucherSplitMode];
+        chip.className = 'text-[10px] font-semibold px-2 py-0.5 rounded-full bg-forest-ochre-soft text-forest-ochre-dark';
+      } else {
+        chip.textContent = '選填';
+        chip.className = 'text-[10px] font-semibold px-2 py-0.5 rounded-full bg-cream-200 text-ink-muted';
+      }
+    }
+    updateVoucherDrawerBadges();
+  }
+
+  function initVoucherCostSplitUi(voucher = null) {
+    const a = app();
+    const trip = a?.getState?.();
+    const travelers = a?.normalizeTripTravelers ? a.normalizeTripTravelers(trip) : { total: 1 };
+    const defaultPeople = Math.max(1, travelers.total || 1);
+
+    activeVoucherSplitMode = ['aa', 'age', 'pool', 'self'].includes(voucher?.costSplitMode)
+      ? voucher.costSplitMode
+      : '';
+
+    const totalEl = document.getElementById('voucher-split-est-total');
+    const peopleEl = document.getElementById('voucher-split-people-count');
+    const noteEl = document.getElementById('voucher-cost-split');
+    const hintEl = document.getElementById('voucher-split-traveler-hint');
+
+    if (totalEl) totalEl.value = Number(voucher?.estimatedCost) > 0 ? String(voucher.estimatedCost) : '';
+    if (peopleEl) peopleEl.value = String(Number(voucher?.splitPeopleCount) > 0 ? voucher.splitPeopleCount : defaultPeople);
+    if (noteEl) noteEl.value = voucher?.costSplitNote || '';
+    if (hintEl) {
+      hintEl.textContent = defaultPeople > 1 && a?.formatTravelersSummary ? `（${a.formatTravelersSummary(travelers)}）` : '';
+    }
+
+    const drawer = document.getElementById('drawer-voucher-cost-split');
+    if (drawer) {
+      drawer.open = Boolean(
+        voucher && (Number(voucher.estimatedCost) > 0 || voucher.costSplitMode || voucher.costSplitNote)
+      );
+    }
+    updateVoucherCostSplitPreview();
+  }
+
+  function readVoucherCostSplitPayload() {
+    const rawTotal = Number(document.getElementById('voucher-split-est-total')?.value);
+    const estimatedCost = Number.isFinite(rawTotal) && rawTotal > 0 ? Math.round(rawTotal * 100) / 100 : null;
+    const rawPeople = parseInt(document.getElementById('voucher-split-people-count')?.value, 10);
+    const splitPeopleCount = Number.isInteger(rawPeople) && rawPeople >= 1 && rawPeople <= 20 ? rawPeople : null;
+    const costSplitMode = ['aa', 'age', 'pool', 'self'].includes(activeVoucherSplitMode) ? activeVoucherSplitMode : '';
+    const costSplitNote = document.getElementById('voucher-cost-split')?.value?.trim() || '';
+    return {
+      estimatedCost,
+      splitPeopleCount: estimatedCost || costSplitMode ? splitPeopleCount : null,
+      costSplitMode,
+      costSplitNote,
+    };
   }
 
   function setModalTripMode(mode) {
@@ -1465,10 +1680,29 @@
     document.getElementById('voucher-fields-ticket')?.classList.toggle('hidden', !isTicket);
     document.getElementById('voucher-fields-pass')?.classList.toggle('hidden', !isPass);
     document.getElementById('voucher-details-transport')?.classList.toggle('hidden', !isAirOrRail);
+    document.getElementById('voucher-details-car')?.classList.toggle('hidden', !isCar);
     document.getElementById('voucher-details-hotel')?.classList.toggle('hidden', !isHotel);
-    document.getElementById('voucher-details-ticket')?.classList.toggle('hidden', !isTicket);
+    document.getElementById('voucher-free-cancel-wrap')?.classList.toggle('hidden', !(isHotel || isCar));
     document.getElementById('voucher-end-date-wrap')?.classList.toggle('hidden', !(isHotel || isCar));
     document.getElementById('voucher-end-time-wrap')?.classList.toggle('hidden', isTicket || isPass);
+    document.getElementById('btn-submit-voucher-and-sync')?.classList.toggle('hidden', isTicket || isPass);
+
+    // Symmetrical date/time col-spans:
+    // - Hotel/Car: Row 1 [date (2), endDate (2)], Row 2 [startTime (2), endTime (2)]
+    // - Flight/Train: Row 1 [date (2), startTime (1), endTime (1)]
+    // - Ticket/Pass: Row 1 [date (2), startTime (2)]
+    const startTimeWrap = document.getElementById('voucher-start-time-wrap');
+    const endTimeWrap = document.getElementById('voucher-end-time-wrap');
+    if (startTimeWrap) {
+      startTimeWrap.classList.toggle('sm:col-span-2', isHotel || isCar || isTicket || isPass);
+      startTimeWrap.classList.toggle('sm:col-span-1', isAirOrRail);
+      startTimeWrap.classList.toggle('col-span-2', isTicket || isPass);
+      startTimeWrap.classList.toggle('col-span-1', !(isTicket || isPass));
+    }
+    if (endTimeWrap) {
+      endTimeWrap.classList.toggle('sm:col-span-2', isHotel || isCar);
+      endTimeWrap.classList.toggle('sm:col-span-1', isAirOrRail);
+    }
 
     const dateLabel = document.getElementById('voucher-date-label');
     const startTimeLabel = document.getElementById('voucher-start-time-label');
@@ -1543,6 +1777,10 @@
       if (notesLabel) notesLabel.textContent = '備註（行李額度／餐點等）';
       if (notesInput) notesInput.placeholder = '例如：含 23kg 託運行李';
     }
+
+    updateVoucherDateSpanBadge();
+    updateVoucherTicketAdvanceHint();
+    updateVoucherDrawerBadges();
   }
 
   function renderDraftImagePreviews() {
@@ -1670,6 +1908,16 @@
       document.getElementById('voucher-end-time').value = voucher.endTime || '';
       document.getElementById('voucher-booking-ref').value = voucher.bookingRef || '';
       document.getElementById('voucher-notes').value = voucher.notes || '';
+      const freeCancelEl = document.getElementById('voucher-free-cancel-date');
+      if (freeCancelEl) freeCancelEl.value = voucher.freeCancelDate || '';
+      const advDaysEl = document.getElementById('voucher-advance-booking-days');
+      if (advDaysEl) {
+        const dVal = parseInt(voucher.advanceBookingDays, 10);
+        advDaysEl.value = Number.isInteger(dVal) && dVal > 0 ? String(dVal) : '';
+      }
+      const openTimeEl = document.getElementById('voucher-booking-open-time');
+      if (openTimeEl) openTimeEl.value = voucher.bookingOpenTime || '';
+      initVoucherCostSplitUi(voucher);
       const isRT = (voucher.type === 'flight' || voucher.type === 'train') && voucher.tripMode === 'roundtrip' && voucher.returnLeg;
       const rl = isRT ? voucher.returnLeg : {};
       document.getElementById('voucher-return-origin').value = rl.origin || '';
@@ -1736,10 +1984,14 @@
         'voucher-booking-status',
         'voucher-cost-split',
         'voucher-notes',
+        'voucher-free-cancel-date',
+        'voucher-advance-booking-days',
+        'voucher-booking-open-time',
       ].forEach((id) => {
         const el = document.getElementById(id);
         if (el) el.value = '';
       });
+      initVoucherCostSplitUi(null);
 
       const passHoursInitEl = document.getElementById('voucher-pass-hours');
       if (passHoursInitEl) passHoursInitEl.value = '48';
@@ -1783,18 +2035,15 @@
     // 智慧貼上區：預設收合為一行切換鈕，使用者可在新增／編輯流程中按需展開
     setSmartPasteExpanded(Boolean(focusSmartPaste));
 
-    // 更多細節與提醒：編輯既有憑證且含次要欄位值時自動展開，否則預設收合
+    // 更多細節與備註：編輯既有憑證且含房型／免費取消／備註時自動展開，否則預設收合
     const hasSecondaryDetails = Boolean(
-      voucher &&
-        (voucher.seat ||
-          voucher.terminal ||
-          voucher.reminderEnabled ||
-          voucher.roomType ||
-          voucher.address ||
-          voucher.venue ||
-          voucher.notes)
+      voucher && (voucher.roomType || voucher.freeCancelDate || voucher.notes)
     );
+    syncAfterVoucherSave = false;
     setDetailsExpanded(hasSecondaryDetails);
+    updateVoucherDateSpanBadge();
+    updateVoucherTicketAdvanceHint();
+    updateVoucherDrawerBadges();
 
     renderDraftImagePreviews();
     renderDraftReturnImagePreviews();
@@ -2208,7 +2457,21 @@
         refuelBeforeReturn: Boolean(document.getElementById('voucher-car-fuel-full')?.checked ?? true),
         carEtc: Boolean(document.getElementById('voucher-car-etc')?.checked),
         bookingStatus: document.getElementById('voucher-booking-status')?.value || '',
-        costSplitNote: document.getElementById('voucher-cost-split')?.value.trim() || '',
+        ...readVoucherCostSplitPayload(),
+        freeCancelDate:
+          type === 'hotel' || type === 'car'
+            ? String(document.getElementById('voucher-free-cancel-date')?.value || '').trim()
+            : '',
+        advanceBookingDays: (() => {
+          if (type !== 'ticket') return null;
+          const parsed = parseInt(String(document.getElementById('voucher-advance-booking-days')?.value || '').trim(), 10);
+          return Number.isInteger(parsed) && parsed >= 1 && parsed <= 365 ? parsed : null;
+        })(),
+        bookingOpenTime: (() => {
+          if (type !== 'ticket') return '';
+          const t = String(document.getElementById('voucher-booking-open-time')?.value || '').trim();
+          return /^\d{2}:\d{2}$/.test(t) ? t : '';
+        })(),
         hotelName: document.getElementById('voucher-hotel-name').value.trim(),
         roomType: document.getElementById('voucher-room-type').value.trim(),
         address: document.getElementById('voucher-address').value.trim(),
@@ -2326,22 +2589,83 @@
         await window.TravelStorage?.deleteImage(oldRef);
       }
 
+      const shouldSyncAfterSave = syncAfterVoucherSave;
+      syncAfterVoucherSave = false;
+
+      let savedVoucher = null;
       if (editId) {
         const idx = vouchers.findIndex((v) => v.id === editId);
         if (idx !== -1) {
           vouchers[idx] = { ...vouchers[idx], ...payload };
-          app().showToast('已更新憑證資料', 'success');
+          savedVoucher = vouchers[idx];
+          if (!shouldSyncAfterSave) app().showToast('已更新憑證資料', 'success');
         }
       } else {
-        vouchers.push({ id: app().uid('vch'), ...payload });
-        app().showToast('已新增憑證至本趟旅程憑證夾！', 'success');
+        savedVoucher = { id: app().uid('vch'), ...payload };
+        vouchers.push(savedVoucher);
+        if (!shouldSyncAfterSave) app().showToast('已新增憑證至本趟旅程憑證夾！', 'success');
       }
 
       app().saveState();
       render();
       closeVoucherModal();
+      if (shouldSyncAfterSave && savedVoucher && ['flight', 'train', 'hotel', 'car'].includes(savedVoucher.type)) {
+        syncVoucherToItinerary(savedVoucher);
+      }
       app().refreshStorageWarning?.();
       window.TravelReminders?.refresh?.();
+    });
+
+    // P0/P1/P2/P3 Modal Live Listeners & Save-and-Sync Button
+    document.getElementById('btn-submit-voucher-and-sync')?.addEventListener('click', () => {
+      syncAfterVoucherSave = true;
+      const form = document.getElementById('voucher-form');
+      if (form) {
+        if (typeof form.requestSubmit === 'function') form.requestSubmit();
+        else form.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+      }
+    });
+
+    document.getElementById('voucher-form')?.addEventListener(
+      'invalid',
+      () => {
+        syncAfterVoucherSave = false;
+      },
+      true
+    );
+
+    document.getElementById('voucher-split-mode-chips')?.addEventListener('click', (e) => {
+      const btn = e.target.closest('[data-voucher-split-mode]');
+      if (!btn) return;
+      const mode = btn.dataset.voucherSplitMode;
+      activeVoucherSplitMode = activeVoucherSplitMode === mode ? '' : mode;
+      updateVoucherCostSplitPreview();
+    });
+
+    ['voucher-split-est-total', 'voucher-split-people-count', 'voucher-cost-split'].forEach((id) => {
+      document.getElementById(id)?.addEventListener('input', updateVoucherCostSplitPreview);
+      document.getElementById(id)?.addEventListener('change', updateVoucherCostSplitPreview);
+    });
+
+    ['voucher-date', 'voucher-end-date'].forEach((id) => {
+      document.getElementById(id)?.addEventListener('input', () => {
+        updateVoucherDateSpanBadge();
+        updateVoucherTicketAdvanceHint();
+      });
+      document.getElementById(id)?.addEventListener('change', () => {
+        updateVoucherDateSpanBadge();
+        updateVoucherTicketAdvanceHint();
+      });
+    });
+
+    ['voucher-advance-booking-days', 'voucher-booking-open-time', 'voucher-booking-status'].forEach((id) => {
+      document.getElementById(id)?.addEventListener('input', updateVoucherTicketAdvanceHint);
+      document.getElementById(id)?.addEventListener('change', updateVoucherTicketAdvanceHint);
+    });
+
+    ['voucher-room-type', 'voucher-free-cancel-date', 'voucher-notes'].forEach((id) => {
+      document.getElementById(id)?.addEventListener('input', updateVoucherDrawerBadges);
+      document.getElementById(id)?.addEventListener('change', updateVoucherDrawerBadges);
     });
 
     // Card Actions Delegation (Copy PNR, Lightbox, Sync to Itinerary, Edit, Delete)
@@ -2379,13 +2703,30 @@
           } else if (v.type === 'ticket') {
             title = v.ticketTitle || '門票體驗';
             category = '門票體驗';
+          } else if (v.type === 'pass') {
+            title = v.passTitle || '周遊券';
+            category = '門票體驗';
           } else {
             const route = v.origin && v.destination ? `${v.origin}→${v.destination}` : v.origin || v.destination || '';
             title = [v.codeNumber, route].filter(Boolean).join(' ') || (v.type === 'train' ? '高鐵／火車票' : '機票');
             category = '交通移動';
           }
-          app().prefillExpenseForm({ title, date: v.date || '', category });
-          app().showToast('已帶入憑證項目與日期，請直接輸入金額記帳', 'info');
+          const prefillAmount = Number(v.estimatedCost) > 0 ? Number(v.estimatedCost) : '';
+          app().prefillExpenseForm({
+            title,
+            date: v.date || '',
+            category,
+            amount: prefillAmount,
+            spotSplitMode: v.costSplitMode || '',
+            splitPeopleCount: Number(v.splitPeopleCount) || 0,
+            costSplitNote: v.costSplitNote || '',
+          });
+          app().showToast(
+            prefillAmount
+              ? '已自動帶入憑證項目、金額與分攤設定，確認後即可記帳'
+              : '已帶入憑證項目與日期，請直接輸入金額記帳',
+            'info'
+          );
         }
         return;
       }
