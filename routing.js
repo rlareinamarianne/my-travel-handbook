@@ -199,7 +199,7 @@
           const airportName = ap ? ap.name : destination.includes('機場') || destination.includes('机场') ? destination : `${destination}國際機場`;
           const arrMins = extractFlightArrivalMinutes(s);
           const depMins = deps.parseTimeToMinutes(s.time);
-          const nodeMins = arrMins !== null ? arrMins : depMins !== null ? roundToNearest5(depMins + 120) : 14 * 60;
+          const nodeMins = arrMins !== null ? arrMins : depMins !== null ? ceilTo5(depMins + 120) : 14 * 60;
           const arrSpot = {
             id: deps.uid('spot'),
             day: dayNum,
@@ -230,7 +230,7 @@
               ? origin
               : `${origin}國際機場`;
             const depMins = deps.parseTimeToMinutes(s.time);
-            const leaveMins = depMins !== null ? roundToNearest5(Math.max(30, depMins - 150)) : 8 * 60;
+            const leaveMins = depMins !== null ? ceilTo5(Math.max(30, depMins - 150)) : 8 * 60;
             const depSpot = {
               id: deps.uid('spot'),
               day: dayNum,
@@ -259,7 +259,7 @@
           const ap = lookupKnownAirport(origin);
           const airportName = ap ? ap.name : origin.includes('機場') || origin.includes('机场') ? origin : `${origin}國際機場`;
           const depMins = deps.parseTimeToMinutes(s.time);
-          const leaveMins = depMins !== null ? roundToNearest5(Math.max(30, depMins - 165)) : 12 * 60;
+          const leaveMins = depMins !== null ? ceilTo5(Math.max(30, depMins - 165)) : 12 * 60;
           const depSpot = {
             id: deps.uid('spot'),
             day: dayNum,
@@ -357,8 +357,13 @@
     return Math.round(clamped / 5) * 5;
   }
 
+  function ceilTo5(mins) {
+    const clamped = Math.min(Math.max(Number(mins) || 0, 0), 23 * 60 + 55);
+    return Math.ceil(clamped / 5) * 5;
+  }
+
   function formatMinutesToTime(totalMins) {
-    const safe = roundToNearest5(totalMins);
+    const safe = ceilTo5(totalMins);
     const h = Math.floor(safe / 60);
     const m = safe % 60;
     return `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}`;
@@ -766,14 +771,14 @@
           const prevStay = parseStayMinutes(prevSpot, trip);
           const travel = estimateIntracityTravelMinutes(prevSpot, spot, resolvedLegs, trip);
           const buf = prevStay > 0 && !isArrivalAirportSpot(spot) ? paceMeta.bufferMins : 0;
-          curMins = roundToNearest5(basePrev + prevStay + travel + buf);
+          curMins = ceilTo5(basePrev + prevStay + travel + buf);
         }
       } else {
         const prev = route[i - 1];
         const prevStay = parseStayMinutes(prev, trip);
         const travel = estimateIntracityTravelMinutes(prev, spot, resolvedLegs, trip);
         const buf = prevStay > 0 ? paceMeta.bufferMins : 0;
-        curMins = roundToNearest5(curMins + prevStay + travel + buf);
+        curMins = ceilTo5(curMins + prevStay + travel + buf);
       }
 
       const openM = deps?.parseTimeToMinutes(spot.openTime) ?? null;
@@ -962,8 +967,8 @@
         const bufferMins = extractAirportBufferMinutes(s);
         const prevSpot = i > 0 ? daySpots[i - 1] : null;
         const travelMins = prevSpot ? estimateIntracityTravelMinutes(prevSpot, s, resolvedLegs, trip) : 60;
-        const suggestedLeave = roundToNearest5(Math.max(30, flightMins - bufferMins - travelMins));
-        plannedMins[i] = Math.min(suggestedLeave, roundToNearest5(Math.max(0, flightMins - 30)));
+        const suggestedLeave = ceilTo5(Math.max(30, flightMins - bufferMins - travelMins));
+        plannedMins[i] = Math.min(suggestedLeave, ceilTo5(Math.max(0, flightMins - 30)));
         lockedFlags[i] = true;
       }
     }
@@ -995,8 +1000,8 @@
         if (prevFlightArrival !== null) {
           // 跨城抵達航班：若下一站是「抵達機場」地面節點則緊接落地時間；若是市區景點或酒店則加 60 分鐘通關領行李緩衝＋車程
           targetMins = isArrivalAirportSpot(s)
-            ? roundToNearest5(prevFlightArrival)
-            : roundToNearest5(prevFlightArrival + 60 + estimateIntracityTravelMinutes(prevSpot, s, resolvedLegs, trip));
+            ? ceilTo5(prevFlightArrival)
+            : ceilTo5(prevFlightArrival + 60 + estimateIntracityTravelMinutes(prevSpot, s, resolvedLegs, trip));
         } else {
           const prevMins =
             plannedMins[i - 1] !== null ? plannedMins[i - 1] : deps.parseTimeToMinutes(prevSpot.time) ?? 9 * 60;
@@ -1004,7 +1009,7 @@
           const travelMins = estimateIntracityTravelMinutes(prevSpot, s, resolvedLegs, trip);
           const interSpotBuffer =
             stayMins > 0 && s.hotelRole !== 'return' && !isArrivalAirportSpot(s) ? paceMeta.bufferMins : 0;
-          targetMins = roundToNearest5(prevMins + stayMins + travelMins + interSpotBuffer);
+          targetMins = ceilTo5(prevMins + stayMins + travelMins + interSpotBuffer);
         }
       }
 
@@ -1014,7 +1019,7 @@
       const isOvernightVenue = openM !== null && closeM !== null && closeM <= openM;
       if (openM !== null && !isOvernightVenue && targetMins < openM) {
         if (nextBoundMins === null || openM < nextBoundMins) {
-          targetMins = roundToNearest5(openM);
+          targetMins = ceilTo5(openM);
         }
       }
 
@@ -1027,7 +1032,7 @@
           );
           const minFloor = i > 0 && plannedMins[i - 1] !== null ? plannedMins[i - 1] + 15 : 0;
           const safeCeiling = Math.max(0, nextBoundMins - 15);
-          targetMins = roundToNearest5(Math.min(safeCeiling, Math.max(minFloor, nextBoundMins - 30)));
+          targetMins = ceilTo5(Math.min(safeCeiling, Math.max(minFloor, nextBoundMins - 30)));
         } else if (ownStay > 0 && targetMins + ownStay > nextBoundMins) {
           squeezedSpots.push(
             `「${s.name}」停留至 ${formatMinutesToTime(targetMins + ownStay)}，將壓縮後方固定行程「${nextBoundSpot?.name || '固定錨點'}（${formatMinutesToTime(nextBoundMins)}）」`
@@ -1174,22 +1179,22 @@
           let nextMins;
           if (prevFlightArrival !== null) {
             nextMins = isArrivalAirportSpot(cur)
-              ? roundToNearest5(prevFlightArrival)
-              : roundToNearest5(prevFlightArrival + 60 + estimateIntracityTravelMinutes(prev, cur, resolvedLegs, trip));
+              ? ceilTo5(prevFlightArrival)
+              : ceilTo5(prevFlightArrival + 60 + estimateIntracityTravelMinutes(prev, cur, resolvedLegs, trip));
           } else {
             const prevMins = deps.parseTimeToMinutes(prev.time) ?? 9 * 60;
             const stayMins = parseStayMinutes(prev, trip);
             const travelMins = estimateIntracityTravelMinutes(prev, cur, resolvedLegs, trip);
             const interSpotBuffer =
               stayMins > 0 && cur.hotelRole !== 'return' && !isArrivalAirportSpot(cur) ? paceMeta.bufferMins : 0;
-            nextMins = roundToNearest5(prevMins + stayMins + travelMins + interSpotBuffer);
+            nextMins = ceilTo5(prevMins + stayMins + travelMins + interSpotBuffer);
           }
 
           const openM = deps.parseTimeToMinutes(cur.openTime);
           const closeM = deps.parseTimeToMinutes(cur.closeTime);
           const isOvernightVenue = openM !== null && closeM !== null && closeM <= openM;
           if (openM !== null && !isOvernightVenue && nextMins < openM) {
-            nextMins = roundToNearest5(openM);
+            nextMins = ceilTo5(openM);
           }
           cur.time = formatMinutesToTime(nextMins);
         }
@@ -1954,7 +1959,7 @@
         break;
       }
 
-      const nextTimeStr = formatExactMinutesToTime(expectedCurStart);
+      const nextTimeStr = formatMinutesToTime(ceilTo5(expectedCurStart));
       if (nextTimeStr !== (cur.time || '')) {
         cur.time = nextTimeStr;
         shiftedCount++;
@@ -2268,7 +2273,7 @@
     let deltaMins = 0;
     if (deltaOrMode === 'now') {
       const now = new Date();
-      const nowM = roundToNearest5(now.getHours() * 60 + now.getMinutes());
+      const nowM = ceilTo5(now.getHours() * 60 + now.getMinutes());
       deltaMins = nowM - origAnchorM;
       if (Math.abs(deltaMins) < 5) {
         deps.showToast?.(`「${anchorSpot.name}」目前時間已接近現在時刻，無需調整`, 'info');
@@ -2302,7 +2307,7 @@
       const curOrigM = deps.parseTimeToMinutes(cur.time);
       const legMins = shouldSkipIntracityLeg(prev, cur) ? 0 : getConfiguredTravelMinutesBetween(prev, cur, trip);
       const bufferMins = shouldSkipIntracityLeg(prev, cur) ? 0 : paceMeta.bufferMins;
-      const earliestStart = roundToNearest5(cursorEndM + legMins + bufferMins);
+      const earliestStart = ceilTo5(cursorEndM + legMins + bufferMins);
 
       if (isFixedTimeAnchor(cur)) {
         if (curOrigM !== null && cursorEndM + legMins > curOrigM + 5) {
@@ -2889,6 +2894,7 @@
     isPlanBSpot,
     isRouteAnchorSpot,
     roundToNearest5,
+    ceilTo5,
     formatMinutesToTime,
     formatExactMinutesToTime,
     getDefaultStayMinutes,
