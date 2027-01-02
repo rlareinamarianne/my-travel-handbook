@@ -176,7 +176,9 @@
         const markBookedHtml =
           alert.markBookedSpotId && !isReadOnly
             ? `<button type="button" data-reminder-mark-booked="${app().escapeHtml(alert.markBookedSpotId)}" class="px-2.5 py-1 rounded-xl bg-white/90 hover:bg-white border border-forest-sage/40 text-forest-sage-dark font-medium transition-colors whitespace-nowrap">✓ 標記已預訂</button>`
-            : '';
+            : alert.markBookedVoucherId && !isReadOnly
+              ? `<button type="button" data-reminder-mark-voucher-booked="${app().escapeHtml(alert.markBookedVoucherId)}" class="px-2.5 py-1 rounded-xl bg-white/90 hover:bg-white border border-forest-sage/40 text-forest-sage-dark font-medium transition-colors whitespace-nowrap">✓ 標記已預訂</button>`
+              : '';
 
         return `
           <div class="rounded-2xl border px-3.5 sm:px-4 py-3 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2.5 text-xs ${toneClasses}">
@@ -447,6 +449,79 @@
       }
     }
 
+    // 5. 憑證夾「酒店／租車免費取消截止日」與「門票提前預約」頁內提醒（P3）
+    if (Array.isArray(trip.vouchers)) {
+      const todayMidnight = getTodayMidnight();
+      for (const v of trip.vouchers) {
+        if (!v || typeof v !== 'object') continue;
+        // 5a. 酒店／租車免費取消截止日（截止前 0–2 天提醒確認）
+        if ((v.type === 'hotel' || v.type === 'car') && v.freeCancelDate) {
+          const cancelD = parseLocalMidnight(v.freeCancelDate);
+          const checkInD = parseLocalMidnight(v.date);
+          if (cancelD) {
+            const diffToCancel = Math.round((cancelD.getTime() - todayMidnight.getTime()) / 86400000);
+            const checkInPassed = checkInD && Math.round((checkInD.getTime() - todayMidnight.getTime()) / 86400000) < 0;
+            if (!checkInPassed && diffToCancel >= 0 && diffToCancel <= 2) {
+              const label = v.type === 'hotel' ? v.hotelName || '酒店住宿' : [v.carCompany, v.carModel].filter(Boolean).join(' ') || '自駕租車';
+              const cancelLabel = `${cancelD.getMonth() + 1}/${cancelD.getDate()}`;
+              const isToday = diffToCancel === 0;
+              upsertInAppAlert({
+                id: `vch_cancel_${trip.id}_${v.id}`,
+                icon: isToday ? '🛡️' : '📅',
+                title: isToday
+                  ? `今日免費取消截止：「${label}」（${cancelLabel}）`
+                  : `${diffToCancel === 1 ? '明日' : `${diffToCancel} 天後`}免費取消截止：「${label}」（${cancelLabel}）`,
+                body: `請確認是否保留此筆${v.type === 'hotel' ? '訂房' : '租車'}，以免超過免費取消期限產生取消費用。`,
+                actionLabel: '查看憑證夾 →',
+                actionTab: 'vouchers',
+                tone: isToday ? 'urgent' : 'packing',
+              });
+            }
+          }
+        }
+
+        // 5b. 門票憑證「提前 X 天預約開搶提醒」
+        if (
+          rem.advanceBookingEnabled !== false &&
+          v.type === 'ticket' &&
+          v.bookingStatus !== 'booked_paid' &&
+          v.bookingStatus !== 'booked_onsite'
+        ) {
+          const advDays = parseInt(v.advanceBookingDays, 10);
+          const visitD = parseLocalMidnight(v.date);
+          if (Number.isInteger(advDays) && advDays > 0 && visitD) {
+            const diffToVisit = Math.round((visitD.getTime() - todayMidnight.getTime()) / 86400000);
+            if (diffToVisit >= 0) {
+              const openD = new Date(visitD.getFullYear(), visitD.getMonth(), visitD.getDate() - advDays);
+              const diffToOpen = Math.round((openD.getTime() - todayMidnight.getTime()) / 86400000);
+              if (diffToOpen <= 2) {
+                const openLabel = `${openD.getMonth() + 1}/${openD.getDate()}`;
+                const visitLabel = `${visitD.getMonth() + 1}/${visitD.getDate()}`;
+                const openTime = typeof v.bookingOpenTime === 'string' && /^\d{2}:\d{2}$/.test(v.bookingOpenTime.trim()) ? v.bookingOpenTime.trim() : '';
+                const timeText = openTime ? ` ${openTime}` : '';
+                const isUrgent = diffToOpen <= 0;
+                upsertInAppAlert({
+                  id: `vch_adv_book_${trip.id}_${v.id}`,
+                  icon: diffToOpen === 0 ? '🔥' : diffToOpen < 0 ? '⚠️' : '⏰',
+                  title:
+                    diffToOpen === 0
+                      ? `門票今日開放預約：「${v.ticketTitle || '門票'}」（${visitLabel}）`
+                      : diffToOpen < 0
+                        ? `門票已開放預約 ${Math.abs(diffToOpen)} 天（待預訂）：「${v.ticketTitle || '門票'}」`
+                        : `門票${diffToOpen === 1 ? '明日' : `${diffToOpen} 天後`}開放預約：「${v.ticketTitle || '門票'}」（${visitLabel}）`,
+                  body: `開放預約日：${openLabel}${timeText}（提前 ${advDays} 天）。完成後可點擊「標記已預訂」關閉提醒。`,
+                  actionLabel: '查看憑證夾 →',
+                  actionTab: 'vouchers',
+                  markBookedVoucherId: isUrgent ? v.id : '',
+                  tone: isUrgent ? 'urgent' : 'packing',
+                });
+              }
+            }
+          }
+        }
+      }
+    }
+
     renderInAppBanners();
   }
 
@@ -514,6 +589,21 @@
 
     // In-app banner actions (mark booked, jump to tab/day, or dismiss)
     document.getElementById('inapp-reminder-banner')?.addEventListener('click', (e) => {
+      const markVoucherBtn = e.target.closest('[data-reminder-mark-voucher-booked]');
+      if (markVoucherBtn) {
+        if (window.TravelCloudSync?.isReadOnlyShareMode?.()) return;
+        const vchId = markVoucherBtn.dataset.reminderMarkVoucherBooked;
+        const trip = app().getState();
+        const target = Array.isArray(trip?.vouchers) ? trip.vouchers.find((v) => v.id === vchId) : null;
+        if (target) {
+          target.bookingStatus = 'booked_onsite';
+          app().saveState();
+          app().renderAll();
+          app().showToast?.(`已將門票「${target.ticketTitle || '憑證'}」標記為已預訂`, 'success');
+        }
+        return;
+      }
+
       const markBtn = e.target.closest('[data-reminder-mark-booked]');
       if (markBtn) {
         if (window.TravelCloudSync?.isReadOnlyShareMode?.()) return;
