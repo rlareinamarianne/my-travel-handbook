@@ -338,9 +338,27 @@
     return Boolean(spot?.isPlanB === true);
   }
 
+  function resolveHotelBoundaryRole(spot) {
+    if (!spot) return '';
+    const role = String(spot.hotelRole || '').trim();
+    if (role === 'breakfast' || role === 'checkout' || role === 'depart' || role === 'return') {
+      return role;
+    }
+    const deps = getDeps();
+    const isHotel =
+      Boolean(deps?.isHotelCategory?.(spot.category)) || String(spot.category || '').trim() === '住宿入住';
+    if (!isHotel) return '';
+    const name = String(spot.name || '').trim();
+    if (/酒店早餐|含早餐/.test(name)) return 'breakfast';
+    if (/退房|check[\s-]*out/i.test(name)) return 'checkout';
+    if (/^(?:🏨\s*)?(?:從.+出發|从.+出发|出發酒店|出发酒店)/.test(name)) return 'depart';
+    if (/^(?:🏨\s*)?(?:返回|回酒店|回飯店|回民宿|回住宿)/.test(name)) return 'return';
+    return '';
+  }
+
   function isHotelBoundaryNode(spot) {
-    const role = String(spot?.hotelRole || '').trim();
-    return role === 'depart' || role === 'return' || role === 'breakfast';
+    const role = resolveHotelBoundaryRole(spot);
+    return role === 'depart' || role === 'return' || role === 'breakfast' || role === 'checkout';
   }
 
   function isRouteAnchorSpot(spot) {
@@ -433,10 +451,11 @@
    * 自動排除交通耗時／提前值機等非停留描述（如「乘地鐵約1小時到市區」、「提前2小時抵達」）。
    */
   function parseStayMinutes(spot, trip = null) {
+    const boundaryRole = resolveHotelBoundaryRole(spot);
+    if (boundaryRole === 'depart' || boundaryRole === 'return') return 0;
     const explicitDur = normalizeDurationMins(spot?.durationMins);
     if (explicitDur) return explicitDur;
-    if (spot?.hotelRole === 'depart' || spot?.hotelRole === 'return') return 0;
-    if (spot?.hotelRole === 'checkin' || spot?.hotelRole === 'checkout') {
+    if (spot?.hotelRole === 'checkin' || boundaryRole === 'checkout') {
       return getEffectiveSchedulePrefs(trip).checkinBufferMins;
     }
     if (isArrivalAirportSpot(spot)) {
@@ -726,7 +745,9 @@
   function getMealIdealWindowMinutes(spot) {
     const mealType = String(spot?.mealType || '').trim();
     const name = String(spot?.name || '');
-    if (mealType === '早餐' || /早餐|早茶|breakfast/i.test(name)) return { start: 7 * 60, end: 10 * 60 + 30 };
+    if (mealType === '早餐' || /早餐|早茶|早午餐|豆漿|油條|早餐店|breakfast|brunch/i.test(name)) {
+      return { start: 7 * 60, end: 10 * 60 + 30 };
+    }
     if (mealType === '午餐' || /午餐|午飯|lunch/i.test(name)) return { start: 11 * 60 + 30, end: 14 * 60 + 30 };
     if (mealType === '下午茶' || /下午茶|甜點|甜品|咖啡|cafe|coffee|tea/i.test(name)) {
       return { start: 14 * 60, end: 17 * 60 + 30 };
@@ -736,18 +757,20 @@
     }
     if (mealType === '宵夜' || /宵夜|夜宵|夜市/i.test(name)) return { start: 21 * 60, end: 24 * 60 };
 
-    // 若未填 mealType 且名稱不含餐期關鍵字，但分類屬美食餐飲，則依原排定時間推斷餐期
+    // 若未填 mealType 且名稱不含餐期關鍵字，但分類屬美食餐飲：
+    // 09:30 前才視為早餐，09:30–14:30 或未填時間預設為正餐午餐時段（避免被誤鎖於 10:00 朝早）
     const cat = String(spot?.category || '').trim();
     if (/美食|餐飲|餐饮|餐廳|餐厅|小吃/.test(cat)) {
       const deps = getDeps();
       const origM = deps?.parseTimeToMinutes(spot?.time) ?? null;
       if (origM !== null) {
-        if (origM >= 6 * 60 && origM < 10 * 60 + 30) return { start: 7 * 60, end: 10 * 60 + 30 };
-        if (origM >= 10 * 60 + 30 && origM < 14 * 60 + 30) return { start: 11 * 60 + 30, end: 14 * 60 };
+        if (origM >= 6 * 60 && origM < 9 * 60 + 30) return { start: 7 * 60, end: 10 * 60 + 30 };
+        if (origM >= 9 * 60 + 30 && origM < 14 * 60 + 30) return { start: 11 * 60 + 30, end: 14 * 60 };
         if (origM >= 14 * 60 + 30 && origM < 16 * 60 + 30) return { start: 14 * 60, end: 17 * 60 + 30 };
         if (origM >= 16 * 60 + 30 && origM < 21 * 60) return { start: 17 * 60 + 30, end: 20 * 60 + 30 };
         if (origM >= 21 * 60) return { start: 21 * 60, end: 24 * 60 };
       }
+      return { start: 11 * 60 + 30, end: 14 * 60 };
     }
     return null;
   }
@@ -762,11 +785,15 @@
 
   /**
    * 評估單段彈性站點排序的雙目標總代價（等價公里數）：
-   * - 路徑成本：各相鄰站（含銜接下一錨點 nextAnchor）之路網／直線距離總和
+   * - 路徑成本：各相鄰站（含承接前錨點 prevSpot 與銜接下一錨點 nextAnchor）之路網／直線距離總和
    * - 時間窗軟硬懲罰：早到等待、晚於打烊（強懲罰）、早午晚餐理想時段偏移（柔和懲罰）
    */
   function evaluateSegmentObjective(route, nextAnchor, distFn, timeCtx) {
+    const deps = getDeps();
     let travelKm = 0;
+    if (timeCtx?.prevSpot && deps?.hasValidCoords(timeCtx.prevSpot) && route.length > 0) {
+      travelKm += distFn(timeCtx.prevSpot, route[0]);
+    }
     for (let i = 0; i < route.length - 1; i++) {
       travelKm += distFn(route[i], route[i + 1]);
     }
@@ -775,7 +802,6 @@
     }
     if (!timeCtx) return travelKm;
 
-    const deps = getDeps();
     const { trip, paceMeta, resolvedLegs, prevSpot, initialStartMins } = timeCtx;
     let timePenaltyKm = 0;
     let curMins = Number.isFinite(initialStartMins) ? initialStartMins : 9 * 60;
@@ -1417,9 +1443,55 @@
     }
 
     const clonedSpots = safeInput.map((s) => ({ ...s }));
+
+    // 強制還原當日酒店頭尾語意邊界（自動修正曾被舊版排錯在半途的「返回酒店」或掉到中後段的「從酒店出發」；
+    // 若使用者明確勾選 isFixed === true，例如午後回酒店午休，則尊重其手動鎖定位置）
+    const startBoundaryItems = [];
+    const endBoundaryItems = [];
+    const middleItems = [];
+    const startPriority = { breakfast: 0, checkout: 1, depart: 2 };
+    for (const spot of clonedSpots) {
+      const bRole = resolveHotelBoundaryRole(spot);
+      if (!spot.isFixed && (bRole === 'breakfast' || bRole === 'checkout' || bRole === 'depart')) {
+        startBoundaryItems.push(spot);
+      } else if (!spot.isFixed && bRole === 'return') {
+        endBoundaryItems.push(spot);
+      } else {
+        middleItems.push(spot);
+      }
+    }
+    startBoundaryItems.sort(
+      (a, b) => (startPriority[resolveHotelBoundaryRole(a)] ?? 9) - (startPriority[resolveHotelBoundaryRole(b)] ?? 9)
+    );
+
+    let tailFlightSplitIdx = middleItems.length;
+    while (
+      tailFlightSplitIdx > 0 &&
+      (isFlightOrIntercitySpot(middleItems[tailFlightSplitIdx - 1]) ||
+        isAirportTransferSpot(middleItems[tailFlightSplitIdx - 1]))
+    ) {
+      tailFlightSplitIdx--;
+    }
+    let headFlightSplitIdx = 0;
+    while (
+      headFlightSplitIdx < tailFlightSplitIdx &&
+      (isFlightOrIntercitySpot(middleItems[headFlightSplitIdx]) ||
+        isArrivalAirportSpot(middleItems[headFlightSplitIdx]))
+    ) {
+      headFlightSplitIdx++;
+    }
+
+    const canonicalSpots = [
+      ...middleItems.slice(0, headFlightSplitIdx),
+      ...startBoundaryItems,
+      ...middleItems.slice(headFlightSplitIdx, tailFlightSplitIdx),
+      ...endBoundaryItems,
+      ...middleItems.slice(tailFlightSplitIdx),
+    ];
+
     const segments = [];
     let currentFlex = [];
-    for (const spot of clonedSpots) {
+    for (const spot of canonicalSpots) {
       if (isRouteAnchorSpot(spot)) {
         if (currentFlex.length > 0) {
           segments.push({ type: 'flex', items: currentFlex });
