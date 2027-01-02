@@ -991,7 +991,14 @@
           isIntercityCard && Boolean(spot.location) && !isLocationRedundantWithTitle(spot.name, spot.location);
         const prevSpot = idx > 0 ? displaySpots[idx - 1] : null;
         const hasTimeInversion = prevSpot && isTimeEarlier(spot.time, prevSpot.time);
-        const explicitDurationMins = normalizeDurationMins(spot.durationMins);
+        const isZeroStayHotelBoundary =
+          spot.hotelRole === 'depart' ||
+          spot.hotelRole === 'return' ||
+          (isHotelCategory(spot.category) &&
+            /^(?:🏨\s*)?(?:從.+出發|从.+出发|出發酒店|出发酒店|返回|回酒店|回飯店|回民宿|回住宿)/.test(
+              String(spot.name || '').trim()
+            ));
+        const explicitDurationMins = isZeroStayHotelBoundary ? null : normalizeDurationMins(spot.durationMins);
         const curStartMins = parseTimeToMinutes(spot.time);
         const timeRangeLabel =
           explicitDurationMins && curStartMins !== null

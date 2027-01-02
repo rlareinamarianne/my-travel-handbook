@@ -2913,8 +2913,17 @@
             ? rawCat
             : window.TravelSpotModal?.getLastValidSpotCategory?.() || '景點體驗';
         const cutoffVal = document.getElementById('spot-cutoff-alert')?.value.trim() || '';
+        const spotNameVal = document.getElementById('spot-name').value.trim();
+        const editingSpotRef = editId ? trip.itinerary.find((s) => s.id === editId) : null;
+        const isZeroStayHotelNode =
+          editingSpotRef?.hotelRole === 'depart' ||
+          editingSpotRef?.hotelRole === 'return' ||
+          (isHotelCategory(safeCat) &&
+            /^(?:🏨\s*)?(?:從.+出發|从.+出发|出發酒店|出发酒店|返回|回酒店|回飯店|回民宿|回住宿)/.test(spotNameVal));
         const rawDurationMins = normalizeDurationMins(document.getElementById('spot-duration-mins')?.value);
-        const durationMins = rawDurationMins ?? (SPOT_CATEGORIES[safeCat]?.defaultDurationMins || null);
+        const durationMins = isZeroStayHotelNode
+          ? null
+          : rawDurationMins ?? (SPOT_CATEGORIES[safeCat]?.defaultDurationMins || null);
         const isFixed = Boolean(document.getElementById('spot-is-fixed')?.checked);
         const openTime = document.getElementById('spot-open-time')?.value || '';
         const closeTime = document.getElementById('spot-close-time')?.value || '';
@@ -2925,7 +2934,7 @@
           isFixed,
           openTime,
           closeTime,
-          name: document.getElementById('spot-name').value.trim(),
+          name: spotNameVal,
           category: safeCat,
           location: document.getElementById('spot-location').value.trim(),
           planB: document.getElementById('spot-plan-b')?.value.trim() || '',
