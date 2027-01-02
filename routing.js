@@ -338,11 +338,22 @@
     return Boolean(spot?.isPlanB === true);
   }
 
+  function isHotelBoundaryNode(spot) {
+    const role = String(spot?.hotelRole || '').trim();
+    return role === 'depart' || role === 'return' || role === 'breakfast';
+  }
+
   function isRouteAnchorSpot(spot) {
     const deps = getDeps();
     if (!spot) return false;
     if (deps && !deps.spotNeedsLocation(spot)) return true;
-    return isFixedTimeAnchor(spot) || isFlightOrIntercitySpot(spot) || isAirportTransferSpot(spot) || Boolean(deps?.isHubOrTransitCategory(spot.category));
+    return (
+      isFixedTimeAnchor(spot) ||
+      isHotelBoundaryNode(spot) ||
+      isFlightOrIntercitySpot(spot) ||
+      isAirportTransferSpot(spot) ||
+      Boolean(deps?.isHubOrTransitCategory(spot.category))
+    );
   }
 
   function roundToNearest5(mins) {
@@ -724,6 +735,20 @@
       return { start: 17 * 60 + 30, end: 21 * 60 };
     }
     if (mealType === '宵夜' || /宵夜|夜宵|夜市/i.test(name)) return { start: 21 * 60, end: 24 * 60 };
+
+    // 若未填 mealType 且名稱不含餐期關鍵字，但分類屬美食餐飲，則依原排定時間推斷餐期
+    const cat = String(spot?.category || '').trim();
+    if (/美食|餐飲|餐饮|餐廳|餐厅|小吃/.test(cat)) {
+      const deps = getDeps();
+      const origM = deps?.parseTimeToMinutes(spot?.time) ?? null;
+      if (origM !== null) {
+        if (origM >= 6 * 60 && origM < 10 * 60 + 30) return { start: 7 * 60, end: 10 * 60 + 30 };
+        if (origM >= 10 * 60 + 30 && origM < 14 * 60 + 30) return { start: 11 * 60 + 30, end: 14 * 60 };
+        if (origM >= 14 * 60 + 30 && origM < 16 * 60 + 30) return { start: 14 * 60, end: 17 * 60 + 30 };
+        if (origM >= 16 * 60 + 30 && origM < 21 * 60) return { start: 17 * 60 + 30, end: 20 * 60 + 30 };
+        if (origM >= 21 * 60) return { start: 21 * 60, end: 24 * 60 };
+      }
+    }
     return null;
   }
 
@@ -798,9 +823,9 @@
       const mealWin = getMealIdealWindowMinutes(spot);
       if (mealWin) {
         if (effectiveStart < mealWin.start) {
-          timePenaltyKm += Math.min(10, (mealWin.start - effectiveStart) * 0.08);
+          timePenaltyKm += Math.min(18, (mealWin.start - effectiveStart) * 0.14);
         } else if (effectiveStart > mealWin.end) {
-          timePenaltyKm += Math.min(10, (effectiveStart - mealWin.end) * 0.08);
+          timePenaltyKm += Math.min(18, (effectiveStart - mealWin.end) * 0.14);
         }
       }
     }
@@ -1425,7 +1450,7 @@
     for (let segIdx = 0; segIdx < segments.length; segIdx++) {
       const seg = segments[segIdx];
       if (seg.type === 'anchor') {
-        anchorCount++;
+        if (!isHotelBoundaryNode(seg.item)) anchorCount++;
         finalOrder.push(seg.item);
         continue;
       }
@@ -1458,7 +1483,9 @@
         const customHit = withCoords.find((s) => s.id === customStartId);
         if (customHit) startSpot = customHit;
       } else if (startMode === 'hotel') {
-        const hotelHit = withCoords.find((s) => s.hotelRole || deps?.isHotelCategory(s.category));
+        const hotelHit =
+          withCoords.find((s) => s.hotelRole === 'depart') ||
+          withCoords.find((s) => (s.hotelRole && s.hotelRole !== 'return') || (deps?.isHotelCategory(s.category) && s.hotelRole !== 'return'));
         if (hotelHit) startSpot = hotelHit;
       } else if (startMode === 'first') {
         startSpot = deps?.hasValidCoords(block[0]) ? block[0] : withCoords[0];
@@ -1475,7 +1502,9 @@
           // auto 模式且前方已有固定起點時，允許時間窗演算法微調本段第一站順序
           fixStart = false;
         } else {
-          const hotelHit = withCoords.find((s) => s.hotelRole || deps?.isHotelCategory(s.category));
+          const hotelHit =
+            withCoords.find((s) => s.hotelRole === 'depart') ||
+            withCoords.find((s) => (s.hotelRole && s.hotelRole !== 'return') || (deps?.isHotelCategory(s.category) && s.hotelRole !== 'return'));
           if (hotelHit) {
             startSpot = hotelHit;
           } else {
