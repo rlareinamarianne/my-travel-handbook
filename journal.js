@@ -550,7 +550,33 @@
     'journal-font-wenkai',
     'journal-font-cute',
     'journal-font-ink',
+    'journal-density-compact',
   ];
+
+  const JOURNAL_THEME_LABELS = {
+    japanese: '森林棉紙',
+    vintage: '復古牛皮',
+    magazine: '極簡雜誌',
+  };
+
+  const JOURNAL_FONT_LABELS = {
+    default: '清秀標準體',
+    wenkai: '文楷隨筆體',
+    cute: '圓潤可愛體',
+    ink: '復古墨水體',
+  };
+
+  function getJournalMode() {
+    const state = app()?.getState?.();
+    const raw = state?.journal?.mode;
+    if (raw === 'guide' || raw === 'memory') return raw;
+    return 'memory';
+  }
+
+  function getJournalDensity() {
+    const state = app()?.getState?.();
+    return state?.journal?.density === 'compact' ? 'compact' : 'standard';
+  }
 
   function getJournalAppearance() {
     const state = app()?.getState?.();
@@ -561,7 +587,9 @@
       typeof j.customColor === 'string' && /^#[0-9a-fA-F]{6}$/.test(j.customColor) ? j.customColor : '#6B8E78';
     const rawFont = j.font === 'pen' || j.font === 'sketch' ? 'wenkai' : j.font;
     const font = VALID_FONTS.includes(rawFont) ? rawFont : 'default';
-    return { theme, palette, customColor, font };
+    const mode = getJournalMode();
+    const density = getJournalDensity();
+    return { theme, palette, customColor, font, mode, density };
   }
 
   function hexToRgb(hex) {
@@ -615,7 +643,9 @@
 
   function getJournalAppearanceClasses(appearance) {
     const a = appearance || getJournalAppearance();
-    return [`journal-theme-${a.theme}`, `journal-palette-${a.palette}`, `journal-font-${a.font}`];
+    const classes = [`journal-theme-${a.theme}`, `journal-palette-${a.palette}`, `journal-font-${a.font}`];
+    if (a.density === 'compact') classes.push('journal-density-compact');
+    return classes;
   }
 
   function applyJournalAppearanceToElement(el, appearance) {
@@ -813,8 +843,9 @@
       if (cardEls.length !== spots.length) return null;
 
       const cardHeights = cardEls.map((el) => el.offsetHeight || 80);
-      const cardGapPx = theme === 'magazine' ? 2 : 14;
-      const safetyPx = 22;
+      const isCompact = getJournalDensity() === 'compact';
+      const cardGapPx = isCompact ? (theme === 'magazine' ? 0 : 8) : theme === 'magazine' ? 2 : 14;
+      const safetyPx = isCompact ? 14 : 22;
 
       const baseBodyBudget =
         JOURNAL_STANDARD_PAGE_HEIGHT_PX - topBarH - frameExtraH - padTop - padBottom - headerTotalH - footerTotalH - sectionHeadingH - safetyPx;
@@ -895,7 +926,8 @@
 
   function buildJournalBookPages() {
     const state = app().getState();
-    const { theme } = getJournalAppearance();
+    const { theme, mode } = getJournalAppearance();
+    const isGuideMode = mode === 'guide';
     const totalDays = app().getTripDays();
     const pages = [];
 
@@ -915,15 +947,19 @@
 
     for (let d = 1; d <= totalDays; d++) {
       const dayData = ensureDayJournalData(d);
-      const spots =
+      const rawSpots =
         typeof app().getSortedDaySpots === 'function'
           ? app().getSortedDaySpots(d)
           : (state.itinerary || [])
               .filter((s) => Number(s.day) === d)
               .sort((a, b) => (a.time || '').localeCompare(b.time || ''));
-      const photoCount = Array.isArray(dayData.photos) ? dayData.photos.length : 0;
+      // 旅後紀念版自動隱藏備案 Plan B 卡片，保持紀念冊簡潔
+      const spots = isGuideMode ? rawSpots : rawSpots.filter((s) => !s.isPlanB);
+      const photoCount = isGuideMode ? 0 : Array.isArray(dayData.photos) ? dayData.photos.length : 0;
       const effectiveWeather = getEffectiveJournalWeather(d, dayData);
-      const hasWeatherOrMood = Boolean(WEATHER_OPTIONS[effectiveWeather] || MOOD_OPTIONS[dayData.mood]);
+      const hasWeatherOrMood = Boolean(
+        WEATHER_OPTIONS[effectiveWeather] || (!isGuideMode && MOOD_OPTIONS[dayData.mood])
+      );
       const summaryText = (dayData.summary || '').trim();
       const splitOptions = {
         theme,
@@ -943,7 +979,7 @@
           subPageIndex: subIdx,
           subPageCount: chunks.length,
           spots: chunk,
-          showPolaroids: subIdx === 0,
+          showPolaroids: !isGuideMode && subIdx === 0,
           showMeta: subIdx === 0,
         });
       });
@@ -1058,6 +1094,7 @@
     const currentPage = getActiveBookPage(bookPages);
 
     renderThemeButtons();
+    renderModeAndDensityControls();
     renderDayTabs(bookPages);
     renderDayMetaControls();
     renderPhotoManager();
@@ -1066,6 +1103,30 @@
     renderPaginationControls(bookPages, currentPage);
     renderPlacedStickers();
     schedulePrintPagesPrewarm();
+  }
+
+  function renderModeAndDensityControls() {
+    const { theme, font, mode, density } = getJournalAppearance();
+    document.querySelectorAll('#journal-mode-switcher [data-journal-mode]').forEach((btn) => {
+      const act = btn.dataset.journalMode === mode;
+      btn.setAttribute('aria-pressed', act ? 'true' : 'false');
+      btn.className = act
+        ? 'px-2.5 py-1 rounded-lg font-medium bg-cream-50 text-ink shadow-xs transition-colors whitespace-nowrap'
+        : 'px-2.5 py-1 rounded-lg font-medium text-ink-muted hover:text-ink transition-colors whitespace-nowrap';
+    });
+    document.querySelectorAll('#journal-density-switcher [data-journal-density]').forEach((btn) => {
+      const act = btn.dataset.journalDensity === density;
+      btn.setAttribute('aria-pressed', act ? 'true' : 'false');
+      btn.className = act
+        ? 'px-2 py-1 rounded-lg font-medium bg-cream-50 text-ink shadow-xs transition-colors whitespace-nowrap'
+        : 'px-2 py-1 rounded-lg font-medium text-ink-muted hover:text-ink transition-colors whitespace-nowrap';
+    });
+    const summaryLabel = document.getElementById('journal-style-summary-label');
+    if (summaryLabel) {
+      const tLabel = JOURNAL_THEME_LABELS[theme] || '森林棉紙';
+      const fLabel = JOURNAL_FONT_LABELS[font] || '清秀標準體';
+      summaryLabel.textContent = `${tLabel}・${fLabel}`;
+    }
   }
 
   let printPrewarmTimer = null;
@@ -1096,10 +1157,18 @@
 
   function renderDayMetaControls() {
     const isCoverPage = activeJournalDay === 0 && isJournalCoverEnabled();
+    const isGuideMode = getJournalMode() === 'guide';
     const dailySections = document.getElementById('journal-daily-editor-sections');
     const coverHint = document.getElementById('journal-cover-editor-hint');
     if (dailySections) dailySections.classList.toggle('hidden', isCoverPage);
     if (coverHint) coverHint.classList.toggle('hidden', !isCoverPage);
+
+    const guideHint = document.getElementById('journal-guide-mode-hint');
+    const moodWrap = document.getElementById('journal-mood-picker-wrap');
+    const polaroidSec = document.getElementById('journal-polaroid-editor-section');
+    if (guideHint) guideHint.classList.toggle('hidden', isCoverPage || !isGuideMode);
+    if (moodWrap) moodWrap.classList.toggle('hidden', isGuideMode);
+    if (polaroidSec) polaroidSec.classList.toggle('hidden', isGuideMode);
 
     const coverToggle = document.getElementById('journal-show-cover-toggle');
     if (coverToggle) {
@@ -1513,14 +1582,15 @@
     const dateLabel = app().getDateForDay(dayNum);
     const tripTitle = state.title || state.trip?.title || '我的旅行手帳';
 
-    const polaroidHtml = pageEntry.showPolaroids ? buildPolaroidGalleryHtml(dayData.photos, theme) : '';
+    const isGuideMode = getJournalMode() === 'guide';
+    const polaroidHtml = !isGuideMode && pageEntry.showPolaroids ? buildPolaroidGalleryHtml(dayData.photos, theme) : '';
     const dayBaseText = String(dayNum);
     const dayNumPadded = pageEntry.subPageIndex > 0 ? `${dayBaseText}（續）` : dayBaseText;
     const pageNumPadded = String(pageEntry.globalPage).padStart(2, '0');
     const totalPagesPadded = String(pageEntry.totalBookPages).padStart(2, '0');
     const resolvedWeather = pageEntry.showMeta ? getEffectiveJournalWeather(dayNum, dayData) : '';
     const weatherMeta = WEATHER_OPTIONS[resolvedWeather] || null;
-    const moodMeta = pageEntry.showMeta ? MOOD_OPTIONS[dayData.mood] || null : null;
+    const moodMeta = !isGuideMode && pageEntry.showMeta ? MOOD_OPTIONS[dayData.mood] || null : null;
     const summaryText = pageEntry.showMeta ? (dayData.summary || '').trim() : '';
 
     const payload = {
@@ -1612,49 +1682,91 @@
     }
   }
 
-  function buildJournalSpotExtraHtml(spot, theme = 'japanese') {
+  function buildGeneralLegEstimateText(spot, nextSpot) {
+    if (!spot || !nextSpot || nextSpot.isPlanB) return '';
+    if (app()?.shouldSkipIntracityLeg?.(spot, nextSpot)) return '';
+    const hasCoords =
+      typeof spot.lat === 'number' &&
+      typeof spot.lon === 'number' &&
+      Number.isFinite(spot.lat) &&
+      Number.isFinite(spot.lon) &&
+      typeof nextSpot.lat === 'number' &&
+      typeof nextSpot.lon === 'number' &&
+      Number.isFinite(nextSpot.lat) &&
+      Number.isFinite(nextSpot.lon);
+    if (!hasCoords) return '';
+    const km = window.TravelGeo?.haversineMeters
+      ? window.TravelGeo.haversineMeters(spot.lat, spot.lon, nextSpot.lat, nextSpot.lon) / 1000
+      : 0;
+    if (!(km > 0)) return '';
+    const mode = app()?.resolveLegTransportMode?.(spot, km) || (km <= 1.2 ? 'walk' : 'transit');
+    const icon = mode === 'walk' ? '🚶' : mode === 'drive' ? '🚗' : '🚇';
+    const isMainland = Boolean(window.TravelGeo?.isInChinaMainland?.(spot.lat, spot.lon));
+    const text =
+      typeof app()?.formatLegDistanceText === 'function'
+        ? app().formatLegDistanceText(km, mode, isMainland)
+        : `${mode === 'walk' ? '步行' : mode === 'drive' ? '駕車' : '大眾運輸'}約 ${Math.max(2, Math.round((km / (mode === 'walk' ? 4.5 : 22)) * 60))} 分鐘（${km.toFixed(1)} 公里）`;
+    return `${icon} 下一站：${text}`;
+  }
+
+  function buildJournalSpotExtraHtml(spot, theme = 'japanese', nextSpot = null) {
+    const isGuideMode = getJournalMode() === 'guide';
     const statusMeta = spot.bookingStatus && app()?.BOOKING_STATUS_META?.[spot.bookingStatus];
     const pillRadius = theme === 'magazine' ? 'rounded-none' : theme === 'vintage' ? 'rounded-xs' : 'rounded-full';
     const boxRadius = theme === 'magazine' ? 'rounded-none' : theme === 'vintage' ? 'rounded-xs' : 'rounded-lg';
     const pills = [];
-    if (statusMeta) {
-      pills.push(
-        `<span class="inline-flex items-center px-2 py-0.5 ${pillRadius} text-[10px] font-medium" style="background-color: var(--j-soft); color: var(--j-soft-text);">${statusMeta.label}</span>`
-      );
-    }
-    const cutoffText = spot.cutoffAlert || spot.closingNote;
-    if (cutoffText) {
-      pills.push(
-        `<span class="inline-flex items-center px-2 py-0.5 ${pillRadius} text-[10px] font-medium border" style="border-color: var(--j-secondary); color: var(--j-secondary);">⏰ ${app().escapeHtml(cutoffText)}</span>`
-      );
-    }
-    if (spot.isPlanB) {
-      pills.push(
-        `<span class="inline-flex items-center px-2 py-0.5 ${pillRadius} text-[10px] font-medium border border-dashed" style="border-color: var(--j-divider); color: var(--j-muted);">🔄 備案 Plan B</span>`
-      );
-    }
-    if (spot.alertNote) {
-      pills.push(
-        `<span class="inline-flex items-center px-2 py-0.5 ${pillRadius} text-[10px] font-medium" style="background-color: var(--j-soft); color: var(--j-secondary);">※ ${app().escapeHtml(spot.alertNote)}</span>`
-      );
-    }
-    if (spot.parkingInfo) {
-      pills.push(
-        `<span class="inline-flex items-center px-2 py-0.5 ${pillRadius} text-[10px]" style="background-color: var(--j-soft); color: var(--j-soft-text);">🅿️ ${app().escapeHtml(spot.parkingInfo)}</span>`
-      );
+    if (isGuideMode) {
+      if (statusMeta) {
+        pills.push(
+          `<span class="inline-flex items-center px-2 py-0.5 ${pillRadius} text-[10px] font-medium" style="background-color: var(--j-soft); color: var(--j-soft-text);">${statusMeta.label}</span>`
+        );
+      }
+      const cutoffText = spot.cutoffAlert || spot.closingNote;
+      if (cutoffText) {
+        pills.push(
+          `<span class="inline-flex items-center px-2 py-0.5 ${pillRadius} text-[10px] font-medium border" style="border-color: var(--j-secondary); color: var(--j-secondary);">⏰ ${app().escapeHtml(cutoffText)}</span>`
+        );
+      }
+      if (spot.isPlanB) {
+        pills.push(
+          `<span class="inline-flex items-center px-2 py-0.5 ${pillRadius} text-[10px] font-medium border border-dashed" style="border-color: var(--j-divider); color: var(--j-muted);">🔄 備案 Plan B</span>`
+        );
+      }
+      if (spot.alertNote) {
+        pills.push(
+          `<span class="inline-flex items-center px-2 py-0.5 ${pillRadius} text-[10px] font-medium" style="background-color: var(--j-soft); color: var(--j-secondary);">※ ${app().escapeHtml(spot.alertNote)}</span>`
+        );
+      }
+      if (spot.parkingInfo) {
+        pills.push(
+          `<span class="inline-flex items-center px-2 py-0.5 ${pillRadius} text-[10px]" style="background-color: var(--j-soft); color: var(--j-soft-text);">🅿️ ${app().escapeHtml(spot.parkingInfo)}</span>`
+        );
+      }
     }
 
     const pillsHtml =
       pills.length > 0 ? `<div class="mt-1.5 flex flex-wrap items-center gap-1">${pills.join('')}</div>` : '';
-    const transitHtml =
-      shouldShowTransitInJournal() && app()?.hasTransitLeg?.(spot)
-        ? `<div class="mt-1.5 text-[11px] leading-snug px-2.5 py-1 ${boxRadius} border" style="border-color: var(--j-divider); background-color: var(--j-soft); color: var(--j-soft-text);">${app().escapeHtml(
-            app().formatTransitLegSummary(spot.transitLeg, { compact: true, includeMinutes: true })
-          )}</div>`
+
+    let transitHtml = '';
+    if (shouldShowTransitInJournal()) {
+      if (app()?.hasTransitLeg?.(spot)) {
+        transitHtml = `<div class="mt-1.5 text-[11px] leading-snug px-2.5 py-1 ${boxRadius} border" style="border-color: var(--j-divider); background-color: var(--j-soft); color: var(--j-soft-text);">${app().escapeHtml(
+          app().formatTransitLegSummary(spot.transitLeg, { compact: true, includeMinutes: true })
+        )}</div>`;
+      } else {
+        const generalEst = buildGeneralLegEstimateText(spot, nextSpot);
+        if (generalEst) {
+          transitHtml = `<div class="mt-1.5 text-[10px] leading-snug px-2 py-0.5 ${boxRadius} border border-dashed" style="border-color: var(--j-divider); color: var(--j-muted);">${app().escapeHtml(
+            generalEst
+          )}</div>`;
+        }
+      }
+    }
+
+    const planBHtml =
+      isGuideMode && spot.planB
+        ? `<div class="mt-1.5 text-[11px] leading-snug px-2.5 py-1 ${boxRadius} border border-dashed" style="border-color: var(--j-divider); color: var(--j-muted);"><strong style="color: var(--j-ink);">🔄 Plan B：</strong>${app().escapeHtml(spot.planB)}</div>`
         : '';
-    const planBHtml = spot.planB
-      ? `<div class="mt-1.5 text-[11px] leading-snug px-2.5 py-1 ${boxRadius} border border-dashed" style="border-color: var(--j-divider); color: var(--j-muted);"><strong style="color: var(--j-ink);">🔄 Plan B：</strong>${app().escapeHtml(spot.planB)}</div>`
-      : '';
     const refImgHtml =
       spot.includeRefInJournal && spot.refImageRef
         ? `<div class="mt-2 w-28 h-20 ${boxRadius} overflow-hidden border bg-cream-100 animate-pulse" style="border-color: var(--j-divider);">
@@ -1676,7 +1788,7 @@
         : `<div class="space-y-4 mt-2">
             ${spots
               .map(
-                (spot) => `
+                (spot, idx) => `
                 <div class="relative pl-5 border-l-2 border-dashed" style="border-color: var(--j-primary);">
                   <span class="absolute -left-[6px] top-1.5 w-2.5 h-2.5 rounded-full" style="background-color: var(--j-primary); box-shadow: 0 0 0 4px var(--j-bg);"></span>
                   <div class="flex flex-wrap items-baseline gap-2">
@@ -1698,7 +1810,7 @@
                         </p>`
                       : ''
                   }
-                  ${buildJournalSpotExtraHtml(spot)}
+                  ${buildJournalSpotExtraHtml(spot, 'japanese', spots[idx + 1] || null)}
                 </div>
               `
               )
@@ -1765,7 +1877,7 @@
         : `<div class="space-y-3.5">
             ${spots
               .map(
-                (spot) => `
+                (spot, idx) => `
                 <div class="vintage-scrap-card p-3.5 sm:p-4 rounded-xs relative">
                   <div class="flex items-center justify-between gap-2 pb-1.5 mb-2 border-b" style="border-color: var(--j-surface-border);">
                     <div class="flex items-center gap-2 min-w-0">
@@ -1786,7 +1898,7 @@
                       ? `<p class="text-xs sm:text-sm leading-relaxed whitespace-pre-line" style="color: var(--j-ink);">${app().escapeHtml(spot.notes)}</p>`
                       : ''
                   }
-                  ${buildJournalSpotExtraHtml(spot, 'vintage')}
+                  ${buildJournalSpotExtraHtml(spot, 'vintage', spots[idx + 1] || null)}
                 </div>
               `
               )
@@ -1869,7 +1981,7 @@
                         ? `<p class="text-xs sm:text-sm leading-relaxed pt-1 whitespace-pre-line" style="color: var(--j-ink); opacity: 0.9;">${app().escapeHtml(spot.notes)}</p>`
                         : ''
                     }
-                    ${buildJournalSpotExtraHtml(spot, 'magazine')}
+                    ${buildJournalSpotExtraHtml(spot, 'magazine', spots[idx + 1] || null)}
                   </div>
                 </div>
               `
@@ -2114,6 +2226,126 @@
         btn.disabled = false;
         btn.innerHTML = originalHtml;
       }
+    }
+  }
+
+  async function exportAllPagesAsPng() {
+    const btn = document.getElementById('btn-export-all-png');
+    const canvasEl = document.getElementById('journal-page-canvas');
+    if (!canvasEl) return;
+
+    if (typeof window.html2canvas !== 'function') {
+      app().showToast('圖片匯出元件載入失敗，請確認網路連線後重新整理頁面', 'error');
+      return;
+    }
+
+    const bookPages = buildJournalBookPages();
+    if (!Array.isArray(bookPages) || bookPages.length === 0) return;
+
+    const origDay = activeJournalDay;
+    const origSub = activeSubPageIndex;
+    const originalHtml = btn ? btn.innerHTML : '';
+    const singleBtn = document.getElementById('btn-export-png');
+    if (btn) btn.disabled = true;
+    if (singleBtn) singleBtn.disabled = true;
+    selectedStickerId = null;
+
+    const state = app().getState();
+    const safeTitle = (state.title || state.trip?.title || '旅行手帳').replace(/[\\/:*?"<>|]/g, '').slice(0, 24);
+    let exportedCount = 0;
+
+    try {
+      if (typeof app()?.ensureActiveJournalFontReady === 'function') {
+        await app().ensureActiveJournalFontReady();
+      }
+      if (document.fonts && document.fonts.ready) {
+        await document.fonts.ready;
+      }
+
+      for (let i = 0; i < bookPages.length; i++) {
+        const page = bookPages[i];
+        if (btn) {
+          btn.textContent = `匯出中 ${i + 1}/${bookPages.length}…`;
+        }
+        activeJournalDay = page.dayNum;
+        activeSubPageIndex = page.subPageIndex;
+        renderJournalPage(page);
+        renderPlacedStickers();
+        await hydrateImagesInContainer(canvasEl);
+        await waitForImagesLoaded(canvasEl);
+        await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+
+        const rect = canvasEl.getBoundingClientRect();
+        const baseW = Math.max(1, Math.ceil(rect.width || canvasEl.scrollWidth || 800));
+        const baseH = Math.max(1, Math.ceil(rect.height || canvasEl.scrollHeight || 1100));
+        const isNarrowDevice = window.innerWidth <= 768;
+        const preferredScale = isNarrowDevice ? 1.8 : 2;
+        const maxScaleByPixels = Math.sqrt(12000000 / (baseW * baseH));
+        const safeScale = Math.max(1, Math.min(preferredScale, maxScaleByPixels));
+
+        let renderedCanvas = await window.html2canvas(canvasEl, {
+          scale: safeScale,
+          useCORS: true,
+          allowTaint: false,
+          backgroundColor: null,
+          logging: false,
+        });
+
+        try {
+          const pageTag = String(page.globalPage).padStart(2, '0');
+          const labelTag = page.isCover
+            ? 'Cover'
+            : `Day${String(page.dayNum).padStart(2, '0')}${page.subPageIndex > 0 ? `_p${page.subPageIndex + 1}` : ''}`;
+          const filename = `${safeTitle}_P${pageTag}_${labelTag}.png`;
+
+          const blob = await new Promise((resolve) => {
+            if (typeof renderedCanvas.toBlob === 'function') {
+              renderedCanvas.toBlob((b) => resolve(b), 'image/png', 1.0);
+            } else {
+              resolve(null);
+            }
+          });
+
+          const link = document.createElement('a');
+          link.download = filename;
+          let objectUrl = '';
+          if (blob) {
+            objectUrl = URL.createObjectURL(blob);
+            link.href = objectUrl;
+          } else {
+            link.href = renderedCanvas.toDataURL('image/png', 1.0);
+          }
+          document.body.appendChild(link);
+          link.click();
+          link.remove();
+          if (objectUrl) {
+            setTimeout(() => URL.revokeObjectURL(objectUrl), 10000);
+          }
+          exportedCount += 1;
+        } finally {
+          renderedCanvas.width = 0;
+          renderedCanvas.height = 0;
+          renderedCanvas = null;
+        }
+
+        if (i < bookPages.length - 1) {
+          await new Promise((r) => setTimeout(r, 320));
+        }
+      }
+
+      app().showToast(`已批次下載全書共 ${exportedCount} 頁手帳圖片！`, 'success');
+    } catch (err) {
+      console.error('批次匯出 PNG 失敗：', err);
+      app().showToast(`批次匯出中斷（已匯出 ${exportedCount} 頁），可改用「列印／PDF」存成全書`, 'error');
+    } finally {
+      activeJournalDay = origDay;
+      activeSubPageIndex = origSub;
+      render();
+      if (btn) {
+        btn.disabled = false;
+        btn.innerHTML = originalHtml;
+      }
+      if (singleBtn) singleBtn.disabled = false;
     }
   }
 
@@ -2609,8 +2841,48 @@
       app().showToast('已清除本頁所有貼紙', 'info');
     });
 
-    // Download High-Res PNG
+    // Mode Toggle: Guide vs Memory
+    document.getElementById('journal-mode-switcher')?.addEventListener('click', (e) => {
+      const btn = e.target.closest('[data-journal-mode]');
+      if (!btn) return;
+      const mode = btn.dataset.journalMode === 'guide' ? 'guide' : 'memory';
+      const state = app().getState();
+      if (!state.journal) state.journal = { theme: 'japanese', palette: 'sage', customColor: '#6B8E78', font: 'default', days: {} };
+      state.journal.mode = mode;
+      activeSubPageIndex = 0;
+      app().saveState();
+      render();
+      app().showToast(mode === 'guide' ? '已切換為「行前攻略版」' : '已切換為「旅後紀念版」', 'info');
+    });
+
+    // Density Toggle: Standard vs Compact
+    document.getElementById('journal-density-switcher')?.addEventListener('click', (e) => {
+      const btn = e.target.closest('[data-journal-density]');
+      if (!btn) return;
+      const density = btn.dataset.journalDensity === 'compact' ? 'compact' : 'standard';
+      const state = app().getState();
+      if (!state.journal) state.journal = { theme: 'japanese', palette: 'sage', customColor: '#6B8E78', font: 'default', days: {} };
+      state.journal.density = density;
+      activeSubPageIndex = 0;
+      app().saveState();
+      render();
+    });
+
+    // Collapsible Appearance Drawer Toggle
+    document.getElementById('btn-toggle-journal-style-panel')?.addEventListener('click', () => {
+      const drawer = document.getElementById('journal-style-drawer');
+      const btn = document.getElementById('btn-toggle-journal-style-panel');
+      const caret = document.getElementById('journal-style-toggle-caret');
+      if (!drawer || !btn) return;
+      const willOpen = drawer.classList.contains('hidden');
+      drawer.classList.toggle('hidden', !willOpen);
+      btn.setAttribute('aria-expanded', willOpen ? 'true' : 'false');
+      if (caret) caret.textContent = willOpen ? '▴' : '▾';
+    });
+
+    // Download High-Res PNG (Current Page & Batch All Pages)
     document.getElementById('btn-export-png')?.addEventListener('click', exportCurrentPageAsPng);
+    document.getElementById('btn-export-all-png')?.addEventListener('click', exportAllPagesAsPng);
 
     // Print / Save PDF (All Days, 1 Day per Page — await IndexedDB images before print)
     document.getElementById('btn-print-journal')?.addEventListener('click', async () => {
