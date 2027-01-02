@@ -220,33 +220,46 @@
       closeTransitLegModal();
       a.renderItinerary();
 
+      const resolvedLegs =
+        typeof window.TravelMapUI?.refreshTimelineLegs === 'function'
+          ? await window.TravelMapUI.refreshTimelineLegs({
+              allowHeadless: true,
+              cascadeTimeline: false,
+            })
+          : null;
+
       const walkTotal = a.getTransitLegWalkMinutes(normalized);
       if (normalized?.minutes) {
         const totalMins = normalized.minutes + walkTotal;
-        a.recalculateActiveDayWithLegs(null, {
-          cascadeFromSpotId: spotId,
-          changedModeLabel:
-            walkTotal > 0
-              ? `🚇 地鐵＋步行（共 ${totalMins} 分鐘）`
-              : `🚇 地鐵站點（約 ${totalMins} 分鐘）`,
+        const modeLabel =
+          walkTotal > 0
+            ? `🚇 地鐵＋步行（共 ${totalMins} 分鐘）`
+            : `🚇 地鐵站點（約 ${totalMins} 分鐘）`;
+        a.showToast(`已更新為「${modeLabel}」`, 'success', {
+          actionLabel: '順延後續時間',
+          durationMs: 7000,
+          onAction: () => {
+            a.recalculateActiveDayWithLegs(resolvedLegs || null, {
+              cascadeFromSpotId: spotId,
+              changedModeLabel: modeLabel,
+              fromUserCascade: true,
+            });
+          },
         });
       } else if (walkTotal > 0) {
         const modeLabel = `🚇 公交＋自訂步行 ${walkTotal} 分鐘`;
-        if (typeof window.TravelMapUI?.refreshTimelineLegs === 'function') {
-          await window.TravelMapUI.refreshTimelineLegs({
-            allowHeadless: true,
-            cascadeTimeline: true,
-            cascadeFromSpotId: spotId,
-            changedModeLabel: modeLabel,
-          });
-        } else {
-          a.recalculateActiveDayWithLegs(null, {
-            cascadeFromSpotId: spotId,
-            changedModeLabel: modeLabel,
-          });
-        }
+        a.showToast(`已更新為「${modeLabel}」`, 'success', {
+          actionLabel: '順延後續時間',
+          durationMs: 7000,
+          onAction: () => {
+            a.recalculateActiveDayWithLegs(resolvedLegs || null, {
+              cascadeFromSpotId: spotId,
+              changedModeLabel: modeLabel,
+              fromUserCascade: true,
+            });
+          },
+        });
       } else {
-        window.TravelMapUI?.refreshTimelineLegs?.({ cascadeTimeline: false });
         a.showToast(normalized ? '已更新上下車站與中轉站' : '已清除站點設定', 'success');
       }
 

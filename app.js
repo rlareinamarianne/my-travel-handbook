@@ -3345,7 +3345,11 @@
         const nextSpot = toSpotId ? (trip.itinerary || []).find((s) => s.id === toSpotId) : null;
         if (target && ['walk', 'transit', 'drive'].includes(mode)) {
           const wasLocked = Boolean(nextSpot && isLegModeLockValid(target, nextSpot));
-          const prevMode = wasLocked ? target.legModeLock.mode : target.legTransportMode || '';
+          const km =
+            nextSpot && hasValidCoords(target) && hasValidCoords(nextSpot)
+              ? haversineKm(target.lat, target.lon, nextSpot.lat, nextSpot.lon)
+              : 0;
+          const effectivePrevMode = wasLocked ? target.legModeLock.mode : resolveLegTransportMode(target, km, trip);
 
           expandedLegLockSpotIds.delete(spotId);
           target.legTransportMode = mode;
@@ -3356,8 +3360,8 @@
           saveState();
           renderItinerary();
 
-          // 若從已鎖定狀態展開後仍點回原本相同模式，僅收折並存檔，不重複重算路線時間
-          if (wasLocked && mode === prevMode) {
+          // 若點選的與目前實際顯示的交通方式相同（含首次鎖定預設模式），直接收折上鎖，不重抓路線也不改動時間
+          if (mode === effectivePrevMode) {
             return;
           }
 
@@ -3374,19 +3378,28 @@
             legTextEl.textContent = '正在重新計算路線時間…';
           }
 
-          if (typeof window.TravelMapUI?.refreshTimelineLegs === 'function') {
-            await window.TravelMapUI.refreshTimelineLegs({
-              allowHeadless: true,
-              cascadeTimeline: true,
-              cascadeFromSpotId: spotId,
-              changedModeLabel,
-            });
-          } else {
-            recalculateActiveDayWithLegs(null, {
-              cascadeFromSpotId: spotId,
-              changedModeLabel,
-            });
-          }
+          const resolvedLegs =
+            typeof window.TravelMapUI?.refreshTimelineLegs === 'function'
+              ? await window.TravelMapUI.refreshTimelineLegs({
+                  allowHeadless: true,
+                  cascadeTimeline: false,
+                })
+              : null;
+
+          const legInfo = nextSpot && resolvedLegs?.get?.(`${spotId}->${nextSpot.id}`);
+          const minsSuffix = legInfo?.durationMins ? `（約 ${legInfo.durationMins} 分鐘）` : '';
+
+          showToast(`已鎖定為「${changedModeLabel}${minsSuffix}」`, 'success', {
+            actionLabel: '順延後續時間',
+            durationMs: 7000,
+            onAction: () => {
+              recalculateActiveDayWithLegs(resolvedLegs || null, {
+                cascadeFromSpotId: spotId,
+                changedModeLabel,
+                fromUserCascade: true,
+              });
+            },
+          });
         }
         return;
       }

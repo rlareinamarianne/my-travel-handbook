@@ -1209,6 +1209,7 @@
     const prefs = getEffectiveSchedulePrefs(trip);
     const paceMeta = getPacePresetMeta(prefs.pace);
     const beforeTimes = daySpots.map((s) => s.time || '');
+    const prevSnapshot = options?.fromUserCascade ? deps.captureItinerarySnapshot?.(trip) || null : null;
     const cascadeFromSpotId = options?.cascadeFromSpotId || null;
 
     if (cascadeFromSpotId) {
@@ -1256,6 +1257,21 @@
       deps.saveState();
       deps.renderItinerary();
       window.TravelMapUI?.refreshTimelineLegs?.({ cascadeTimeline: false });
+    }
+
+    if (options?.fromUserCascade) {
+      if (shiftedCount > 0) {
+        deps.showToast(`已順延後續 ${shiftedCount} 個行程時間`, 'success', prevSnapshot
+          ? {
+              actionLabel: '復原',
+              durationMs: 6500,
+              onAction: () => deps.restoreItinerarySnapshot?.(prevSnapshot, '已復原順延前的行程時間'),
+            }
+          : undefined);
+      } else {
+        deps.showToast('後續行程時間無需變動', 'info');
+      }
+      return;
     }
 
     if (options?.changedModeLabel) {
