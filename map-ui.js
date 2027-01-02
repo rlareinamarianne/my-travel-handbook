@@ -13,7 +13,6 @@
    */
 
   const EXPANDED_STORAGE_KEY = 'voyage_map_expanded_trips_v1';
-  const TRAVEL_MODE_KEY = 'voyage_map_travel_mode_v1';
 
   const TRAVEL_MODE_META = {
     walking: { icon: '🚶', label: '步行' },
@@ -23,12 +22,11 @@
 
   let mapExpanded = true;
   let mapScope = 'day'; // 'day' | 'all'
-  let mapWideMode = false;
-  let travelMode = loadTravelMode(); // 'walking' | 'driving' | 'transit'
   let activeSpotId = null;
   let amapGuideDismissed = false;
   let syncToken = 0;
   let legToken = 0;
+  let lastRouteTotals = null; // { scopeKey, distanceKm, durationMins, legCount }
 
   function isExplorePanelVisible() {
     const exploreView = document.getElementById('view-explore');
@@ -54,21 +52,33 @@
     );
   }
 
-  // ==================== PERSISTENT UI PREFERENCES ====================
-  function loadTravelMode() {
-    try {
-      const m = localStorage.getItem(TRAVEL_MODE_KEY);
-      return TRAVEL_MODE_META[m] ? m : 'walking';
-    } catch {
-      return 'walking';
-    }
+  // ==================== FALLBACK TRAVEL MODE & NAVIGATION HELPERS ====================
+  function getFallbackTravelMode() {
+    const pref = app()?.getSchedulePrefs?.()?.travelMode;
+    if (pref === 'walking' || pref === 'walk') return 'walking';
+    if (pref === 'driving' || pref === 'drive') return 'driving';
+    return 'transit';
   }
 
-  function saveTravelMode(mode) {
-    travelMode = TRAVEL_MODE_META[mode] ? mode : 'walking';
-    try {
-      localStorage.setItem(TRAVEL_MODE_KEY, travelMode);
-    } catch {}
+  function formatTotalDurationText(totalMins) {
+    const mins = Math.max(0, Math.round(Number(totalMins) || 0));
+    if (mins < 60) return `${mins} 分鐘`;
+    const h = Math.floor(mins / 60);
+    const m = mins % 60;
+    return m > 0 ? `${h} 小時 ${m} 分鐘` : `${h} 小時`;
+  }
+
+  function buildSpotQuickNavUrl(spot) {
+    if (!hasValidWgs84(spot)) return '';
+    const lat = Number(spot.lat);
+    const lon = Number(spot.lon);
+    const preferAmap = Boolean(window.TravelGeo?.isInChinaMainland?.(lat, lon));
+    if (preferAmap) {
+      const gcj = window.TravelGeo?.wgs84ToGcj02 ? window.TravelGeo.wgs84ToGcj02(lat, lon) : { lat, lon };
+      const name = encodeURIComponent(String(spot.name || '目的地').trim());
+      return `https://uri.amap.com/navigation?to=${Number(gcj.lon).toFixed(6)},${Number(gcj.lat).toFixed(6)},${name}&mode=walk&src=travel-handbook&callnative=1`;
+    }
+    return `https://www.google.com/maps/dir/?api=1&destination=${lat.toFixed(6)},${lon.toFixed(6)}`;
   }
 
   function writeTripExpandedPref(tripId, expanded) {
@@ -139,11 +149,19 @@
       (s) => !hasValidWgs84(s) && String(s?.name || '').trim()
     ).length;
 
+    const scopeKey = `${trip.id || ''}:${mapScope}:${mapScope === 'day' ? activeDay : 'all'}`;
     if (summaryEl) {
-      if (mapScope === 'all') {
-        summaryEl.textContent = `全程共 ${scopeGroundSpots.length} 個地面站點，其中 ${scopeValidCount} 個有座標`;
+      const totals = lastRouteTotals && lastRouteTotals.scopeKey === scopeKey && lastRouteTotals.legCount > 0 ? lastRouteTotals : null;
+      const prefix = mapScope === 'all' ? `全程 · ${scopeGroundSpots.length} 站` : `Day ${activeDay} · ${dayGroundSpots.length} 站`;
+      if (totals) {
+        const kmStr = (Math.round(totals.distanceKm * 10) / 10).toFixed(1);
+        const durStr = formatTotalDurationText(totals.durationMins);
+        const missingNote = missingCount > 0 ? `（尚缺 ${missingCount} 座標）` : '';
+        summaryEl.textContent = `${prefix} · 總移動約 ${kmStr} km · 預計通勤 ${durStr}${missingNote}`;
+      } else if (mapScope === 'all') {
+        summaryEl.textContent = `全程共 ${scopeGroundSpots.length} 站（${scopeValidCount} 個有座標）`;
       } else {
-        summaryEl.textContent = `Day ${activeDay} 共 ${dayGroundSpots.length} 個地面站點，其中 ${dayValidCount} 個有座標`;
+        summaryEl.textContent = `Day ${activeDay} 共 ${dayGroundSpots.length} 站（${dayValidCount} 個有座標）`;
       }
     }
     if (geocodeBtn && !isBatchGeocoding) {
@@ -154,10 +172,9 @@
       }
     }
 
-    // Quick Day Switcher, Ordered Spot List & Wide Mode Layout
+    // Quick Day Switcher & Ordered Spot List
     renderMapDaySwitcher();
     renderMapSpotOrderList();
-    applyMapWideModeLayout();
 
     // Engine status pill
     const resolved = core().resolveEffectiveEngine(trip);
@@ -185,24 +202,16 @@
     document.querySelectorAll('#map-scope-toggle [data-map-scope]').forEach((btn) => {
       const isAct = btn.dataset.mapScope === mapScope;
       btn.className = isAct
-        ? 'px-2.5 py-1 rounded-lg font-medium bg-cream-50 text-ink shadow-xs transition-colors'
-        : 'px-2.5 py-1 rounded-lg font-medium text-ink-muted hover:text-ink transition-colors';
-    });
-
-    // Travel mode buttons
-    document.querySelectorAll('#map-travel-mode-group [data-travel-mode]').forEach((btn) => {
-      const isAct = btn.dataset.travelMode === travelMode;
-      btn.className = isAct
-        ? 'px-2.5 py-1 rounded-lg font-medium bg-cream-50 text-ink shadow-xs transition-colors'
-        : 'px-2.5 py-1 rounded-lg font-medium text-ink-muted hover:text-ink transition-colors';
+        ? 'min-h-[36px] px-2 py-1 rounded-lg font-medium bg-cream-50 text-ink shadow-xs transition-colors'
+        : 'min-h-[36px] px-2 py-1 rounded-lg font-medium text-ink-muted hover:text-ink transition-colors';
     });
 
     // Quick engine override buttons
     document.querySelectorAll('#map-engine-override-group [data-engine-pref]').forEach((btn) => {
       const isAct = btn.dataset.enginePref === manualPref;
       btn.className = isAct
-        ? 'px-2.5 py-1 rounded-lg font-medium bg-cream-50 text-ink shadow-xs transition-colors'
-        : 'px-2.5 py-1 rounded-lg font-medium text-ink-muted hover:text-ink transition-colors';
+        ? 'min-h-[34px] px-2.5 py-1 rounded-lg font-medium bg-cream-50 text-ink shadow-xs transition-colors whitespace-nowrap'
+        : 'min-h-[34px] px-2.5 py-1 rounded-lg font-medium text-ink-muted hover:text-ink transition-colors whitespace-nowrap';
     });
   }
 
@@ -272,56 +281,47 @@
             </div>
           `;
         }
+        if (!hasCoord) {
+          return `
+            <button
+              type="button"
+              data-map-edit-spot="${app().escapeHtml(s.id)}"
+              title="點此編輯景點並補填地址或座標"
+              class="w-full text-left px-2 py-1.5 rounded-xl border border-dashed border-forest-ochre/45 bg-forest-ochre-soft/35 hover:bg-forest-ochre-soft/75 text-[11px] text-ink-muted hover:text-ink transition-colors flex items-center gap-1.5 cursor-pointer"
+            >
+              <span class="w-5 h-5 rounded-full text-[10px] font-semibold inline-flex items-center justify-center shrink-0 bg-cream-200 text-ink-muted">${app().escapeHtml(badge)}</span>
+              <span class="min-w-0 flex-1 truncate">${safeName}</span>
+              <span class="text-[10px] font-medium text-forest-ochre-dark shrink-0 whitespace-nowrap">補座標 ✎</span>
+            </button>
+            ${transitHintHtml}
+          `;
+        }
+        const navUrl = buildSpotQuickNavUrl(s);
         return `
-          <button
-            type="button"
-            ${hasCoord ? `data-map-list-focus="${s.id}"` : 'disabled'}
-            class="w-full text-left px-2 py-1.5 rounded-xl border text-[11px] transition-colors flex items-center gap-1.5 ${
-              isAct
-                ? 'bg-forest-sage-soft border-forest-sage/40 text-ink font-semibold'
-                : hasCoord
-                ? 'bg-cream-50 hover:bg-forest-sage-soft/60 border-cream-300/75 text-ink cursor-pointer'
-                : 'bg-cream-100/60 border-transparent text-ink-light cursor-default'
-            }"
-          >
-            <span class="w-5 h-5 rounded-full text-[10px] font-semibold inline-flex items-center justify-center shrink-0 ${
-              hasCoord ? 'bg-forest-sage text-white' : 'bg-cream-200 text-ink-muted'
-            }">${app().escapeHtml(badge)}</span>
-            <span class="min-w-0 flex-1 truncate">${safeName}</span>
-            <span class="font-mono text-[10px] text-ink-muted shrink-0">${hasCoord ? safeTime : '無座標'}</span>
-          </button>
+          <div class="flex items-center gap-1">
+            <button
+              type="button"
+              data-map-list-focus="${app().escapeHtml(s.id)}"
+              class="min-w-0 flex-1 text-left px-2 py-1.5 rounded-xl border text-[11px] transition-colors flex items-center gap-1.5 cursor-pointer ${
+                isAct
+                  ? 'bg-forest-sage-soft border-forest-sage/40 text-ink font-semibold'
+                  : 'bg-cream-50 hover:bg-forest-sage-soft/60 border-cream-300/75 text-ink'
+              }"
+            >
+              <span class="w-5 h-5 rounded-full text-[10px] font-semibold inline-flex items-center justify-center shrink-0 bg-forest-sage text-white">${app().escapeHtml(badge)}</span>
+              <span class="min-w-0 flex-1 truncate">${safeName}</span>
+              <span class="font-mono text-[10px] text-ink-muted shrink-0">${safeTime}</span>
+            </button>
+            ${
+              navUrl
+                ? `<a href="${app().escapeHtml(navUrl)}" target="_blank" rel="noopener noreferrer" title="一鍵開啟外部地圖導航至「${safeName}」" aria-label="導航至 ${safeName}" class="w-7 h-7 rounded-lg bg-cream-50 hover:bg-forest-sage text-forest-sage-dark hover:text-white border border-cream-300/80 inline-flex items-center justify-center text-xs shrink-0 transition-colors">🧭</a>`
+                : ''
+            }
+          </div>
           ${transitHintHtml}
         `;
       })
       .join('');
-  }
-
-  function applyMapWideModeLayout() {
-    const mapCard = document.getElementById('route-map-card');
-    const advisorCard = document.getElementById('advisor-card');
-    const canvas = document.getElementById('route-map-canvas');
-    const wideBtn = document.getElementById('btn-toggle-map-wide');
-
-    if (mapCard) {
-      mapCard.classList.toggle('lg:col-span-12', mapWideMode);
-      mapCard.classList.toggle('lg:order-1', mapWideMode);
-      mapCard.classList.toggle('lg:col-span-8', !mapWideMode);
-      mapCard.classList.toggle('lg:order-2', !mapWideMode);
-    }
-    if (advisorCard) {
-      advisorCard.classList.toggle('lg:col-span-12', mapWideMode);
-      advisorCard.classList.toggle('lg:order-2', mapWideMode);
-      advisorCard.classList.toggle('lg:col-span-4', !mapWideMode);
-      advisorCard.classList.toggle('lg:order-1', !mapWideMode);
-    }
-    if (canvas) {
-      canvas.classList.toggle('lg:h-[600px]', mapWideMode);
-      canvas.classList.toggle('lg:h-[500px]', !mapWideMode);
-    }
-    if (wideBtn) {
-      wideBtn.setAttribute('aria-pressed', mapWideMode ? 'true' : 'false');
-      wideBtn.innerHTML = mapWideMode ? '<span>↙ 恢復雙欄</span>' : '<span>↗ 寬幅地圖</span>';
-    }
   }
 
   function showMapStatusBanner(message) {
@@ -419,12 +419,13 @@
     const validSpots = allScopeSpots.filter((s) => !isExcludedFromMap(s) && hasValidWgs84(s) && !s.isPlanB);
 
     if (validSpots.length === 0) {
+      lastRouteTotals = null;
       core().destroyActiveMap();
       // 避免同時顯示頂部粉紅橫幅與空畫布造成雙重空白占位，精簡為單一清爽空狀態
       showMapStatusBanner('');
       canvas.classList.add('map-canvas-empty');
       canvas.innerHTML =
-        '<div class="h-full flex flex-col items-center justify-center gap-2 text-xs text-ink-muted px-6 text-center"><span class="text-xl opacity-70">🗺️</span><p class="font-medium text-ink">目前範圍尚無含座標的景點</p><p class="text-[11px] text-ink-light">可點上方「📍 補齊座標」自動定位，或由左側「地點靈感探索」加入新景點</p></div>';
+        '<div class="h-full flex flex-col items-center justify-center gap-2 text-xs text-ink-muted px-6 text-center"><span class="text-xl opacity-70">🗺️</span><p class="font-medium text-ink">目前範圍尚無含座標的景點</p><p class="text-[11px] text-ink-light">可點上方「📍 補齊座標」自動定位，或回到行程頁新增／匯入景點</p></div>';
       updateHeaderAndSummary();
       return;
     }
@@ -461,14 +462,32 @@
       }
 
       // Draw sequential leg routes via TravelMapCore.planRoute (skipping cross-city / flight legs)
+      let totalDistanceKm = 0;
+      let totalDurationMins = 0;
+      let plannedLegCount = 0;
       for (let i = 0; i < validSpots.length - 1; i++) {
         if (myToken !== syncToken) return;
-        if (app().shouldSkipIntracityLeg?.(validSpots[i], validSpots[i + 1])) continue;
-        const fromWgs = { lat: validSpots[i].lat, lon: validSpots[i].lon };
-        const toWgs = { lat: validSpots[i + 1].lat, lon: validSpots[i + 1].lon };
-        const legMode = resolveEffectiveLegMode(validSpots[i], validSpots[i + 1]);
+        const fromSpot = validSpots[i];
+        const toSpot = validSpots[i + 1];
+        if (app().shouldSkipIntracityLeg?.(fromSpot, toSpot)) continue;
+        const fromWgs = { lat: fromSpot.lat, lon: fromSpot.lon };
+        const toWgs = { lat: toSpot.lat, lon: toSpot.lon };
+        const legMode = resolveEffectiveLegMode(fromSpot, toSpot);
         const route = await core().planRoute(fromWgs, toWgs, legMode, trip);
         if (myToken !== syncToken) return;
+        if (route) {
+          const customLeg = legMode === 'transit' ? fromSpot?.transitLeg : null;
+          const customRideMins = customLeg && Number(customLeg.minutes) > 0 ? Math.round(Number(customLeg.minutes)) : 0;
+          const customWalkMins =
+            (customLeg && Number(customLeg.walkBeforeMinutes) > 0 ? Math.round(Number(customLeg.walkBeforeMinutes)) : 0) +
+            (customLeg && Number(customLeg.walkAfterMinutes) > 0 ? Math.round(Number(customLeg.walkAfterMinutes)) : 0);
+          const legMins = customRideMins
+            ? customRideMins + customWalkMins
+            : Math.max(1, Math.round((route.durationSeconds || 60) / 60)) + (legMode === 'transit' ? customWalkMins : 0);
+          totalDistanceKm += (Number(route.distanceMeters) || 0) / 1000;
+          totalDurationMins += legMins;
+          plannedLegCount += 1;
+        }
         if (Array.isArray(route?.segmentsWgs84) && route.segmentsWgs84.length > 0) {
           // 大眾運輸分段繪製：步行接駁段以虛線顯示，公交／地鐵段以實線顯示
           for (const seg of route.segmentsWgs84) {
@@ -488,8 +507,15 @@
           });
         }
       }
-      // 地圖已掛載並將各段路線寫入快取後，順手刷新時間軸銜接條（直接命中快取，零額外 API 請求）
+      // 記錄當日／全程總移動距離與總通勤時間，並刷新標題摘要與時間軸銜接條
       if (myToken === syncToken) {
+        const activeDay = Number(app().getActiveDay?.() || 1);
+        const scopeKey = `${trip.id || ''}:${mapScope}:${mapScope === 'day' ? activeDay : 'all'}`;
+        lastRouteTotals =
+          plannedLegCount > 0
+            ? { scopeKey, distanceKm: totalDistanceKm, durationMins: totalDurationMins, legCount: plannedLegCount }
+            : null;
+        updateHeaderAndSummary();
         refreshTimelineLegs({ cascadeTimeline: Boolean(options?.cascadeTimeline) });
       }
     } catch (err) {
@@ -519,7 +545,7 @@
       const appDefault = mapLegModeToEngineMode(app().resolveLegTransportMode(fromSpot, km));
       if (appDefault) return appDefault;
     }
-    return travelMode;
+    return getFallbackTravelMode();
   }
 
   function resolveLegDisplayMeta(route) {
@@ -1014,6 +1040,7 @@
     mapScope = 'day';
     activeSpotId = null;
     amapGuideDismissed = false;
+    lastRouteTotals = null;
     showMapStatusBanner('');
     updateHeaderAndSummary();
   }
@@ -1025,20 +1052,67 @@
       geocodeMissingSpots({ scope: mapScope, silentIfNone: false });
     });
 
-    // Desktop Wide Map / Restore Two-Column Toggle
-    document.getElementById('btn-toggle-map-wide')?.addEventListener('click', () => {
-      mapWideMode = !mapWideMode;
-      applyMapWideModeLayout();
-      requestAnimationFrame(() => {
-        requestAnimationFrame(() => {
-          const inst = core()?.getActiveInstance?.();
-          inst?.invalidateSize?.();
-          const validCoords = getSpotsForCurrentScope()
-            .filter(hasValidWgs84)
-            .map((s) => ({ lat: s.lat, lon: s.lon }));
-          if (validCoords.length > 0) inst?.fitBounds?.(validCoords);
-        });
-      });
+    // Floating Control: Fit All Spots in Current Scope
+    document.getElementById('btn-map-fit-bounds')?.addEventListener('click', () => {
+      const inst = core()?.getActiveInstance?.();
+      const validCoords = getSpotsForCurrentScope()
+        .filter((s) => !isExcludedFromMap(s) && hasValidWgs84(s))
+        .map((s) => ({ lat: s.lat, lon: s.lon }));
+      if (!inst || validCoords.length === 0) {
+        app()?.showToast?.('目前範圍尚無可全覽的含座標景點', 'info');
+        return;
+      }
+      inst.invalidateSize?.();
+      inst.fitBounds(validCoords);
+    });
+
+    // Floating Control: Locate My Current Position + Distance to Nearest Spot
+    document.getElementById('btn-map-locate-me')?.addEventListener('click', () => {
+      const btn = document.getElementById('btn-map-locate-me');
+      if (!navigator.geolocation) {
+        app()?.showToast?.('目前瀏覽器不支援地理定位功能', 'error');
+        return;
+      }
+      if (btn) btn.disabled = true;
+      navigator.geolocation.getCurrentPosition(
+        (pos) => {
+          if (btn) btn.disabled = false;
+          const lat = pos.coords.latitude;
+          const lon = pos.coords.longitude;
+          core()?.getActiveInstance?.()?.setUserLocation?.(lat, lon);
+
+          const candidates = getSpotsForCurrentScope().filter((s) => !isExcludedFromMap(s) && hasValidWgs84(s));
+          if (candidates.length > 0 && window.TravelGeo?.haversineMeters) {
+            let nearest = null;
+            let minMeters = Infinity;
+            for (const sp of candidates) {
+              const dist = window.TravelGeo.haversineMeters(lat, lon, sp.lat, sp.lon);
+              if (dist < minMeters) {
+                minMeters = dist;
+                nearest = sp;
+              }
+            }
+            if (nearest && Number.isFinite(minMeters)) {
+              const distText =
+                minMeters < 1000
+                  ? `${Math.max(10, Math.round(minMeters))} 公尺`
+                  : `${(minMeters / 1000).toFixed(1)} 公里`;
+              app()?.showToast?.(`📍 已定位目前位置 · 距「${nearest.name}」約 ${distText}`, 'success');
+              return;
+            }
+          }
+          app()?.showToast?.('📍 已定位目前位置', 'success');
+        },
+        (err) => {
+          if (btn) btn.disabled = false;
+          const msg =
+            err?.code === 1
+              ? '請於瀏覽器允許位置權限以顯示目前位置'
+              : '無法取得目前位置，請確認裝置定位已開啟';
+          app()?.showToast?.(msg, 'info');
+        },
+        { enableHighAccuracy: true, timeout: 8000, maximumAge: 30000 }
+      );
     });
 
     // Quick Day Switcher inside Map (Two-way synced with Itinerary Active Day)
@@ -1052,8 +1126,19 @@
       }
     });
 
-    // Side Panel Ordered Spot List -> Focus Marker on Map
+    // Side Panel Ordered Spot List -> Focus Marker on Map OR Edit Missing-Coord Spot
     document.getElementById('map-spot-order-list')?.addEventListener('click', (e) => {
+      const editBtn = e.target.closest('[data-map-edit-spot]');
+      if (editBtn) {
+        const spotId = editBtn.dataset.mapEditSpot;
+        const trip = app()?.getState?.();
+        const spot = (trip?.itinerary || []).find((s) => s.id === spotId);
+        if (spot) {
+          window.TravelSpotModal?.openSpotModal?.(spot);
+        }
+        return;
+      }
+
       const btn = e.target.closest('[data-map-list-focus]');
       if (!btn) return;
       const spotId = btn.dataset.mapListFocus;
@@ -1069,16 +1154,6 @@
       mapScope = btn.dataset.mapScope === 'all' ? 'all' : 'day';
       updateHeaderAndSummary();
       if (mapExpanded) syncMapView();
-    });
-
-    // Travel Mode Toggle (Walking / Cycling / Driving / Transit)
-    document.getElementById('map-travel-mode-group')?.addEventListener('click', (e) => {
-      const btn = e.target.closest('[data-travel-mode]');
-      if (!btn) return;
-      saveTravelMode(btn.dataset.travelMode);
-      updateHeaderAndSummary();
-      refreshTimelineLegs({ cascadeTimeline: false });
-      if (mapExpanded) syncMapView({ cascadeTimeline: false });
     });
 
     // Quick Engine Override (Auto / OSM / AMap)
@@ -1177,7 +1252,7 @@
     geocodeMissingSpots,
     regeocodeSingleSpot,
     cleanSpotNameForGeocode,
-    getTravelMode: () => travelMode,
+    getTravelMode: getFallbackTravelMode,
   };
 
   document.addEventListener('DOMContentLoaded', () => {

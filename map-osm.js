@@ -185,6 +185,27 @@
       marker.openPopup();
     }
 
+    let userLocationMarker = null;
+
+    function setUserLocation(lat, lon) {
+      if (!map || typeof window.L === 'undefined') return;
+      if (!Number.isFinite(lat) || !Number.isFinite(lon)) return;
+      if (userLocationMarker) {
+        map.removeLayer(userLocationMarker);
+        userLocationMarker = null;
+      }
+      userLocationMarker = window.L.circleMarker([lat, lon], {
+        radius: 8,
+        color: '#FFFFFF',
+        weight: 3,
+        fillColor: '#2563EB',
+        fillOpacity: 1,
+      })
+        .bindPopup('<div style="font-size:12px;color:#2C3E35;"><strong>📍 目前位置</strong></div>')
+        .addTo(map);
+      map.panTo([lat, lon], { animate: true });
+    }
+
     function invalidateSize() {
       if (map && typeof map.invalidateSize === 'function') {
         map.invalidateSize(true);
@@ -312,6 +333,7 @@
       clearRoutes,
       fitBounds,
       focusSpot,
+      setUserLocation,
       invalidateSize,
       planRoute,
       geocode,

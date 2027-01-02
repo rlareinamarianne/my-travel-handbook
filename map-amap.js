@@ -229,6 +229,29 @@
       infoWindow?.open(map, entry.gcjPos);
     }
 
+    let userLocationMarker = null;
+
+    function setUserLocation(lat, lon) {
+      if (!map || typeof window.AMap === 'undefined') return;
+      if (!Number.isFinite(lat) || !Number.isFinite(lon)) return;
+      if (userLocationMarker) {
+        map.remove(userLocationMarker);
+        userLocationMarker = null;
+      }
+      const gcjPos = toGcjLngLat(lat, lon);
+      userLocationMarker = new window.AMap.CircleMarker({
+        center: gcjPos,
+        radius: 8,
+        strokeColor: '#FFFFFF',
+        strokeWeight: 3,
+        fillColor: '#2563EB',
+        fillOpacity: 1,
+        zIndex: 180,
+      });
+      map.add(userLocationMarker);
+      map.setCenter(gcjPos);
+    }
+
     function invalidateSize() {
       if (map && typeof map.resize === 'function') {
         map.resize();
@@ -743,6 +766,7 @@
       clearRoutes,
       fitBounds,
       focusSpot,
+      setUserLocation,
       invalidateSize,
       planRoute,
       geocode,
