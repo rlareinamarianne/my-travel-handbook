@@ -1977,7 +1977,7 @@
 
         <!-- SECTION 1: 核心欄位（常駐顯示） -->
         <div class="space-y-3">
-          <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
             <div class="min-w-0">
               <label for="spot-day" class="block text-[11px] font-medium text-ink-muted mb-1">行程天數</label>
               <select
@@ -1989,12 +1989,23 @@
               </select>
             </div>
             <div class="min-w-0">
-              <label for="spot-time" class="block text-[11px] font-medium text-ink-muted mb-1">預計時間</label>
+              <label for="spot-time" class="block text-[11px] font-medium text-ink-muted mb-1">預計開始</label>
               <input
                 id="spot-time"
                 type="time"
                 required
                 value="09:30"
+                class="safari-field safari-time-field w-full min-h-[42px] px-3 py-2 rounded-xl bg-cream-100 border border-cream-300 text-xs sm:text-sm text-ink focus:outline-none focus:border-forest-sage focus:bg-white"
+              />
+            </div>
+            <div class="min-w-0">
+              <div class="flex flex-wrap items-center justify-between gap-1 mb-1">
+                <label for="spot-end-time" class="block text-[11px] font-medium text-ink-muted">預計結束</label>
+                <span id="spot-end-time-hint" class="hidden text-[10px] leading-tight"></span>
+              </div>
+              <input
+                id="spot-end-time"
+                type="time"
                 class="safari-field safari-time-field w-full min-h-[42px] px-3 py-2 rounded-xl bg-cream-100 border border-cream-300 text-xs sm:text-sm text-ink focus:outline-none focus:border-forest-sage focus:bg-white"
               />
             </div>
@@ -4600,7 +4611,7 @@
   <script src="app.js?v=20270102c" defer></script>
   <script src="routing.js?v=20270102b" defer></script>
   <script src="itinerary.js?v=20270102c" defer></script>
-  <script src="spot-modal.js?v=20270102c" defer></script>
+  <script src="spot-modal.js?v=20270102d" defer></script>
   <script src="trip-modal.js?v=20261230e" defer></script>
   <script src="packing.js?v=20261230d" defer></script>
   <script src="transit-ui.js?v=20261230b" defer></script>
