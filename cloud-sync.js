@@ -188,7 +188,12 @@ function sanitizeStoreForCloud(storeObj) {
       }
     }
 
-    // 手帳拍立得：保留文字說明與中繼資料，剝離大型 Base64 dataUrl（對應 trip.journal.days[dayKey].photos）
+    // 手帳拍立得與封面主圖：保留文字說明與 imageRef，剝離大型 Base64 dataUrl
+    if (trip.journal && typeof trip.journal === 'object') {
+      if (typeof trip.journal.coverPhotoFallback === 'string' && trip.journal.coverPhotoFallback.startsWith('data:')) {
+        delete trip.journal.coverPhotoFallback;
+      }
+    }
     if (trip.journal && trip.journal.days && typeof trip.journal.days === 'object') {
       for (const dayKey of Object.keys(trip.journal.days)) {
         const dayObj = trip.journal.days[dayKey];
@@ -301,7 +306,10 @@ function collectStoreImageRefs(storeObj) {
       }
     }
 
-    // 2. 手帳拍立得照片
+    // 2. 手帳封面主圖與拍立得照片
+    if (trip.journal && typeof trip.journal === 'object' && trip.journal.coverPhotoRef) {
+      register(trip.journal.coverPhotoRef, tripId, 'journal_cover', 'journal_cover', trip.journal.coverPhotoFallback);
+    }
     if (trip.journal?.days && typeof trip.journal.days === 'object') {
       for (const dayObj of Object.values(trip.journal.days)) {
         if (!dayObj || !Array.isArray(dayObj.photos)) continue;

@@ -4667,7 +4667,20 @@
         }
       }
 
-      // 保留本機既有手帳拍立得照片（IndexedDB imageRef / dataUrl，對應 trip.journal.days[dayKey].photos）
+      // 保留本機既有手帳封面主圖與拍立得照片（IndexedDB imageRef / dataUrl）
+      if (prevTrip.journal && typeof prevTrip.journal === 'object' && nextTrip.journal && typeof nextTrip.journal === 'object') {
+        if (!nextTrip.journal.coverPhotoRef && prevTrip.journal.coverPhotoRef && !trustCloudImageDeletions) {
+          nextTrip.journal.coverPhotoRef = prevTrip.journal.coverPhotoRef;
+        }
+        if (
+          nextTrip.journal.coverPhotoRef &&
+          nextTrip.journal.coverPhotoRef === prevTrip.journal.coverPhotoRef &&
+          !nextTrip.journal.coverPhotoFallback &&
+          prevTrip.journal.coverPhotoFallback
+        ) {
+          nextTrip.journal.coverPhotoFallback = prevTrip.journal.coverPhotoFallback;
+        }
+      }
       if (prevTrip.journal?.days && typeof prevTrip.journal.days === 'object' && nextTrip.journal) {
         if (!nextTrip.journal.days || typeof nextTrip.journal.days !== 'object') {
           nextTrip.journal.days = {};
