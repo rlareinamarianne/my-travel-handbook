@@ -704,28 +704,102 @@
     }
   }
 
+  function cleanSpotNameForGeocode(rawName) {
+    return String(rawName || '')
+      .replace(
+        /\s*(?:辦理入住|办理入住|辦理退房|办理退房|退房[／/]?寄放行李|入住[／/]?寄放行李|寄放行李|領取行李|领取行李|寄存行李|行李寄存|早茶時間|入住|退房|休息|check-?in|check-?out)\s*/gi,
+        ' '
+      )
+      .replace(/\s+/g, ' ')
+      .trim();
+  }
+
   function buildSpotGeocodeQueries(spot, tripCity) {
     const city = String(tripCity || '').trim();
-    const name = String(spot?.name || '').trim();
+    const cleanName = cleanSpotNameForGeocode(spot?.name);
     const loc = String(spot?.location || '').trim();
     const queries = [];
+    const pushUnique = (q) => {
+      const trimmed = String(q || '').trim();
+      if (trimmed && !queries.includes(trimmed)) queries.push(trimmed);
+    };
 
-    const fullParts = [];
-    const base = [name, loc].filter(Boolean).join(' ');
-    if (city && base && !base.includes(city)) fullParts.push(city);
-    if (name) fullParts.push(name);
-    if (loc && (!name || !loc.includes(name))) fullParts.push(loc);
-    const qFull = fullParts.join(' ').trim();
-    if (qFull) queries.push(qFull);
+    // 1. 優先「城市＋乾淨名稱＋地址」（去除退房／寄放行李等動作詞避免干擾搜尋）
+    if (cleanName && loc) {
+      const base = `${cleanName} ${loc}`;
+      pushUnique(
+        [city && !base.includes(city) ? city : '', cleanName, !cleanName.includes(loc) ? loc : '']
+          .filter(Boolean)
+          .join(' ')
+      );
+    }
 
-    // 若帶門牌地址查無結果，退回「城市＋地標名」再試一次
-    const shortParts = [];
-    if (city && name && !name.includes(city)) shortParts.push(city);
-    if (name) shortParts.push(name);
-    const qShort = shortParts.join(' ').trim();
-    if (qShort && !queries.includes(qShort)) queries.push(qShort);
+    // 2. 接著嘗試「城市＋純地址」（避免連鎖酒店分店或相似地標抓錯行政區）
+    if (loc) {
+      pushUnique([city && !loc.includes(city) ? city : '', loc].filter(Boolean).join(' '));
+    }
+
+    // 3. 最後退回「城市＋乾淨名稱」
+    if (cleanName) {
+      pushUnique([city && !cleanName.includes(city) ? city : '', cleanName].filter(Boolean).join(' '));
+    }
 
     return queries;
+  }
+
+  async function regeocodeSingleSpot(spotId) {
+    if (!app() || !core() || !spotId) return false;
+    const trip = app().getState();
+    const spot = trip?.itinerary?.find((s) => s.id === spotId);
+    if (!spot) return false;
+    if (!navigator.onLine) {
+      app().showToast('目前處於離線狀態，連線後可重新定位', 'info');
+      return false;
+    }
+
+    const canUseAmap =
+      core().resolveEngine(trip).isMainlandTrip &&
+      core().hasAmapKey() &&
+      typeof window.TravelMapAmap?.geocodeSpotToWgs84 === 'function';
+
+    const queries = buildSpotGeocodeQueries(spot, trip.destinationCity);
+    let hit = null;
+
+    if (canUseAmap) {
+      for (const q of queries) {
+        try {
+          hit = await window.TravelMapAmap.geocodeSpotToWgs84(
+            q,
+            trip.destinationCity || '',
+            spot.location || ''
+          );
+        } catch {
+          hit = null;
+        }
+        if (hit) break;
+      }
+    }
+
+    if (!hit) {
+      for (let i = 0; i < queries.length; i++) {
+        if (i > 0) await sleepMs(1050);
+        hit = await nominatimGeocodeWgs84(queries[i]);
+        if (hit) break;
+      }
+    }
+
+    if (hit && app().getState()?.id === trip.id) {
+      spot.lat = hit.lat;
+      spot.lon = hit.lon;
+      app().saveState();
+      app().renderTimeline();
+      refresh();
+      app().showToast(`已重新定位「${spot.name}」`, 'success');
+      return true;
+    }
+
+    app().showToast(`暫時無法自動定位「${spot.name}」，可先依地址搜尋導航`, 'info');
+    return false;
   }
 
   /**
@@ -814,7 +888,7 @@
         if (canUseAmap) {
           for (const q of queries) {
             try {
-              hit = await window.TravelMapAmap.geocodeSpotToWgs84(q, trip.destinationCity || '');
+              hit = await window.TravelMapAmap.geocodeSpotToWgs84(q, trip.destinationCity || '', spot.location || '');
             } catch {
               hit = null;
             }
@@ -1100,6 +1174,8 @@
     refreshTimelineLegs,
     renderMapSpotOrderList,
     geocodeMissingSpots,
+    regeocodeSingleSpot,
+    cleanSpotNameForGeocode,
     getTravelMode: () => travelMode,
   };
 

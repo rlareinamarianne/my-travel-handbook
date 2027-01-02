@@ -968,46 +968,185 @@
    * 先以 AMap.PlaceSearch 精準搜地標，失敗再以 AMap.Geocoder 補位；
    * 出口強制透過 fromGcjPointToWgs84 轉回 WGS-84，確保與全站座標系完全一致不偏移。
    */
-  async function geocodeSpotToWgs84(query, cityHint = '') {
+  function extractExpectedAddressTokens(address) {
+    const raw = String(address || '').trim();
+    if (!raw) return { districts: [], roads: [], numbers: [], raw: '' };
+    const districts = (raw.match(/[\u4e00-\u9fa5]{2,5}(?:区|區|县|縣|市)/g) || [])
+      .filter((t) => !/^[中国中國]/.test(t));
+    const streets = (raw.match(/[\u4e00-\u9fa5]{2,6}(?:街道|镇|鎮)/g) || []);
+    const roads = (raw.match(/[\u4e00-\u9fa5]{2,8}(?:大道|公路|路|街|巷|弄)/g) || []);
+    const numbers = (raw.match(/\d{1,5}(?:号|號)/g) || []);
+    return {
+      districts: [...new Set(districts)],
+      streets: [...new Set(streets)],
+      roads: [...new Set(roads)],
+      numbers: [...new Set(numbers)],
+      raw,
+    };
+  }
+
+  function normalizeCnMatchText(s) {
+    return String(s || '')
+      .replace(/區/g, '区')
+      .replace(/縣/g, '县')
+      .replace(/鎮/g, '镇')
+      .replace(/號/g, '号')
+      .replace(/湯/g, '汤')
+      .replace(/寧/g, '宁')
+      .replace(/東/g, '东')
+      .replace(/門/g, '门')
+      .replace(/國/g, '国')
+      .replace(/隱/g, '隐')
+      .replace(/鐵/g, '铁')
+      .replace(/廣/g, '广')
+      .replace(/場/g, '场')
+      .replace(/館/g, '馆')
+      .replace(/灣/g, '湾')
+      .replace(/長/g, '长')
+      .replace(/開/g, '开')
+      .replace(/華/g, '华')
+      .replace(/興/g, '兴')
+      .replace(/隆/g, '隆')
+      .replace(/陽/g, '阳')
+      .replace(/雲/g, '云')
+      .replace(/蘇/g, '苏')
+      .replace(/漢/g, '汉')
+      .replace(/慶/g, '庆')
+      .replace(/麗/g, '丽')
+      .replace(/寶/g, '宝')
+      .replace(/鳳/g, '凤')
+      .replace(/龍/g, '龙')
+      .replace(/園/g, '园')
+      .replace(/橋/g, '桥')
+      .replace(/驛/g, '驿')
+      .replace(/棧/g, '栈')
+      .replace(/賓/g, '宾')
+      .replace(/莊/g, '庄')
+      .toLowerCase();
+  }
+
+  function pickBestMatchingPoi(pois, expectedAddress) {
+    if (!Array.isArray(pois) || pois.length === 0) return null;
+    const tokens = extractExpectedAddressTokens(expectedAddress);
+    const hasConstraints =
+      tokens.districts.length > 0 || tokens.streets.length > 0 || tokens.roads.length > 0;
+    if (!hasConstraints) return pois[0]?.location ? pois[0] : null;
+
+    let bestPoi = null;
+    let bestScore = -1;
+    let districtMatchedAny = false;
+
+    for (const poi of pois) {
+      if (!poi?.location) continue;
+      const hay = normalizeCnMatchText(
+        [poi.adname, poi.address, poi.name, poi.cityname].filter(Boolean).join(' ')
+      );
+      const poiDistrict = normalizeCnMatchText(poi.adname || '');
+      let score = 0;
+      let matchedDistrict = false;
+      let matchedRoadOrStreet = false;
+
+      for (const d of tokens.districts) {
+        const nd = normalizeCnMatchText(d);
+        if (hay.includes(nd) || (poiDistrict && nd.includes(poiDistrict))) {
+          score += 5;
+          matchedDistrict = true;
+          districtMatchedAny = true;
+        }
+      }
+      for (const st of tokens.streets) {
+        const nst = normalizeCnMatchText(st);
+        const stStem = nst.replace(/(?:街道|镇)$/, '');
+        if (hay.includes(nst) || (stStem.length >= 2 && hay.includes(stStem))) {
+          score += 4;
+          matchedRoadOrStreet = true;
+        }
+      }
+      for (const r of tokens.roads) {
+        const nr = normalizeCnMatchText(r);
+        if (hay.includes(nr)) {
+          score += 4;
+          matchedRoadOrStreet = true;
+        }
+      }
+      for (const num of tokens.numbers) {
+        if (hay.includes(normalizeCnMatchText(num))) {
+          score += 3;
+        }
+      }
+
+      if ((matchedDistrict || matchedRoadOrStreet) && score > bestScore) {
+        bestScore = score;
+        bestPoi = poi;
+      }
+    }
+
+    // 若預期地址明確指定行政區或路段，但所有候選 POI 都完全對不上，回傳 null 讓 Geocoder 接手
+    if (bestPoi && bestScore >= 4) {
+      if (tokens.districts.length > 0 && !districtMatchedAny && bestScore < 7) {
+        return null;
+      }
+      return bestPoi;
+    }
+    return null;
+  }
+
+  async function geocodeSpotToWgs84(query, cityHint = '', expectedAddress = '') {
     const cleaned = String(query || '').trim();
-    if (!cleaned) return null;
+    const expected = String(expectedAddress || '').trim();
+    if (!cleaned && !expected) return null;
 
     const AMap = await ensureAmapSdkLoaded();
     await ensureAmapPlugins(AMap, ['AMap.PlaceSearch', 'AMap.Geocoder']);
 
-    const pois = await runPlaceSearchQuery(AMap, cleaned, cityHint);
-    if (pois.length > 0 && pois[0].location) {
-      const wgs = fromGcjPointToWgs84(pois[0].location);
-      if (wgs) {
-        window.TravelMapCore.recordAmapUsage('geocode');
-        return { lat: wgs.lat, lon: wgs.lon, source: 'amap' };
+    if (cleaned) {
+      const pois = await runPlaceSearchQuery(AMap, cleaned, cityHint);
+      const picked = pickBestMatchingPoi(pois, expected);
+      if (picked?.location) {
+        const wgs = fromGcjPointToWgs84(picked.location);
+        if (wgs) {
+          window.TravelMapCore.recordAmapUsage('geocode');
+          return { lat: wgs.lat, lon: wgs.lon, source: 'amap' };
+        }
       }
     }
 
     if (typeof AMap.Geocoder === 'function') {
-      const wgs = await new Promise((resolve) => {
-        const timer = setTimeout(() => resolve(null), 6500);
-        try {
-          const geocoder = new AMap.Geocoder({ city: cityHint || '全国' });
-          geocoder.getLocation(cleaned, (status, res) => {
-            clearTimeout(timer);
-            const loc = res?.geocodes?.[0]?.location;
-            if (status === 'complete' && loc) {
-              const converted = fromGcjPointToWgs84(loc);
-              if (converted) {
-                window.TravelMapCore.recordAmapUsage('geocode');
-                resolve({ lat: converted.lat, lon: converted.lon, source: 'amap' });
-                return;
+      const geoCandidates = [];
+      if (expected) {
+        const addrQuery =
+          cityHint && !expected.includes(cityHint) ? `${cityHint}${expected}` : expected;
+        geoCandidates.push(addrQuery);
+      }
+      if (cleaned && !geoCandidates.includes(cleaned)) {
+        geoCandidates.push(cleaned);
+      }
+
+      for (const addr of geoCandidates) {
+        const wgs = await new Promise((resolve) => {
+          const timer = setTimeout(() => resolve(null), 6500);
+          try {
+            const geocoder = new AMap.Geocoder({ city: cityHint || '全国' });
+            geocoder.getLocation(addr, (status, res) => {
+              clearTimeout(timer);
+              const loc = res?.geocodes?.[0]?.location;
+              if (status === 'complete' && loc) {
+                const converted = fromGcjPointToWgs84(loc);
+                if (converted) {
+                  window.TravelMapCore.recordAmapUsage('geocode');
+                  resolve({ lat: converted.lat, lon: converted.lon, source: 'amap' });
+                  return;
+                }
               }
-            }
+              resolve(null);
+            });
+          } catch {
+            clearTimeout(timer);
             resolve(null);
-          });
-        } catch {
-          clearTimeout(timer);
-          resolve(null);
-        }
-      });
-      if (wgs) return wgs;
+          }
+        });
+        if (wgs) return wgs;
+      }
     }
 
     return null;

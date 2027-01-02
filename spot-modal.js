@@ -14,6 +14,7 @@
   let hasUserEditedSpotTime = false;
   let keepOpenAfterSpotSave = false;
   let pendingSpotCoords = null;
+  let clearExistingCoordsRequested = false;
   let duplicateCheckTimer = null;
   let hotelQuickFillItems = [];
 
@@ -56,6 +57,49 @@
     const val = pendingSpotCoords;
     pendingSpotCoords = null;
     return val;
+  }
+
+  function consumeClearCoordsFlag() {
+    const val = clearExistingCoordsRequested;
+    clearExistingCoordsRequested = false;
+    return val;
+  }
+
+  function updateSpotCoordsStatusUi(spot = null) {
+    const wrap = document.getElementById('spot-coords-status-wrap');
+    const label = document.getElementById('spot-coords-status');
+    const btn = document.getElementById('btn-clear-spot-coords');
+    if (!wrap || !label || !btn) return;
+
+    if (clearExistingCoordsRequested) {
+      wrap.classList.remove('hidden');
+      label.textContent = '已標記清除舊座標，儲存後將重新定位';
+      btn.classList.add('hidden');
+      return;
+    }
+
+    if (pendingSpotCoords && Number.isFinite(pendingSpotCoords.lat) && Number.isFinite(pendingSpotCoords.lon)) {
+      wrap.classList.remove('hidden');
+      label.textContent = `將套用新座標（${pendingSpotCoords.lat.toFixed(5)}, ${pendingSpotCoords.lon.toFixed(5)}）`;
+      btn.classList.remove('hidden');
+      return;
+    }
+
+    const hasSaved =
+      spot &&
+      typeof spot.lat === 'number' &&
+      typeof spot.lon === 'number' &&
+      Number.isFinite(spot.lat) &&
+      Number.isFinite(spot.lon);
+    if (hasSaved) {
+      wrap.classList.remove('hidden');
+      label.textContent = `已定位（${spot.lat.toFixed(5)}, ${spot.lon.toFixed(5)}）`;
+      btn.classList.remove('hidden');
+    } else {
+      wrap.classList.add('hidden');
+      label.textContent = '';
+      btn.classList.add('hidden');
+    }
   }
 
   function shouldAutoFocusSpotName() {
@@ -637,9 +681,14 @@
         lat = Number(qMatch[1]);
         lon = Number(qMatch[2]);
       } else if (amapPosMatch && /amap\.com/i.test(mapUrl)) {
-        // AMap position/location uses lng,lat order
-        lon = Number(amapPosMatch[1]);
-        lat = Number(amapPosMatch[2]);
+        // AMap position/location uses lng,lat order in GCJ-02; convert back to WGS-84 to avoid double-offset
+        const gcjLon = Number(amapPosMatch[1]);
+        const gcjLat = Number(amapPosMatch[2]);
+        const wgs = window.TravelGeo?.gcj02ToWgs84
+          ? window.TravelGeo.gcj02ToWgs84(gcjLat, gcjLon)
+          : { lat: gcjLat, lon: gcjLon };
+        lat = wgs.lat;
+        lon = wgs.lon;
       }
 
       if (
@@ -733,6 +782,8 @@
 
     if (parsed.coords) {
       pendingSpotCoords = parsed.coords;
+      clearExistingCoordsRequested = false;
+      updateSpotCoordsStatusUi();
     }
 
     if (parsed.category) {
@@ -839,6 +890,8 @@
     setCustomCategoryManagerOpen(false);
     keepOpenAfterSpotSave = false;
     pendingSpotCoords = null;
+    clearExistingCoordsRequested = false;
+    updateSpotCoordsStatusUi(spot);
 
     const durationEl = document.getElementById('spot-duration-mins');
     const isFixedEl = document.getElementById('spot-is-fixed');
@@ -918,6 +971,8 @@
     modal.classList.remove('flex');
     keepOpenAfterSpotSave = false;
     pendingSpotCoords = null;
+    clearExistingCoordsRequested = false;
+    updateSpotCoordsStatusUi(null);
     hasUserEditedSpotTime = false;
     if (duplicateCheckTimer) {
       clearTimeout(duplicateCheckTimer);
@@ -1461,6 +1516,11 @@
     document.getElementById('spot-location')?.addEventListener('input', () => {
       pendingSpotCoords = null;
     });
+    document.getElementById('btn-clear-spot-coords')?.addEventListener('click', () => {
+      pendingSpotCoords = null;
+      clearExistingCoordsRequested = true;
+      updateSpotCoordsStatusUi(null);
+    });
 
     document.getElementById('spot-category')?.addEventListener('change', (e) => {
       syncSpotCategoryQuickPills(e.target.value);
@@ -1550,6 +1610,7 @@
     getDraftSpotRefImage,
     consumeKeepOpenAfterSpotSave,
     consumePendingCoords,
+    consumeClearCoordsFlag,
     computeNextDefaultTimeForDay,
     parseMapShareText,
     prepareForNextSpotInModal,

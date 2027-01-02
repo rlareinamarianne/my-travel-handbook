@@ -2945,11 +2945,12 @@
         };
 
         const pendingCoords = window.TravelSpotModal?.consumePendingCoords?.() || null;
-        if (
+        const clearCoordsRequested = Boolean(window.TravelSpotModal?.consumeClearCoordsFlag?.());
+        const hasNewCoords =
           pendingCoords &&
           Number.isFinite(Number(pendingCoords.lat)) &&
-          Number.isFinite(Number(pendingCoords.lon))
-        ) {
+          Number.isFinite(Number(pendingCoords.lon));
+        if (hasNewCoords) {
           spotData.lat = Number(pendingCoords.lat);
           spotData.lon = Number(pendingCoords.lon);
         }
@@ -3000,6 +3001,19 @@
             const durChanged = durationMins !== prevDur;
             shouldCascade = timeChanged || durChanged;
             const updatedSpot = { ...prevSpot, ...spotData };
+            const cleanNameFn =
+              window.TravelMapUI?.cleanSpotNameForGeocode || ((s) => String(s || '').trim());
+            const locationChanged =
+              String(prevSpot.location || '').trim() !== String(spotData.location || '').trim();
+            const nameCoreChanged =
+              cleanNameFn(prevSpot.name) !== cleanNameFn(spotData.name);
+            const shouldClearCoords =
+              !hasNewCoords && (clearCoordsRequested || locationChanged || nameCoreChanged);
+            if (shouldClearCoords) {
+              delete updatedSpot.lat;
+              delete updatedSpot.lon;
+              delete updatedSpot.coordSource;
+            }
             if (dayChanged) {
               delete updatedSpot.order;
               if (isDayManuallyOrdered(trip, spotData.day)) {
@@ -3016,6 +3030,11 @@
               getSortedDaySpots(prevDay, trip).forEach((s, i) => {
                 s.order = i;
               });
+            }
+            if (shouldClearCoords) {
+              setTimeout(() => {
+                window.TravelMapUI?.regeocodeSingleSpot?.(updatedSpot.id);
+              }, 120);
             }
           }
         } else {
