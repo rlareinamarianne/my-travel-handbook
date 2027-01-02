@@ -23,16 +23,18 @@
   }
 
   function ensureTripReminders(trip) {
-    if (!trip) return { departEveEnabled: true, checkinEnabled: true, notifiedKeys: [] };
+    if (!trip) return { departEveEnabled: true, checkinEnabled: true, advanceBookingEnabled: true, notifiedKeys: [] };
     if (!trip.reminders || typeof trip.reminders !== 'object') {
       trip.reminders = {
         departEveEnabled: true,
         checkinEnabled: true,
+        advanceBookingEnabled: true,
         notifiedKeys: [],
       };
     }
     if (typeof trip.reminders.departEveEnabled !== 'boolean') trip.reminders.departEveEnabled = true;
     if (typeof trip.reminders.checkinEnabled !== 'boolean') trip.reminders.checkinEnabled = true;
+    if (typeof trip.reminders.advanceBookingEnabled !== 'boolean') trip.reminders.advanceBookingEnabled = true;
     if (!Array.isArray(trip.reminders.notifiedKeys)) trip.reminders.notifiedKeys = [];
     return trip.reminders;
   }
@@ -48,6 +50,36 @@
   function getTodayMidnight() {
     const now = new Date();
     return new Date(now.getFullYear(), now.getMonth(), now.getDate());
+  }
+
+  function computeSpotAdvanceBookingState(trip, spot, todayMidnight = null) {
+    const days = parseInt(spot?.advanceBookingDays, 10);
+    if (!Number.isInteger(days) || days <= 0) return null;
+    if (spot?.bookingStatus === 'booked_paid' || spot?.bookingStatus === 'booked_onsite') return null;
+    const start = parseLocalMidnight(trip?.startDate);
+    if (!start) return null;
+    const today = todayMidnight || getTodayMidnight();
+    const dayNum = Math.max(1, parseInt(spot?.day, 10) || 1);
+    const visitDate = new Date(start.getFullYear(), start.getMonth(), start.getDate() + (dayNum - 1));
+    const diffToVisit = Math.round((visitDate.getTime() - today.getTime()) / 86400000);
+    if (diffToVisit < 0) return null;
+    const openDate = new Date(visitDate.getFullYear(), visitDate.getMonth(), visitDate.getDate() - days);
+    const diffToOpen = Math.round((openDate.getTime() - today.getTime()) / 86400000);
+    const openTime = typeof spot?.bookingOpenTime === 'string' && /^\d{2}:\d{2}$/.test(spot.bookingOpenTime.trim())
+      ? spot.bookingOpenTime.trim()
+      : '';
+    return {
+      spot,
+      dayNum,
+      advanceBookingDays: days,
+      bookingOpenTime: openTime,
+      visitDate,
+      openDate,
+      diffToVisit,
+      diffToOpen,
+      openLabel: `${openDate.getMonth() + 1}/${openDate.getDate()}`,
+      visitLabel: `${visitDate.getMonth() + 1}/${visitDate.getDate()}`,
+    };
   }
 
   function getCountdownState(trip) {
@@ -129,6 +161,7 @@
       return;
     }
 
+    const isReadOnly = Boolean(window.TravelCloudSync?.isReadOnlyShareMode?.());
     container.classList.remove('hidden');
     container.innerHTML = visible
       .map((alert) => {
@@ -139,19 +172,26 @@
             ? 'bg-forest-ochre-soft/85 border-forest-ochre/35 text-ink'
             : 'bg-forest-sage-soft/85 border-forest-sage/35 text-ink';
 
+        const dayAttr = Number.isInteger(alert.actionDay) ? ` data-reminder-day="${alert.actionDay}"` : '';
+        const markBookedHtml =
+          alert.markBookedSpotId && !isReadOnly
+            ? `<button type="button" data-reminder-mark-booked="${app().escapeHtml(alert.markBookedSpotId)}" class="px-2.5 py-1 rounded-xl bg-white/90 hover:bg-white border border-forest-sage/40 text-forest-sage-dark font-medium transition-colors whitespace-nowrap">✓ 標記已預訂</button>`
+            : '';
+
         return `
-          <div class="rounded-2xl border px-4 py-3 flex flex-wrap items-center justify-between gap-2.5 text-xs ${toneClasses}">
+          <div class="rounded-2xl border px-3.5 sm:px-4 py-3 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2.5 text-xs ${toneClasses}">
             <div class="flex items-start gap-2.5 min-w-0 flex-1">
               <span class="text-base shrink-0 leading-none mt-0.5">${alert.icon || '🔔'}</span>
               <div class="min-w-0 space-y-0.5">
-                <div class="font-semibold text-ink">${app().escapeHtml(alert.title)}</div>
-                <div class="text-ink-muted leading-relaxed">${app().escapeHtml(alert.body)}</div>
+                <div class="font-semibold text-ink break-words">${app().escapeHtml(alert.title)}</div>
+                <div class="text-ink-muted leading-relaxed break-words">${app().escapeHtml(alert.body)}</div>
               </div>
             </div>
-            <div class="flex items-center gap-2 shrink-0 ml-auto">
+            <div class="flex flex-wrap items-center justify-end gap-1.5 shrink-0 sm:ml-auto">
+              ${markBookedHtml}
               ${
                 alert.actionLabel && alert.actionTab
-                  ? `<button type="button" data-reminder-jump="${app().escapeHtml(alert.actionTab)}" class="px-3 py-1 rounded-xl bg-forest-sage hover:bg-forest-sage-dark text-white font-medium transition-colors">${app().escapeHtml(alert.actionLabel)}</button>`
+                  ? `<button type="button" data-reminder-jump="${app().escapeHtml(alert.actionTab)}"${dayAttr} class="px-3 py-1 rounded-xl bg-forest-sage hover:bg-forest-sage-dark text-white font-medium transition-colors whitespace-nowrap">${app().escapeHtml(alert.actionLabel)}</button>`
                   : ''
               }
               <button
@@ -368,6 +408,45 @@
       }
     }
 
+    // 4. 景點「提前 X 天預約開搶提醒」（開放前 2 天～已開放但未標記已預訂）
+    if (rem.advanceBookingEnabled !== false && Array.isArray(trip.itinerary)) {
+      const todayMidnight = getTodayMidnight();
+      const dueSpots = [];
+      for (const spot of trip.itinerary) {
+        const st = computeSpotAdvanceBookingState(trip, spot, todayMidnight);
+        if (!st || st.diffToOpen > 2) continue;
+        dueSpots.push(st);
+      }
+      dueSpots.sort((a, b) => a.diffToOpen - b.diffToOpen || a.dayNum - b.dayNum);
+
+      for (const st of dueSpots) {
+        const timeText = st.bookingOpenTime ? ` ${st.bookingOpenTime}` : '';
+        const isUrgent = st.diffToOpen <= 0;
+        const icon = st.diffToOpen === 0 ? '🔥' : st.diffToOpen < 0 ? '⚠️' : '⏰';
+        const title =
+          st.diffToOpen === 0
+            ? `今日開放預約：「${st.spot.name || '景點'}」（Day ${st.dayNum}・${st.visitLabel}）`
+            : st.diffToOpen < 0
+              ? `已開放預約 ${Math.abs(st.diffToOpen)} 天（待預訂）：「${st.spot.name || '景點'}」（Day ${st.dayNum}）`
+              : `${st.diffToOpen === 1 ? '明日' : `${st.diffToOpen} 天後`}開放預約：「${st.spot.name || '景點'}」（Day ${st.dayNum}・${st.visitLabel}）`;
+        const body = isUrgent
+          ? `開放預約日：${st.openLabel}${timeText}（需提前 ${st.advanceBookingDays} 天）。完成後可點擊「標記已預訂」關閉提醒。`
+          : `將於 ${st.openLabel}${timeText} 開放預約（需提前 ${st.advanceBookingDays} 天），建議先備妥預約平台與證件資料。`;
+
+        upsertInAppAlert({
+          id: `adv_book_${trip.id}_${st.spot.id}`,
+          icon,
+          title,
+          body,
+          actionLabel: `前往 Day ${st.dayNum} →`,
+          actionTab: 'itinerary',
+          actionDay: st.dayNum,
+          markBookedSpotId: isUrgent ? st.spot.id : '',
+          tone: isUrgent ? 'urgent' : 'packing',
+        });
+      }
+    }
+
     renderInAppBanners();
   }
 
@@ -385,9 +464,11 @@
     const rem = ensureTripReminders(trip);
     const eveToggle = document.getElementById('toggle-reminder-depart-eve');
     const checkinToggle = document.getElementById('toggle-reminder-checkin');
+    const advBookingToggle = document.getElementById('toggle-reminder-advance-booking');
 
     if (eveToggle) eveToggle.checked = Boolean(rem.departEveEnabled);
     if (checkinToggle) checkinToggle.checked = Boolean(rem.checkinEnabled);
+    if (advBookingToggle) advBookingToggle.checked = rem.advanceBookingEnabled !== false;
 
     modal.classList.remove('hidden');
     modal.classList.add('flex');
@@ -423,11 +504,38 @@
       evaluateReminders();
     });
 
-    // In-app banner actions (jump to packing / vouchers or dismiss)
+    document.getElementById('toggle-reminder-advance-booking')?.addEventListener('change', (e) => {
+      const trip = app().getState();
+      const rem = ensureTripReminders(trip);
+      rem.advanceBookingEnabled = Boolean(e.target.checked);
+      app().saveState();
+      app().renderAll();
+    });
+
+    // In-app banner actions (mark booked, jump to tab/day, or dismiss)
     document.getElementById('inapp-reminder-banner')?.addEventListener('click', (e) => {
+      const markBtn = e.target.closest('[data-reminder-mark-booked]');
+      if (markBtn) {
+        if (window.TravelCloudSync?.isReadOnlyShareMode?.()) return;
+        const spotId = markBtn.dataset.reminderMarkBooked;
+        const trip = app().getState();
+        const target = Array.isArray(trip?.itinerary) ? trip.itinerary.find((s) => s.id === spotId) : null;
+        if (target) {
+          target.bookingStatus = 'booked_onsite';
+          app().saveState();
+          app().renderAll();
+          app().showToast?.(`已將「${target.name || '景點'}」標記為已預訂`, 'success');
+        }
+        return;
+      }
+
       const jumpBtn = e.target.closest('[data-reminder-jump]');
       if (jumpBtn) {
         const targetTab = jumpBtn.dataset.reminderJump;
+        const targetDay = parseInt(jumpBtn.dataset.reminderDay || '', 10);
+        if (Number.isInteger(targetDay) && targetDay >= 1 && typeof app().setActiveDay === 'function') {
+          app().setActiveDay(targetDay);
+        }
         if (typeof app().switchSubTab === 'function') {
           app().switchSubTab(targetTab);
         }
@@ -476,6 +584,7 @@
     resetForTrip,
     formatMinutesBeforeLabel,
     getCountdownState,
+    computeSpotAdvanceBookingState,
   };
 
   document.addEventListener('DOMContentLoaded', init);

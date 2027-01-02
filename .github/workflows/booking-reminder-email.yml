@@ -1,0 +1,42 @@
+name: Daily Advance Booking Reminder Email
+
+on:
+  schedule:
+    # 每天 07:15 澳門／台北時間（UTC+8 = 23:15 UTC），避開 UTC 00:00 整點排隊延遲並趕在 08:00 放票前通知
+    - cron: '15 23 * * *'
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: '僅測試巡檢與印出摘要（不實際寄出電郵）'
+        type: boolean
+        required: false
+        default: false
+
+permissions:
+  contents: read
+
+jobs:
+  send-booking-reminders:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 20
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Install reminder runtime dependencies (ephemeral, no repo changes)
+        run: npm install --no-save --no-package-lock firebase-admin nodemailer
+
+      - name: Run advance booking reminder script
+        env:
+          FIREBASE_SERVICE_ACCOUNT_JSON: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_JSON }}
+          FIREBASE_TARGET_UID: ${{ secrets.FIREBASE_TARGET_UID }}
+          GMAIL_USER: ${{ secrets.GMAIL_USER }}
+          GMAIL_APP_PASSWORD: ${{ secrets.GMAIL_APP_PASSWORD }}
+          REMINDER_TO_EMAIL: ${{ secrets.REMINDER_TO_EMAIL }}
+          DRY_RUN: ${{ inputs.dry_run == true && 'true' || 'false' }}
+        run: node scripts/send-booking-reminders.mjs

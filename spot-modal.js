@@ -811,6 +811,8 @@
     const planBEl = document.getElementById('spot-plan-b');
     const closingEl = document.getElementById('spot-cutoff-alert');
     const statusEl = document.getElementById('spot-booking-status');
+    const advDaysEl = document.getElementById('spot-advance-booking-days');
+    const openTimeBookEl = document.getElementById('spot-booking-open-time');
     const parkingEl = document.getElementById('spot-parking-info');
     const tollEl = document.getElementById('spot-toll-info');
     const mealTypeEl = document.getElementById('spot-meal-type');
@@ -844,6 +846,8 @@
     if (planBEl) planBEl.value = '';
     if (closingEl) closingEl.value = '';
     if (statusEl) statusEl.value = '';
+    if (advDaysEl) advDaysEl.value = '';
+    if (openTimeBookEl) openTimeBookEl.value = '';
     if (parkingEl) parkingEl.value = '';
     if (tollEl) tollEl.value = '';
     if (mealTypeEl) mealTypeEl.value = '';
@@ -855,6 +859,100 @@
     renderSpotHotelQuickFillPills();
     updateDuplicateSpotHint();
     updateSpotClosedDayConflictUi();
+    updateAdvanceBookingUiState();
+  }
+
+  function detectAdvanceBookingFromNotes(notesText) {
+    const text = String(notesText || '').trim();
+    if (!text) return null;
+    const patterns = [
+      /(?:提前|提早|預先|预先)\s*(?:約|约)?\s*(\d{1,3})\s*(?:天|日)[^，。,.;；\n]{0,16}(?:預約|预约|預訂|预订|訂票|订票|搶票|抢票|放票|購票|购票|開搶|开抢)/i,
+      /(\d{1,3})\s*(?:天|日)前[^，。,.;；\n]{0,16}(?:預約|预约|預訂|预订|訂票|订票|搶票|抢票|放票|購票|购票|開搶|开抢)/i,
+      /(?:預約|预约|預訂|预订|訂票|订票|搶票|抢票|放票|購票|购票)[^，。,.;；\n]{0,12}(?:提前|提早)\s*(\d{1,3})\s*(?:天|日)/i,
+    ];
+    let days = null;
+    for (const re of patterns) {
+      const m = text.match(re);
+      if (m && m[1]) {
+        const parsed = parseInt(m[1], 10);
+        if (Number.isInteger(parsed) && parsed >= 1 && parsed <= 365) {
+          days = parsed;
+          break;
+        }
+      }
+    }
+    if (!days) return null;
+
+    let openTime = '';
+    const timeMatch = text.match(
+      /(?:早上|上午|中午|下午|晚上|晚間|晚间|每日|每天|於|于)?\s*(\d{1,2})\s*(?:[:：](\d{2})|[點点](?:(\d{2})|半)?)\s*(?:開放|开放|放票|開搶|开抢|起)/
+    );
+    if (timeMatch) {
+      let hh = parseInt(timeMatch[1], 10);
+      const mm = timeMatch[2] ? parseInt(timeMatch[2], 10) : timeMatch[3] ? parseInt(timeMatch[3], 10) : /半/.test(timeMatch[0]) ? 30 : 0;
+      if (/下午|晚上|晚間|晚间/.test(timeMatch[0]) && hh >= 1 && hh <= 11) hh += 12;
+      if (hh >= 0 && hh <= 23 && mm >= 0 && mm <= 59) {
+        openTime = `${String(hh).padStart(2, '0')}:${String(mm).padStart(2, '0')}`;
+      }
+    }
+    return { days, openTime };
+  }
+
+  let pendingAdvanceBookingSuggestion = null;
+
+  function updateAdvanceBookingUiState() {
+    const deps = getDeps();
+    const wrap = document.getElementById('spot-advance-booking-wrap');
+    const daysEl = document.getElementById('spot-advance-booking-days');
+    const openTimeEl = document.getElementById('spot-booking-open-time');
+    const statusEl = document.getElementById('spot-booking-status');
+    const hintEl = document.getElementById('spot-advance-booking-date-hint');
+    const suggestEl = document.getElementById('spot-advance-booking-suggest');
+    const suggestTextEl = document.getElementById('spot-advance-booking-suggest-text');
+    const notesEl = document.getElementById('spot-notes');
+    if (!wrap || !daysEl) return;
+
+    const rawDays = parseInt(String(daysEl.value || '').trim(), 10);
+    const hasDays = Number.isInteger(rawDays) && rawDays >= 1 && rawDays <= 365;
+    const statusVal = statusEl?.value || '';
+    const isProminent = statusVal === 'to_book' || hasDays;
+
+    wrap.classList.toggle('border-forest-ochre/45', isProminent);
+    wrap.classList.toggle('bg-forest-ochre-soft/35', isProminent);
+    wrap.classList.toggle('border-cream-300/90', !isProminent);
+    wrap.classList.toggle('bg-white/90', !isProminent);
+
+    if (hintEl) {
+      if (hasDays && deps?.getActiveTrip) {
+        const trip = deps.getActiveTrip();
+        const dayNum = Number(document.getElementById('spot-day')?.value) || 1;
+        const startParts = String(trip?.startDate || '').split('-').map(Number);
+        if (startParts.length === 3 && startParts[0] && startParts[1] && startParts[2]) {
+          const openDate = new Date(startParts[0], startParts[1] - 1, startParts[2] + (dayNum - 1) - rawDays);
+          const openTimeStr = String(openTimeEl?.value || '').trim();
+          const m = openDate.getMonth() + 1;
+          const d = openDate.getDate();
+          hintEl.textContent = `將於 ${m}/${d}${openTimeStr ? ` ${openTimeStr}` : ''} 開放預約`;
+          hintEl.classList.remove('hidden');
+        } else {
+          hintEl.classList.add('hidden');
+        }
+      } else {
+        hintEl.classList.add('hidden');
+      }
+    }
+
+    if (suggestEl && suggestTextEl) {
+      const detected = !hasDays ? detectAdvanceBookingFromNotes(notesEl?.value || '') : null;
+      pendingAdvanceBookingSuggestion = detected;
+      if (detected) {
+        const timeSuffix = detected.openTime ? `（${detected.openTime} 放票）` : '';
+        suggestTextEl.textContent = `💡 偵測到需提前 ${detected.days} 天預約${timeSuffix}`;
+        suggestEl.classList.remove('hidden');
+      } else {
+        suggestEl.classList.add('hidden');
+      }
+    }
   }
 
   function prepareForNextSpotInModal(options = {}) {
@@ -901,6 +999,8 @@
     const planBEl = document.getElementById('spot-plan-b');
     const closingEl = document.getElementById('spot-cutoff-alert');
     const statusEl = document.getElementById('spot-booking-status');
+    const advDaysEl = document.getElementById('spot-advance-booking-days');
+    const openTimeBookEl = document.getElementById('spot-booking-open-time');
     const parkingEl = document.getElementById('spot-parking-info');
     const tollEl = document.getElementById('spot-toll-info');
     const mealTypeEl = document.getElementById('spot-meal-type');
@@ -933,6 +1033,11 @@
       loadSpotRefImagePreview(spot);
       if (closingEl) closingEl.value = spot.cutoffAlert || spot.closingNote || '';
       if (statusEl) statusEl.value = spot.bookingStatus || '';
+      if (advDaysEl) {
+        const dVal = parseInt(spot.advanceBookingDays, 10);
+        advDaysEl.value = Number.isInteger(dVal) && dVal > 0 ? String(dVal) : '';
+      }
+      if (openTimeBookEl) openTimeBookEl.value = spot.bookingOpenTime || '';
       if (parkingEl) parkingEl.value = spot.parkingInfo || '';
       if (tollEl) tollEl.value = spot.tollInfo || '';
       if (constraintsDetailsEl) {
@@ -949,6 +1054,7 @@
       renderSpotHotelQuickFillPills();
       updateDuplicateSpotHint();
       updateSpotClosedDayConflictUi();
+      updateAdvanceBookingUiState();
     } else {
       if (saveAndAddBtn) saveAndAddBtn.classList.remove('hidden');
       const defaultDay = Math.min(Number(deps.uiState.activeDay) || 1, totalDays);
@@ -1279,8 +1385,12 @@
     if (diningBadge) {
       const mealVal = shouldSaveSpotMealFields() ? document.getElementById('spot-meal-type')?.value : '';
       const statusVal = document.getElementById('spot-booking-status')?.value;
+      const advDaysVal = parseInt(String(document.getElementById('spot-advance-booking-days')?.value || '').trim(), 10);
       const statusMap = { booked_paid: '已付款', booked_onsite: '已訂位', to_book: '待預訂', onsite_pay: '現場付' };
       const bits = [mealVal, statusMap[statusVal] || ''].filter(Boolean);
+      if (Number.isInteger(advDaysVal) && advDaysVal > 0) {
+        bits.push(`提前${advDaysVal}天搶票`);
+      }
       if (
         activeSpotSplitMode ||
         Number(document.getElementById('spot-split-est-total')?.value) > 0 ||
@@ -1395,7 +1505,12 @@
       spot?.cutoffAlert || spot?.closingNote || spot?.alertNote || spot?.isPlanB || spot?.planB
     );
     const hasBookingData = Boolean(
-      spot?.mealType || spot?.actualMeal || spot?.bookingStatus || spot?.costSplitNote || spot?.estimatedCost
+      spot?.mealType ||
+        spot?.actualMeal ||
+        spot?.bookingStatus ||
+        Number(spot?.advanceBookingDays) > 0 ||
+        spot?.costSplitNote ||
+        spot?.estimatedCost
     );
     if (alertsDrawer) {
       alertsDrawer.open = isEdit ? hasAlertData : (isTransit || isHub);
@@ -1588,12 +1703,42 @@
       'spot-is-plan-b',
       'spot-meal-type',
       'spot-booking-status',
+      'spot-advance-booking-days',
+      'spot-booking-open-time',
       'spot-is-fixed',
       'spot-parking-info',
       'spot-toll-info',
     ].forEach((id) => {
       document.getElementById(id)?.addEventListener('input', syncSpotModalDrawerBadges);
       document.getElementById(id)?.addEventListener('change', syncSpotModalDrawerBadges);
+    });
+
+    ['spot-booking-status', 'spot-advance-booking-days', 'spot-booking-open-time', 'spot-day', 'spot-notes'].forEach(
+      (id) => {
+        document.getElementById(id)?.addEventListener('input', updateAdvanceBookingUiState);
+        document.getElementById(id)?.addEventListener('change', updateAdvanceBookingUiState);
+      }
+    );
+
+    document.getElementById('btn-apply-advance-booking-suggest')?.addEventListener('click', () => {
+      const suggestion = pendingAdvanceBookingSuggestion;
+      if (!suggestion || !suggestion.days) return;
+      const daysEl = document.getElementById('spot-advance-booking-days');
+      const openTimeEl = document.getElementById('spot-booking-open-time');
+      const statusEl = document.getElementById('spot-booking-status');
+      const bookingDrawer = document.getElementById('drawer-spot-dining-booking');
+      if (daysEl && !String(daysEl.value || '').trim()) {
+        daysEl.value = String(suggestion.days);
+      }
+      if (openTimeEl && suggestion.openTime && !String(openTimeEl.value || '').trim()) {
+        openTimeEl.value = suggestion.openTime;
+      }
+      if (statusEl && statusEl.value !== 'booked_paid' && statusEl.value !== 'booked_onsite') {
+        statusEl.value = 'to_book';
+      }
+      if (bookingDrawer) bookingDrawer.open = true;
+      updateAdvanceBookingUiState();
+      syncSpotModalDrawerBadges();
     });
   }
 
@@ -1613,6 +1758,7 @@
     consumeClearCoordsFlag,
     computeNextDefaultTimeForDay,
     parseMapShareText,
+    detectAdvanceBookingFromNotes,
     prepareForNextSpotInModal,
     syncSpotCategoryQuickPills,
     updateSpotClosedDayConflictUi,
