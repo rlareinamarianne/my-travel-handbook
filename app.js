@@ -5208,13 +5208,13 @@
     if (ongoingDay !== null) {
       uiState.activeDay = ongoingDay;
     }
-    document.getElementById('expense-date').value = trip.startDate || formatDateInput(new Date());
     initJournalFontSelector();
     bindEvents();
     window.TravelPacking?.bindEvents?.();
     window.TravelTransit?.bindEvents?.();
     window.TravelExpenses?.bindEvents?.();
     renderAll();
+    window.TravelExpenses?.resetExpenseForm?.();
 
     if (isShareReadOnlyMode) {
       document.body.classList.add('share-readonly-mode');
