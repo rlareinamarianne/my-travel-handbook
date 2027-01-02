@@ -987,6 +987,39 @@
     return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
   }
 
+  const expandedLegLockSpotIds = new Set();
+
+  function formatLegCoordFingerprint(spot) {
+    if (!hasValidCoords(spot)) return '';
+    return `${Number(spot.lat).toFixed(4)},${Number(spot.lon).toFixed(4)}`;
+  }
+
+  function buildLegModeLock(fromSpot, nextSpot, mode) {
+    if (!fromSpot || !nextSpot || !['walk', 'transit', 'drive'].includes(mode)) return null;
+    const fromCoord = formatLegCoordFingerprint(fromSpot);
+    const toCoord = formatLegCoordFingerprint(nextSpot);
+    if (!fromCoord || !toCoord) return null;
+    return {
+      mode,
+      toSpotId: String(nextSpot.id || ''),
+      day: Number(fromSpot.day) || 1,
+      fromCoord,
+      toCoord,
+    };
+  }
+
+  function isLegModeLockValid(fromSpot, nextSpot) {
+    const lock = fromSpot?.legModeLock;
+    if (!lock || typeof lock !== 'object') return false;
+    if (!['walk', 'transit', 'drive'].includes(lock.mode)) return false;
+    if (!nextSpot || String(lock.toSpotId || '') !== String(nextSpot.id || '')) return false;
+    if (Number(lock.day) !== (Number(fromSpot?.day) || 1)) return false;
+    const curFrom = formatLegCoordFingerprint(fromSpot);
+    const curTo = formatLegCoordFingerprint(nextSpot);
+    if (!curFrom || !curTo) return false;
+    return lock.fromCoord === curFrom && lock.toCoord === curTo;
+  }
+
   function resolveLegTransportMode(fromSpot, km, trip = null) {
     const saved = fromSpot?.legTransportMode;
     if (saved === 'walk' || saved === 'transit' || saved === 'drive') return saved;
@@ -1174,6 +1207,13 @@
   function buildLegBadgeHtml(fromSpot, nextSpot) {
     const safeFromId = escapeHtml(fromSpot.id);
     const safeToId = escapeHtml(nextSpot.id);
+    const isLocked = isLegModeLockValid(fromSpot, nextSpot);
+    if (fromSpot.legModeLock && !isLocked) {
+      delete fromSpot.legModeLock;
+      delete fromSpot.legTransportMode;
+      expandedLegLockSpotIds.delete(fromSpot.id);
+    }
+    const isTemporarilyExpanded = expandedLegLockSpotIds.has(fromSpot.id);
     const km = haversineKm(fromSpot.lat, fromSpot.lon, nextSpot.lat, nextSpot.lon);
     const mode = resolveLegTransportMode(fromSpot, km);
     const activeTrip = getActiveTrip();
@@ -1191,21 +1231,48 @@
       { key: 'transit', label: '🚇 公交' },
       { key: 'drive', label: '🚗 駕車' },
     ];
-    const buttonsHtml = modes
-      .map((m) => {
-        const active = m.key === mode;
-        return `<button
-          type="button"
-          data-set-leg-mode="${m.key}"
-          data-leg-spot-id="${safeFromId}"
-          class="px-2 py-0.5 rounded-full text-[10px] font-medium transition-colors ${
-            active
-              ? 'bg-forest-sage text-white shadow-2xs'
-              : 'text-ink-muted hover:text-forest-sage-dark hover:bg-cream-50/80'
-          }"
-        >${m.label}</button>`;
-      })
-      .join('');
+    const activeModeMeta = modes.find((m) => m.key === mode) || modes[1];
+
+    let modeControlHtml = '';
+    if (isLocked && !isTemporarilyExpanded) {
+      modeControlHtml = `<button
+        type="button"
+        data-unlock-leg-mode="${safeFromId}"
+        title="已鎖定交通方式，點此展開重選"
+        class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-semibold bg-forest-sage hover:bg-forest-sage-dark text-white shadow-2xs transition-colors whitespace-nowrap"
+      >🔒 ${activeModeMeta.label}</button>`;
+    } else {
+      const buttonsHtml = modes
+        .map((m) => {
+          const active = m.key === mode;
+          return `<button
+            type="button"
+            data-set-leg-mode="${m.key}"
+            data-leg-spot-id="${safeFromId}"
+            data-leg-to-id="${safeToId}"
+            class="px-2 py-0.5 rounded-full text-[10px] font-medium transition-colors ${
+              active
+                ? 'bg-forest-sage text-white shadow-2xs'
+                : 'text-ink-muted hover:text-forest-sage-dark hover:bg-cream-50/80'
+            }"
+          >${m.label}</button>`;
+        })
+        .join('');
+      const cancelBtnHtml =
+        isLocked && isTemporarilyExpanded
+          ? `<button
+              type="button"
+              data-cancel-unlock-leg-mode="${safeFromId}"
+              title="維持原鎖定方式"
+              aria-label="維持原鎖定方式"
+              class="px-1.5 py-0.5 rounded-full text-[10px] font-medium text-ink-muted hover:text-ink hover:bg-cream-200/80 transition-colors"
+            >✕</button>`
+          : '';
+      modeControlHtml = `<span class="inline-flex items-center gap-0.5 bg-cream-50/75 p-0.5 rounded-full border border-forest-sage/20">
+        ${buttonsHtml}
+        ${cancelBtnHtml}
+      </span>`;
+    }
 
     const addStationBtnHtml =
       mode === 'transit' && !customLeg
@@ -1222,9 +1289,7 @@
     return `<div class="relative pl-9 sm:pl-12 pt-3" data-leg-from-id="${safeFromId}" data-leg-to-id="${safeToId}">
       <div class="inline-flex flex-wrap items-center gap-1.5 px-2.5 py-1 rounded-2xl sm:rounded-full bg-forest-sage-soft/85 border border-forest-sage/25 text-[11px] font-medium text-forest-sage-dark">
         <span data-leg-text>${escapeHtml(summaryText)}</span>
-        <span class="inline-flex items-center gap-0.5 bg-cream-50/75 p-0.5 rounded-full border border-forest-sage/20">
-          ${buttonsHtml}
-        </span>
+        ${modeControlHtml}
         ${addStationBtnHtml}
       </div>
       ${transitPillHtml}
@@ -1490,6 +1555,33 @@
         out.bookingOpenTime = out.bookingOpenTime.trim();
       } else {
         delete out.bookingOpenTime;
+      }
+      if (out.legModeLock && typeof out.legModeLock === 'object') {
+        const lk = out.legModeLock;
+        const lkDay = Number(lk.day);
+        if (
+          ['walk', 'transit', 'drive'].includes(lk.mode) &&
+          typeof lk.toSpotId === 'string' &&
+          lk.toSpotId.trim() &&
+          Number.isInteger(lkDay) &&
+          lkDay >= 1 &&
+          typeof lk.fromCoord === 'string' &&
+          typeof lk.toCoord === 'string' &&
+          lk.fromCoord &&
+          lk.toCoord
+        ) {
+          out.legModeLock = {
+            mode: lk.mode,
+            toSpotId: lk.toSpotId.trim(),
+            day: lkDay,
+            fromCoord: lk.fromCoord.trim(),
+            toCoord: lk.toCoord.trim(),
+          };
+        } else {
+          delete out.legModeLock;
+        }
+      } else {
+        delete out.legModeLock;
       }
       return out;
     });
@@ -1761,6 +1853,7 @@
       window.TravelStorage?.revokeUrlsByTrip?.(store.activeTripId);
     }
     store.activeTripId = target.id;
+    expandedLegLockSpotIds.clear();
     uiState.activeDay = 1;
     uiState.itineraryFilter = 'all';
     uiState.packingFilter = '全部';
@@ -3221,22 +3314,59 @@
         return;
       }
 
+      const unlockLegBtn = e.target.closest('[data-unlock-leg-mode]');
+      if (unlockLegBtn) {
+        if (window.TravelCloudSync?.isReadOnlyShareMode?.()) return;
+        const spotId = unlockLegBtn.dataset.unlockLegMode;
+        if (spotId) {
+          expandedLegLockSpotIds.add(spotId);
+          renderItinerary();
+        }
+        return;
+      }
+
+      const cancelUnlockLegBtn = e.target.closest('[data-cancel-unlock-leg-mode]');
+      if (cancelUnlockLegBtn) {
+        const spotId = cancelUnlockLegBtn.dataset.cancelUnlockLegMode;
+        if (spotId) {
+          expandedLegLockSpotIds.delete(spotId);
+          renderItinerary();
+        }
+        return;
+      }
+
       const legModeBtn = e.target.closest('[data-set-leg-mode]');
       if (legModeBtn) {
         const spotId = legModeBtn.dataset.legSpotId;
+        const toSpotId = legModeBtn.dataset.legToId || '';
         const mode = legModeBtn.dataset.setLegMode;
         const trip = getActiveTrip();
         const target = (trip.itinerary || []).find((s) => s.id === spotId);
+        const nextSpot = toSpotId ? (trip.itinerary || []).find((s) => s.id === toSpotId) : null;
         if (target && ['walk', 'transit', 'drive'].includes(mode)) {
+          const wasLocked = Boolean(nextSpot && isLegModeLockValid(target, nextSpot));
+          const prevMode = wasLocked ? target.legModeLock.mode : target.legTransportMode || '';
+
+          expandedLegLockSpotIds.delete(spotId);
+          target.legTransportMode = mode;
+          if (nextSpot) {
+            const lock = buildLegModeLock(target, nextSpot, mode);
+            if (lock) target.legModeLock = lock;
+          }
+          saveState();
+          renderItinerary();
+
+          // 若從已鎖定狀態展開後仍點回原本相同模式，僅收折並存檔，不重複重算路線時間
+          if (wasLocked && mode === prevMode) {
+            return;
+          }
+
           const modeLabelMap = {
             walk: '🚶 步行',
             transit: '🚇 公交（地鐵優先）',
             drive: '🚗 駕車',
           };
           const changedModeLabel = modeLabelMap[mode] || mode;
-          target.legTransportMode = mode;
-          saveState();
-          renderItinerary();
 
           const legEl = document.querySelector(`[data-leg-from-id="${CSS.escape(spotId)}"]`);
           const legTextEl = legEl?.querySelector('[data-leg-text]');
@@ -4831,6 +4961,8 @@
     BOOKING_STATUS_META,
     buildBookingStatusBadgeHtml,
     resolveLegTransportMode,
+    buildLegModeLock,
+    isLegModeLockValid,
     formatLegDistanceText,
     normalizeTransitLeg,
     getTransitLegWalkMinutes,

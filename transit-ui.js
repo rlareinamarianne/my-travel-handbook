@@ -203,6 +203,15 @@
       if (normalized) {
         target.transitLeg = normalized;
         target.legTransportMode = 'transit';
+        if (typeof a.getSortedDaySpots === 'function' && typeof a.buildLegModeLock === 'function') {
+          const daySpots = a.getSortedDaySpots(Number(target.day) || 1, trip).filter((s) => !s.isPlanB);
+          const idx = daySpots.findIndex((s) => s.id === target.id);
+          const nextSpot = idx >= 0 && idx + 1 < daySpots.length ? daySpots[idx + 1] : null;
+          if (nextSpot) {
+            const lock = a.buildLegModeLock(target, nextSpot, 'transit');
+            if (lock) target.legModeLock = lock;
+          }
+        }
       } else {
         delete target.transitLeg;
       }
