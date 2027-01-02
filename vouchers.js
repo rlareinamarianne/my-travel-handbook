@@ -2712,6 +2712,8 @@
             category = '交通移動';
           }
           const prefillAmount = Number(v.estimatedCost) > 0 ? Number(v.estimatedCost) : '';
+          const activeTrip = app().getState?.();
+          const isPreTripNow = Boolean(window.TravelExpenses?.isBeforeTripStart?.(activeTrip));
           app().prefillExpenseForm({
             title,
             date: v.date || '',
@@ -2720,6 +2722,7 @@
             spotSplitMode: v.costSplitMode || '',
             splitPeopleCount: Number(v.splitPeopleCount) || 0,
             costSplitNote: v.costSplitNote || '',
+            phase: isPreTripNow ? 'pre_trip' : '',
           });
           app().showToast(
             prefillAmount
