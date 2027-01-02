@@ -1476,6 +1476,21 @@
       if (out.lon === undefined && typeof out.lng === 'number' && Number.isFinite(out.lng)) {
         out.lon = out.lng;
       }
+      if (out.advanceBookingDays !== undefined && out.advanceBookingDays !== null && out.advanceBookingDays !== '') {
+        const advParsed = parseInt(out.advanceBookingDays, 10);
+        if (Number.isInteger(advParsed) && advParsed >= 1 && advParsed <= 365) {
+          out.advanceBookingDays = advParsed;
+        } else {
+          delete out.advanceBookingDays;
+        }
+      } else {
+        delete out.advanceBookingDays;
+      }
+      if (typeof out.bookingOpenTime === 'string' && /^\d{2}:\d{2}$/.test(out.bookingOpenTime.trim())) {
+        out.bookingOpenTime = out.bookingOpenTime.trim();
+      } else {
+        delete out.bookingOpenTime;
+      }
       return out;
     });
     const sanitizeJournalDays = (rawDays) => {
@@ -1520,6 +1535,8 @@
           typeof raw.reminders?.departEveEnabled === 'boolean' ? raw.reminders.departEveEnabled : true,
         checkinEnabled:
           typeof raw.reminders?.checkinEnabled === 'boolean' ? raw.reminders.checkinEnabled : true,
+        advanceBookingEnabled:
+          typeof raw.reminders?.advanceBookingEnabled === 'boolean' ? raw.reminders.advanceBookingEnabled : true,
         notifiedKeys: Array.isArray(raw.reminders?.notifiedKeys) ? raw.reminders.notifiedKeys : [],
       },
       journal: (() => {
@@ -2944,6 +2961,14 @@
           cutoffAlert: cutoffVal,
           closingNote: cutoffVal,
           bookingStatus: document.getElementById('spot-booking-status')?.value || '',
+          advanceBookingDays: (() => {
+            const parsed = parseInt(String(document.getElementById('spot-advance-booking-days')?.value || '').trim(), 10);
+            return Number.isInteger(parsed) && parsed >= 1 && parsed <= 365 ? parsed : null;
+          })(),
+          bookingOpenTime: (() => {
+            const t = String(document.getElementById('spot-booking-open-time')?.value || '').trim();
+            return /^\d{2}:\d{2}$/.test(t) ? t : '';
+          })(),
           ...readSpotCostSplitPayload(),
           parkingInfo: document.getElementById('spot-parking-info')?.value.trim() || '',
           tollInfo: document.getElementById('spot-toll-info')?.value.trim() || '',

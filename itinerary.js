@@ -1039,8 +1039,28 @@
           }
         }
 
+        let advanceBookingChipHtml = '';
+        if (trip.reminders?.advanceBookingEnabled !== false && window.TravelReminders?.computeSpotAdvanceBookingState) {
+          const adv = window.TravelReminders.computeSpotAdvanceBookingState(trip, spot);
+          if (adv) {
+            const timeSuffix = adv.bookingOpenTime ? ` ${adv.bookingOpenTime}` : '';
+            if (adv.diffToOpen === 0) {
+              advanceBookingChipHtml = `<span class="inline-flex items-center gap-1 text-[10px] px-2 py-0.5 rounded-full bg-forest-rose text-white font-semibold" title="今日開放預約（提前 ${adv.advanceBookingDays} 天）">🔥 今日開放預約${adv.bookingOpenTime ? `（${escapeHtml(adv.bookingOpenTime)}）` : ''}</span>`;
+            } else if (adv.diffToOpen < 0) {
+              advanceBookingChipHtml = `<span class="inline-flex items-center gap-1 text-[10px] px-2 py-0.5 rounded-full bg-forest-rose-soft text-forest-rose-dark border border-forest-rose/35 font-semibold" title="已於 ${escapeHtml(adv.openLabel)} 開放預約，尚未標記已預訂">⚠️ 已開放預約・待預訂</span>`;
+            } else {
+              const cls =
+                adv.diffToOpen <= 2
+                  ? 'bg-forest-ochre-soft text-forest-ochre-dark border border-forest-ochre/35 font-semibold'
+                  : 'bg-cream-200/80 text-ink-muted border border-cream-300 font-medium';
+              advanceBookingChipHtml = `<span class="inline-flex items-center gap-1 text-[10px] px-2 py-0.5 rounded-full ${cls}" title="提前 ${adv.advanceBookingDays} 天開放預約">⏰ ${adv.diffToOpen}天後開放預約（${escapeHtml(adv.openLabel)}${escapeHtml(timeSuffix)}）</span>`;
+            }
+          }
+        }
+
         const secondaryChipsHtml = [
           closedDayChipHtml,
+          advanceBookingChipHtml,
           buildBookingStatusBadgeHtml(spot.bookingStatus, spot.costSplitNote),
           spot.cutoffAlert || spot.closingNote
             ? `<span class="inline-flex items-center gap-1 text-[10px] px-2 py-0.5 rounded-full bg-forest-rose-soft text-forest-rose-dark border border-forest-rose/25" title="關門／截止提醒">⏳ ${escapeHtml(spot.cutoffAlert || spot.closingNote)}</span>`

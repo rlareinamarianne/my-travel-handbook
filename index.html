@@ -2268,6 +2268,47 @@
                 </div>
               </div>
 
+              <!-- Advance Booking Reminder Fields (Optional) -->
+              <div id="spot-advance-booking-wrap" class="rounded-xl bg-white/90 border border-cream-300/90 p-2.5 space-y-2 transition-colors">
+                <div class="flex flex-wrap items-center justify-between gap-1.5">
+                  <span class="text-[11px] font-medium text-ink">⏰ 提前預約開搶提醒（選填）</span>
+                  <span id="spot-advance-booking-date-hint" class="hidden text-[10px] font-semibold px-2 py-0.5 rounded-full bg-forest-ochre-soft text-forest-ochre-dark"></span>
+                </div>
+                <div class="grid grid-cols-2 gap-2">
+                  <div class="min-w-0">
+                    <label for="spot-advance-booking-days" class="block text-[10px] text-ink-muted mb-0.5">提前幾天開放預約</label>
+                    <input
+                      id="spot-advance-booking-days"
+                      type="number"
+                      min="1"
+                      max="365"
+                      step="1"
+                      inputmode="numeric"
+                      placeholder="留空不提醒，如 7"
+                      class="num-display safari-field w-full px-2.5 py-1.5 rounded-lg bg-cream-50 border border-cream-300 text-xs text-ink placeholder:text-ink-light focus:outline-none focus:border-forest-sage focus:bg-white"
+                    />
+                  </div>
+                  <div class="min-w-0">
+                    <label for="spot-booking-open-time" class="block text-[10px] text-ink-muted mb-0.5">放票時刻（選填）</label>
+                    <input
+                      id="spot-booking-open-time"
+                      type="time"
+                      class="num-display safari-field w-full px-2.5 py-1.5 rounded-lg bg-cream-50 border border-cream-300 text-xs text-ink focus:outline-none focus:border-forest-sage focus:bg-white"
+                    />
+                  </div>
+                </div>
+                <div id="spot-advance-booking-suggest" class="hidden flex flex-wrap items-center justify-between gap-1.5 rounded-lg bg-forest-ochre-soft/75 border border-forest-ochre/30 px-2.5 py-1.5 text-[11px] text-forest-ochre-dark">
+                  <span id="spot-advance-booking-suggest-text" class="min-w-0"></span>
+                  <button
+                    id="btn-apply-advance-booking-suggest"
+                    type="button"
+                    class="px-2 py-0.5 rounded-md bg-forest-sage hover:bg-forest-sage-dark text-white text-[10px] font-semibold shrink-0 transition-colors"
+                  >
+                    點此套用
+                  </button>
+                </div>
+              </div>
+
               <div id="spot-actual-meal-wrap">
                 <label for="spot-actual-meal" class="block text-[11px] font-medium text-ink-muted mb-1">實際用餐／現場調整（行前留空，吃到再填）</label>
                 <input
@@ -3488,6 +3529,14 @@
           </div>
           <input id="toggle-reminder-checkin" type="checkbox" class="forest-checkbox mt-0.5" checked />
         </label>
+
+        <label class="flex items-start justify-between gap-3 p-3 rounded-2xl bg-cream-100/80 border border-cream-200 cursor-pointer">
+          <div class="space-y-0.5">
+            <div class="text-xs sm:text-sm font-medium text-ink">景點提前預約開搶提醒</div>
+            <div class="text-[11px] text-ink-muted">依景點設定的「提前 X 天預約」，於開放前 2 天至開放當日顯示頁內提醒</div>
+          </div>
+          <input id="toggle-reminder-advance-booking" type="checkbox" class="forest-checkbox mt-0.5" checked />
+        </label>
       </div>
 
       <div class="flex items-center justify-end pt-1">
@@ -4548,10 +4597,10 @@
   <script src="map-core.js?v=20261228b" defer></script>
   <script src="map-osm.js?v=20261212f" defer></script>
   <script src="map-amap.js?v=20270102a" defer></script>
-  <script src="app.js?v=20270102b" defer></script>
+  <script src="app.js?v=20270102c" defer></script>
   <script src="routing.js?v=20270102b" defer></script>
-  <script src="itinerary.js?v=20270102b" defer></script>
-  <script src="spot-modal.js?v=20270102a" defer></script>
+  <script src="itinerary.js?v=20270102c" defer></script>
+  <script src="spot-modal.js?v=20270102c" defer></script>
   <script src="trip-modal.js?v=20261230e" defer></script>
   <script src="packing.js?v=20261230d" defer></script>
   <script src="transit-ui.js?v=20261230b" defer></script>
@@ -4560,7 +4609,7 @@
   <script src="journal.js?v=20261230e" defer></script>
   <script src="advisor.js?v=20261231c" defer></script>
   <script src="vouchers.js?v=20261230d" defer></script>
-  <script src="reminders.js?v=20261212f" defer></script>
+  <script src="reminders.js?v=20270102c" defer></script>
   <script src="weather.js?v=20261212f" defer></script>
   <script type="module" src="cloud-sync.js?v=20261229b"></script>
   <script>
