@@ -632,6 +632,7 @@
         changedModeLabel: options.changedModeLabel || '',
       });
     }
+    return resolvedLegs;
   }
 
   // ==================== MAP SETTINGS MODAL (BYO AMAP KEY + DEBUG) ====================
@@ -1076,8 +1077,8 @@
       if (!btn) return;
       saveTravelMode(btn.dataset.travelMode);
       updateHeaderAndSummary();
-      refreshTimelineLegs({ cascadeTimeline: true });
-      if (mapExpanded) syncMapView({ cascadeTimeline: true });
+      refreshTimelineLegs({ cascadeTimeline: false });
+      if (mapExpanded) syncMapView({ cascadeTimeline: false });
     });
 
     // Quick Engine Override (Auto / OSM / AMap)
