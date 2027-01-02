@@ -1806,6 +1806,57 @@
               placeholder="封面座右銘（例如：keep optimistic）"
               class="w-full px-3 py-1.5 rounded-xl bg-cream-100 border border-cream-300 text-xs text-ink placeholder:text-ink-light focus:outline-none focus:border-forest-sage focus:bg-white transition-colors"
             />
+            <!-- Cover Hero Photo Controls -->
+            <div id="journal-cover-photo-controls" class="space-y-1.5 pt-0.5">
+              <div class="flex flex-wrap items-center gap-1.5">
+                <label
+                  for="journal-cover-photo-input"
+                  class="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-cream-100 hover:bg-forest-sage-soft border border-cream-300 text-[11px] font-medium text-ink cursor-pointer transition-colors"
+                >
+                  <span>🖼️</span>
+                  <span id="journal-cover-photo-btn-label">上傳封面主圖</span>
+                  <input id="journal-cover-photo-input" type="file" accept="image/*" class="hidden" />
+                </label>
+                <button
+                  id="btn-journal-pick-cover-from-photos"
+                  type="button"
+                  class="hidden inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-cream-100 hover:bg-forest-sage-soft border border-cream-300 text-[11px] font-medium text-ink-muted hover:text-ink transition-colors"
+                >
+                  <span>從拍立得挑選</span>
+                </button>
+                <button
+                  id="btn-journal-remove-cover-photo"
+                  type="button"
+                  class="hidden inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-forest-rose-soft/70 hover:bg-forest-rose text-forest-rose-dark hover:text-white text-[11px] font-medium transition-colors"
+                >
+                  <span>移除</span>
+                </button>
+              </div>
+              <div id="journal-cover-photo-picker-strip" class="hidden grid grid-cols-4 gap-1.5 p-1.5 rounded-xl bg-cream-100 border border-cream-200"></div>
+            </div>
+
+            <label class="flex items-center justify-between gap-2 pt-1 text-[11px] text-ink-muted cursor-pointer select-none border-t border-cream-200/80">
+              <span class="inline-flex items-center gap-1.5">
+                <span>🗺️</span>
+                <span>顯示行前總覽頁（交通＋住宿）</span>
+              </span>
+              <input
+                id="journal-show-overview-toggle"
+                type="checkbox"
+                class="w-3.5 h-3.5 rounded border-cream-300 text-forest-sage focus:ring-forest-sage accent-[#6B8E78]"
+              />
+            </label>
+            <label class="flex items-center justify-between gap-2 text-[11px] text-ink-muted cursor-pointer select-none">
+              <span class="inline-flex items-center gap-1.5">
+                <span>💰</span>
+                <span>顯示旅費總覽封底頁（末頁）</span>
+              </span>
+              <input
+                id="journal-show-expenses-toggle"
+                type="checkbox"
+                class="w-3.5 h-3.5 rounded border-cream-300 text-forest-sage focus:ring-forest-sage accent-[#6B8E78]"
+              />
+            </label>
             <label class="flex items-center justify-between gap-2 pt-0.5 text-[11px] text-ink-muted cursor-pointer select-none">
               <span class="inline-flex items-center gap-1.5">
                 <span>🚇</span>
@@ -1820,9 +1871,9 @@
             </label>
           </div>
 
-          <!-- Cover Page Mode Hint (shown when viewing Cover Page) -->
+          <!-- Special Page Mode Hint (shown when viewing Cover / Overview / Expenses Page) -->
           <div id="journal-cover-editor-hint" class="hidden px-3.5 py-2.5 bg-forest-sage-soft/45 text-[11px] text-forest-sage-dark leading-relaxed">
-            目前正在預覽封面頁，可於上方編輯封面座右銘，或展開下方「裝飾貼紙」自由佈置封面。
+            目前正在預覽封面頁，可於上方編輯封面座右銘與封面主圖，或展開下方「裝飾貼紙」自由佈置封面。
           </div>
 
           <!-- Daily-Only Editor Sections (hidden when viewing Cover Page) -->
@@ -4735,7 +4786,7 @@
   <script src="map-core.js?v=20261228b" defer></script>
   <script src="map-osm.js?v=20270102a" defer></script>
   <script src="map-amap.js?v=20270102b" defer></script>
-  <script src="app.js?v=20270102g" defer></script>
+  <script src="app.js?v=20270102h" defer></script>
   <script src="routing.js?v=20270102c" defer></script>
   <script src="itinerary.js?v=20270102c" defer></script>
   <script src="spot-modal.js?v=20270102d" defer></script>
@@ -4744,12 +4795,12 @@
   <script src="transit-ui.js?v=20270102f" defer></script>
   <script src="expenses.js?v=20270102b" defer></script>
   <script src="map-ui.js?v=20270102c" defer></script>
-  <script src="journal.js?v=20270102a" defer></script>
+  <script src="journal.js?v=20270102b" defer></script>
   <script src="advisor.js?v=20270102b" defer></script>
   <script src="vouchers.js?v=20270102g" defer></script>
   <script src="reminders.js?v=20270102f" defer></script>
   <script src="weather.js?v=20261212f" defer></script>
-  <script type="module" src="cloud-sync.js?v=20261229b"></script>
+  <script type="module" src="cloud-sync.js?v=20270102a"></script>
   <script>
     if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.protocol === 'http:')) {
       window.addEventListener('load', () => {

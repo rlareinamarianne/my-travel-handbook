@@ -913,9 +913,70 @@
     return pages;
   }
 
+  const JOURNAL_OVERVIEW_DAY = -1;
+  const JOURNAL_EXPENSES_DAY = 9999;
+
+  function isSpecialNonDailyPage(dayNum) {
+    const n = Number(dayNum);
+    return n === 0 || n === JOURNAL_OVERVIEW_DAY || n === JOURNAL_EXPENSES_DAY;
+  }
+
   function isJournalCoverEnabled() {
     const state = app()?.getState?.();
     return state?.journal?.showCover !== false;
+  }
+
+  function isJournalOverviewEnabled() {
+    const state = app()?.getState?.();
+    if (typeof state?.journal?.showOverview === 'boolean') {
+      return state.journal.showOverview;
+    }
+    return getJournalMode() === 'guide';
+  }
+
+  function isJournalExpensesEnabled() {
+    const state = app()?.getState?.();
+    if (typeof state?.journal?.showExpenseSummary === 'boolean') {
+      return state.journal.showExpenseSummary;
+    }
+    return getJournalMode() === 'memory' && Array.isArray(state?.expenses) && state.expenses.length > 0;
+  }
+
+  function getJournalCoverPhoto() {
+    const state = app()?.getState?.();
+    const j = state?.journal || {};
+    return {
+      ref: typeof j.coverPhotoRef === 'string' ? j.coverPhotoRef : '',
+      fallback: typeof j.coverPhotoFallback === 'string' ? j.coverPhotoFallback : '',
+      fromDay: Boolean(j.coverPhotoFromDay),
+    };
+  }
+
+  function collectAllTripJournalPhotos() {
+    const state = app()?.getState?.();
+    const days = state?.journal?.days;
+    if (!days || typeof days !== 'object') return [];
+    const results = [];
+    const keys = Object.keys(days)
+      .map((k) => Number(k))
+      .filter((n) => Number.isFinite(n) && n >= 1)
+      .sort((a, b) => a - b);
+    for (const dayNum of keys) {
+      const arr = days[String(dayNum)]?.photos;
+      if (!Array.isArray(arr)) continue;
+      for (const p of arr) {
+        if (p && (p.imageRef || p.dataUrl)) {
+          results.push({
+            dayNum,
+            id: p.id || '',
+            imageRef: p.imageRef || '',
+            dataUrl: p.dataUrl || '',
+            caption: p.caption || '',
+          });
+        }
+      }
+    }
+    return results;
   }
 
   function getJournalCoverMotto() {
@@ -933,10 +994,24 @@
 
     if (isJournalCoverEnabled()) {
       pages.push({
-        globalPage: 1,
+        globalPage: pages.length + 1,
         totalBookPages: 0,
         dayNum: 0,
         isCover: true,
+        subPageIndex: 0,
+        subPageCount: 1,
+        spots: [],
+        showPolaroids: false,
+        showMeta: false,
+      });
+    }
+
+    if (isJournalOverviewEnabled()) {
+      pages.push({
+        globalPage: pages.length + 1,
+        totalBookPages: 0,
+        dayNum: JOURNAL_OVERVIEW_DAY,
+        isOverview: true,
         subPageIndex: 0,
         subPageCount: 1,
         spots: [],
@@ -982,6 +1057,20 @@
           showPolaroids: !isGuideMode && subIdx === 0,
           showMeta: subIdx === 0,
         });
+      });
+    }
+
+    if (isJournalExpensesEnabled()) {
+      pages.push({
+        globalPage: pages.length + 1,
+        totalBookPages: 0,
+        dayNum: JOURNAL_EXPENSES_DAY,
+        isExpenses: true,
+        subPageIndex: 0,
+        subPageCount: 1,
+        spots: [],
+        showPolaroids: false,
+        showMeta: false,
       });
     }
 
@@ -1042,9 +1131,13 @@
     if (indicatorTop) {
       const subTag = currentPage.isCover
         ? '（封面頁）'
-        : currentPage.subPageCount > 1
-          ? `（Day ${currentPage.dayNum} 第 ${currentPage.subPageIndex + 1}/${currentPage.subPageCount} 頁）`
-          : `（Day ${currentPage.dayNum}）`;
+        : currentPage.isOverview
+          ? '（行前總覽頁）'
+          : currentPage.isExpenses
+            ? '（旅費總覽封底頁）'
+            : currentPage.subPageCount > 1
+              ? `（Day ${currentPage.dayNum} 第 ${currentPage.subPageIndex + 1}/${currentPage.subPageCount} 頁）`
+              : `（Day ${currentPage.dayNum}）`;
       indicatorTop.textContent = `第 ${idx} / ${total} 頁 ${subTag}`;
     }
 
@@ -1054,9 +1147,13 @@
           const isAct = p.globalPage === idx;
           const tip = p.isCover
             ? '封面頁'
-            : p.subPageCount > 1
-              ? `Day ${p.dayNum}（第 ${p.subPageIndex + 1}/${p.subPageCount} 頁）`
-              : `Day ${p.dayNum}`;
+            : p.isOverview
+              ? '行前總覽頁'
+              : p.isExpenses
+                ? '旅費總覽封底頁'
+                : p.subPageCount > 1
+                  ? `Day ${p.dayNum}（第 ${p.subPageIndex + 1}/${p.subPageCount} 頁）`
+                  : `Day ${p.dayNum}`;
           return `
             <button
               type="button"
@@ -1080,14 +1177,18 @@
   function render() {
     if (!app()) return;
     const totalDays = app().getTripDays();
-    const minDay = isJournalCoverEnabled() ? 0 : 1;
-    if (activeJournalDay > totalDays) {
-      activeJournalDay = totalDays;
-      activeSubPageIndex = 0;
-    }
-    if (activeJournalDay < minDay) {
-      activeJournalDay = minDay;
-      activeSubPageIndex = 0;
+    const isValidCover = activeJournalDay === 0 && isJournalCoverEnabled();
+    const isValidOverview = activeJournalDay === JOURNAL_OVERVIEW_DAY && isJournalOverviewEnabled();
+    const isValidExpenses = activeJournalDay === JOURNAL_EXPENSES_DAY && isJournalExpensesEnabled();
+    if (!isValidCover && !isValidOverview && !isValidExpenses) {
+      if (activeJournalDay > totalDays) {
+        activeJournalDay = totalDays;
+        activeSubPageIndex = 0;
+      }
+      if (activeJournalDay < 1) {
+        activeJournalDay = isJournalCoverEnabled() ? 0 : isJournalOverviewEnabled() ? JOURNAL_OVERVIEW_DAY : 1;
+        activeSubPageIndex = 0;
+      }
     }
 
     const bookPages = buildJournalBookPages();
@@ -1157,16 +1258,28 @@
 
   function renderDayMetaControls() {
     const isCoverPage = activeJournalDay === 0 && isJournalCoverEnabled();
+    const isOverviewPage = activeJournalDay === JOURNAL_OVERVIEW_DAY && isJournalOverviewEnabled();
+    const isExpensesPage = activeJournalDay === JOURNAL_EXPENSES_DAY && isJournalExpensesEnabled();
+    const isSpecialPage = isCoverPage || isOverviewPage || isExpensesPage;
     const isGuideMode = getJournalMode() === 'guide';
     const dailySections = document.getElementById('journal-daily-editor-sections');
     const coverHint = document.getElementById('journal-cover-editor-hint');
-    if (dailySections) dailySections.classList.toggle('hidden', isCoverPage);
-    if (coverHint) coverHint.classList.toggle('hidden', !isCoverPage);
+    if (dailySections) dailySections.classList.toggle('hidden', isSpecialPage);
+    if (coverHint) {
+      coverHint.classList.toggle('hidden', !isSpecialPage);
+      if (isCoverPage) {
+        coverHint.textContent = '目前正在預覽封面頁，可於上方編輯封面座右銘與封面主圖，或展開下方「裝飾貼紙」自由佈置封面。';
+      } else if (isOverviewPage) {
+        coverHint.textContent = '目前正在預覽「行前總覽頁」，內容自動彙整自「憑證夾」的航班、高鐵、酒店與票券；修改憑證後將自動同步。';
+      } else if (isExpensesPage) {
+        coverHint.textContent = '目前正在預覽「旅費總覽封底頁」，內容自動彙整自「旅費記帳本」的支出分佈與同行結算摘要。';
+      }
+    }
 
     const guideHint = document.getElementById('journal-guide-mode-hint');
     const moodWrap = document.getElementById('journal-mood-picker-wrap');
     const polaroidSec = document.getElementById('journal-polaroid-editor-section');
-    if (guideHint) guideHint.classList.toggle('hidden', isCoverPage || !isGuideMode);
+    if (guideHint) guideHint.classList.toggle('hidden', isSpecialPage || !isGuideMode);
     if (moodWrap) moodWrap.classList.toggle('hidden', isGuideMode);
     if (polaroidSec) polaroidSec.classList.toggle('hidden', isGuideMode);
 
@@ -1174,12 +1287,41 @@
     if (coverToggle) {
       coverToggle.checked = isJournalCoverEnabled();
     }
+    const overviewToggle = document.getElementById('journal-show-overview-toggle');
+    if (overviewToggle) {
+      overviewToggle.checked = isJournalOverviewEnabled();
+    }
+    const expensesToggle = document.getElementById('journal-show-expenses-toggle');
+    if (expensesToggle) {
+      expensesToggle.checked = isJournalExpensesEnabled();
+    }
     const mottoInput = document.getElementById('journal-cover-motto-input');
     if (mottoInput && document.activeElement !== mottoInput) {
       const st = app()?.getState?.();
       mottoInput.value = st?.journal?.coverMotto ?? '';
     }
-    if (isCoverPage) return;
+
+    // Cover Hero Photo controls
+    const coverPhoto = getJournalCoverPhoto();
+    const hasCoverPhoto = Boolean(coverPhoto.ref || coverPhoto.fallback);
+    const coverPhotoLabel = document.getElementById('journal-cover-photo-btn-label');
+    if (coverPhotoLabel) {
+      coverPhotoLabel.textContent = hasCoverPhoto ? '更換封面主圖' : '上傳封面主圖';
+    }
+    const removeCoverBtn = document.getElementById('btn-journal-remove-cover-photo');
+    if (removeCoverBtn) {
+      removeCoverBtn.classList.toggle('hidden', !hasCoverPhoto);
+    }
+    const allPhotos = collectAllTripJournalPhotos();
+    const pickFromPhotosBtn = document.getElementById('btn-journal-pick-cover-from-photos');
+    if (pickFromPhotosBtn) {
+      pickFromPhotosBtn.classList.toggle('hidden', allPhotos.length === 0);
+    }
+    if (allPhotos.length === 0) {
+      document.getElementById('journal-cover-photo-picker-strip')?.classList.add('hidden');
+    }
+
+    if (isSpecialPage) return;
 
     const dayData = ensureDayJournalData(activeJournalDay);
     const activeWeather = getEffectiveJournalWeather(activeJournalDay, dayData);
@@ -1245,6 +1387,23 @@
       `;
     }
 
+    if (isJournalOverviewEnabled()) {
+      const isOvAct = activeJournalDay === JOURNAL_OVERVIEW_DAY;
+      html += `
+        <button
+          type="button"
+          data-journal-day="${JOURNAL_OVERVIEW_DAY}"
+          class="px-2 py-1 rounded-lg text-[11px] font-medium border transition-all whitespace-nowrap flex items-center gap-1 ${
+            isOvAct
+              ? 'bg-forest-sage text-white border-forest-sage shadow-xs'
+              : 'bg-cream-100 text-ink-muted border-cream-300/80 hover:bg-cream-200 hover:text-ink'
+          }"
+        >
+          <span>🗺️ 總覽</span>
+        </button>
+      `;
+    }
+
     for (let d = 1; d <= totalDays; d++) {
       const isActive = d === activeJournalDay;
       const dateStr = app().getDateForDay(d);
@@ -1267,10 +1426,29 @@
         </button>
       `;
     }
+
+    if (isJournalExpensesEnabled()) {
+      const isExpAct = activeJournalDay === JOURNAL_EXPENSES_DAY;
+      html += `
+        <button
+          type="button"
+          data-journal-day="${JOURNAL_EXPENSES_DAY}"
+          class="px-2 py-1 rounded-lg text-[11px] font-medium border transition-all whitespace-nowrap flex items-center gap-1 ${
+            isExpAct
+              ? 'bg-forest-sage text-white border-forest-sage shadow-xs'
+              : 'bg-cream-100 text-ink-muted border-cream-300/80 hover:bg-cream-200 hover:text-ink'
+          }"
+        >
+          <span>💰 旅費</span>
+        </button>
+      `;
+    }
+
     container.innerHTML = html;
   }
 
   function renderPhotoManager() {
+    if (isSpecialNonDailyPage(activeJournalDay)) return;
     const dayData = ensureDayJournalData(activeJournalDay);
     const photos = dayData.photos;
 
@@ -1505,6 +1683,35 @@
     return `<div class="mt-1.5 flex flex-wrap items-center gap-1">${pills}</div>`;
   }
 
+  function buildCoverHeroPhotoHtml(theme) {
+    const coverPhoto = getJournalCoverPhoto();
+    if (!coverPhoto.ref && !coverPhoto.fallback) return '';
+    const refAttr = coverPhoto.ref ? `data-idb-ref="${app().escapeHtml(coverPhoto.ref)}"` : '';
+    const fbAttr = coverPhoto.fallback ? `data-fallback-src="${app().escapeHtml(coverPhoto.fallback)}"` : '';
+    const initialSrc = !coverPhoto.ref && coverPhoto.fallback ? `src="${app().escapeHtml(coverPhoto.fallback)}"` : '';
+
+    if (theme === 'vintage') {
+      return `
+        <div class="w-full overflow-hidden rounded-sm border-4 border-white shadow-sm mb-3" style="height: 210px; background-color: var(--j-soft); transform: rotate(-0.8deg);">
+          <img ${refAttr} ${fbAttr} ${initialSrc} alt="封面主圖" class="w-full h-full object-cover ${coverPhoto.ref ? 'opacity-0' : ''} transition-opacity duration-300" />
+        </div>
+      `;
+    }
+    if (theme === 'magazine') {
+      return `
+        <div class="w-full overflow-hidden mb-5 border" style="height: 250px; border-color: var(--j-surface-border); background-color: var(--j-soft);">
+          <img ${refAttr} ${fbAttr} ${initialSrc} alt="封面主圖" class="w-full h-full object-cover ${coverPhoto.ref ? 'opacity-0' : ''} transition-opacity duration-300" />
+        </div>
+      `;
+    }
+    // japanese
+    return `
+      <div class="w-full overflow-hidden rounded-2xl border mb-3" style="height: 215px; border-color: var(--j-divider); background-color: var(--j-soft);">
+        <img ${refAttr} ${fbAttr} ${initialSrc} alt="封面主圖" class="w-full h-full object-cover ${coverPhoto.ref ? 'opacity-0' : ''} transition-opacity duration-300" />
+      </div>
+    `;
+  }
+
   function renderJournalCoverPage(theme) {
     const state = app().getState();
     const tripTitle = state.title || state.trip?.title || '我的旅行手帳';
@@ -1515,6 +1722,7 @@
     const t = state.travelers;
     const tTotal = (Number(t?.adults) || 1) + (Number(t?.students) || 0) + (Number(t?.children) || 0);
     const travelersText = tTotal > 1 ? ` · ${tTotal}位同行` : '';
+    const heroPhotoHtml = buildCoverHeroPhotoHtml(theme);
 
     if (theme === 'vintage') {
       return `
@@ -1522,11 +1730,12 @@
           <span class="washi-tape washi-tape-ochre absolute top-3 left-10 w-24 h-5 -rotate-6"></span>
           <span class="washi-tape washi-tape-sage absolute bottom-4 right-10 w-24 h-5 rotate-6"></span>
           <div class="text-[11px] font-mono tracking-[0.3em] uppercase" style="color: var(--j-secondary);">TRAVEL ARCHIVE · ${totalDays} DAYS${travelersText}</div>
-          <div class="vintage-scrap-card px-8 py-10 max-w-md w-full space-y-4">
+          <div class="vintage-scrap-card px-7 py-7 max-w-md w-full space-y-3">
+            ${heroPhotoHtml}
             ${dest ? `<div class="text-xs tracking-[0.2em] uppercase" style="color: var(--j-muted);">⌖ ${app().escapeHtml(dest)}</div>` : ''}
             <h2 class="font-serif text-3xl sm:text-4xl font-bold tracking-wide leading-snug" style="color: var(--j-ink);">${app().escapeHtml(tripTitle)}</h2>
             ${dateRange ? `<div class="font-mono text-xs pt-1" style="color: var(--j-secondary);">${app().escapeHtml(dateRange)}</div>` : ''}
-            <div class="pt-4 border-t border-dashed" style="border-color: var(--j-divider);">
+            <div class="pt-3 border-t border-dashed" style="border-color: var(--j-divider);">
               <p class="journal-hand-accent text-xl italic" style="color: var(--j-primary);">“ ${app().escapeHtml(motto)} ”</p>
             </div>
           </div>
@@ -1542,10 +1751,11 @@
             <span>VOYAGE EDITORIAL</span>
             <span>${totalDays} DAYS${travelersText}</span>
           </div>
-          <div class="my-auto space-y-5 py-8">
+          <div class="my-auto space-y-4 py-5">
+            ${heroPhotoHtml}
             ${dest ? `<div class="text-xs tracking-[0.25em] uppercase font-medium" style="color: var(--j-secondary);">${app().escapeHtml(dest)}</div>` : ''}
             <h2 class="font-serif text-4xl sm:text-5xl font-bold tracking-tight leading-tight" style="color: var(--j-ink);">${app().escapeHtml(tripTitle)}</h2>
-            <p class="font-display italic text-2xl sm:text-3xl pt-2" style="color: var(--j-primary);">${app().escapeHtml(motto)}</p>
+            <p class="font-display italic text-2xl sm:text-3xl pt-1" style="color: var(--j-primary);">${app().escapeHtml(motto)}</p>
           </div>
           <div class="flex items-center justify-between text-xs border-t pt-3" style="border-color: var(--j-surface-border); color: var(--j-muted);">
             <span class="font-mono">${app().escapeHtml(dateRange || 'TRAVEL JOURNAL')}</span>
@@ -1561,11 +1771,12 @@
       <span class="washi-tape washi-tape-rose absolute -top-2 -right-6 w-28 h-6 rotate-[28deg] pointer-events-none"></span>
       <div class="journal-page-inner flex flex-col justify-between items-center text-center py-8 px-6">
         <div class="text-xs tracking-[0.25em] uppercase" style="color: var(--j-secondary);">Travel Journal · ${totalDays} Days${travelersText}</div>
-        <div class="my-auto max-w-md w-full rounded-3xl border-2 border-dashed p-8 space-y-4" style="border-color: var(--j-divider); background-color: var(--j-surface);">
+        <div class="my-auto max-w-md w-full rounded-3xl border-2 border-dashed p-6 sm:p-7 space-y-3" style="border-color: var(--j-divider); background-color: var(--j-surface);">
+          ${heroPhotoHtml}
           ${dest ? `<div class="inline-flex items-center gap-1 px-3 py-1 rounded-full text-xs" style="background-color: var(--j-soft); color: var(--j-soft-text);">📍 ${app().escapeHtml(dest)}</div>` : ''}
           <h2 class="text-3xl sm:text-4xl font-bold tracking-wide leading-snug" style="color: var(--j-ink);">${app().escapeHtml(tripTitle)}</h2>
           ${dateRange ? `<div class="text-xs font-mono" style="color: var(--j-muted);">${app().escapeHtml(dateRange)}</div>` : ''}
-          <div class="pt-4 border-t border-dashed" style="border-color: var(--j-divider);">
+          <div class="pt-3 border-t border-dashed" style="border-color: var(--j-divider);">
             <p class="journal-hand-accent text-2xl" style="color: var(--j-primary);">${app().escapeHtml(motto)}</p>
           </div>
         </div>
@@ -1574,8 +1785,400 @@
     `;
   }
 
+  function calcOverviewNights(startIso, endIso) {
+    if (!startIso || !endIso) return 0;
+    const s = new Date(`${String(startIso).slice(0, 10)}T00:00:00`);
+    const e = new Date(`${String(endIso).slice(0, 10)}T00:00:00`);
+    if (Number.isNaN(s.getTime()) || Number.isNaN(e.getTime())) return 0;
+    return Math.max(0, Math.round((e - s) / 86400000));
+  }
+
+  function renderJournalOverviewPage(pageEntry, theme) {
+    const state = app().getState();
+    const esc = app().escapeHtml;
+    const tripTitle = state.title || state.trip?.title || '我的旅行手帳';
+    const dest = [state.destinationCity, state.country].filter(Boolean).join(' · ');
+    const dateRange = [state.startDate, state.endDate].filter(Boolean).join(' — ');
+    const totalDays = app().getTripDays();
+    const pageNumPadded = String(pageEntry.globalPage).padStart(2, '0');
+    const totalPagesPadded = String(pageEntry.totalBookPages).padStart(2, '0');
+
+    const vouchers = Array.isArray(state.vouchers) ? state.vouchers : [];
+    const transitVouchers = vouchers.filter((v) => v && (v.type === 'flight' || v.type === 'train'));
+    const hotelVouchers = vouchers.filter((v) => v && v.type === 'hotel');
+    const otherVouchers = vouchers.filter(
+      (v) => v && (v.type === 'pass' || v.type === 'ticket' || v.type === 'car_rental')
+    );
+
+    const cardRadius = theme === 'vintage' ? 'rounded-sm' : theme === 'magazine' ? 'rounded-none' : 'rounded-2xl';
+    const sectionBorder = theme === 'vintage' ? 'border border-dashed' : 'border';
+
+    const buildTransitSection = () => {
+      if (transitVouchers.length === 0) return '';
+      const rows = transitVouchers
+        .map((v) => {
+          const isFlight = v.type === 'flight';
+          const icon = isFlight ? '✈️' : '🚄';
+          const isRT = (v.tripMode === 'roundtrip' || v.tripType === 'roundtrip') && v.returnLeg && (v.returnLeg.date || v.returnLeg.codeNumber || v.returnLeg.startTime);
+          const timeRange = [v.startTime, v.endTime].filter(Boolean).join(' – ') || '--';
+          const ret = v.returnLeg || {};
+          const retTimeRange = [ret.startTime, ret.endTime].filter(Boolean).join(' – ') || '--';
+          const retOrigin = ret.origin || v.destination || '';
+          const retDest = ret.destination || v.origin || '';
+          return `
+            <div class="${cardRadius} ${sectionBorder} p-2.5 space-y-1.5" style="background-color: var(--j-surface); border-color: var(--j-surface-border);">
+              <div class="flex flex-wrap items-center justify-between gap-1.5">
+                <div class="flex items-center gap-1.5 min-w-0">
+                  <span class="text-xs">${icon}</span>
+                  <span class="text-xs font-bold" style="color: var(--j-ink);">${esc(v.origin || '出發地')} ➔ ${esc(v.destination || '目的地')}</span>
+                  ${v.codeNumber ? `<span class="font-mono text-[10px] font-semibold px-1.5 py-0.5 rounded-md" style="background-color: var(--j-soft); color: var(--j-soft-text);">${esc(v.codeNumber)}</span>` : ''}
+                </div>
+                ${v.bookingRef ? `<span class="font-mono text-[10px] font-semibold" style="color: var(--j-primary);">PNR ${esc(v.bookingRef)}</span>` : ''}
+              </div>
+              <div class="flex flex-wrap items-center gap-x-3 gap-y-0.5 text-[11px]" style="color: var(--j-muted);">
+                <span class="font-mono">${isRT ? '🛫 去程 ' : ''}${esc(v.date || '--')} ${esc(timeRange)}</span>
+                ${v.terminal ? `<span>📍 ${esc(v.terminal)}</span>` : ''}
+                ${v.seat ? `<span class="font-mono">座位 ${esc(v.seat)}</span>` : ''}
+              </div>
+              ${
+                isRT
+                  ? `<div class="flex flex-wrap items-center gap-x-3 gap-y-0.5 text-[11px] pt-1 border-t border-dashed" style="border-color: var(--j-divider); color: var(--j-muted);">
+                      <span class="font-mono">↩️ 回程 ${ret.codeNumber ? `${esc(ret.codeNumber)} · ` : ''}${esc(ret.date || '--')} ${esc(retTimeRange)}</span>
+                      ${retOrigin || retDest ? `<span>${esc(retOrigin)} ➔ ${esc(retDest)}</span>` : ''}
+                      ${ret.terminal ? `<span>📍 ${esc(ret.terminal)}</span>` : ''}
+                      ${ret.seat ? `<span class="font-mono">座位 ${esc(ret.seat)}</span>` : ''}
+                    </div>`
+                  : ''
+              }
+            </div>
+          `;
+        })
+        .join('');
+      return `
+        <section class="space-y-1.5">
+          <div class="flex items-center justify-between text-[11px] font-bold tracking-wider uppercase pb-1 border-b" style="color: var(--j-primary); border-color: var(--j-divider);">
+            <span>✈️ 交通班次與訂位代號</span>
+            <span class="font-mono text-[10px]" style="color: var(--j-muted);">${transitVouchers.length} 筆</span>
+          </div>
+          <div class="space-y-1.5">${rows}</div>
+        </section>
+      `;
+    };
+
+    const buildHotelSection = () => {
+      if (hotelVouchers.length === 0) return '';
+      const rows = hotelVouchers
+        .map((v) => {
+          const nights = calcOverviewNights(v.date, v.endDate);
+          const badge = [nights > 0 ? `共 ${nights} 晚` : '', v.includesBreakfast ? '🍳 含早' : ''].filter(Boolean).join(' · ');
+          return `
+            <div class="${cardRadius} ${sectionBorder} p-2.5 space-y-1" style="background-color: var(--j-surface); border-color: var(--j-surface-border);">
+              <div class="flex flex-wrap items-center justify-between gap-1.5">
+                <div class="flex items-center gap-1.5 min-w-0">
+                  <span class="text-xs">🏨</span>
+                  <span class="text-xs font-bold" style="color: var(--j-ink);">${esc(v.hotelName || '未命名酒店')}</span>
+                  ${badge ? `<span class="text-[10px] px-1.5 py-0.5 rounded-md font-medium" style="background-color: var(--j-soft); color: var(--j-soft-text);">${esc(badge)}</span>` : ''}
+                </div>
+                ${v.bookingRef ? `<span class="font-mono text-[10px] font-semibold" style="color: var(--j-primary);">#${esc(v.bookingRef)}</span>` : ''}
+              </div>
+              <div class="flex flex-wrap items-center gap-x-3 gap-y-0.5 text-[11px] font-mono" style="color: var(--j-muted);">
+                <span>入住 ${esc(v.date || '--')}${v.startTime ? ` ${esc(v.startTime)}` : ''}</span>
+                <span>退房 ${esc(v.endDate || '--')}${v.endTime ? ` ${esc(v.endTime)}` : ''}</span>
+                ${v.roomType ? `<span class="font-sans">🛏️ ${esc(v.roomType)}</span>` : ''}
+              </div>
+              ${v.address ? `<div class="text-[10px] leading-snug" style="color: var(--j-muted);">📍 ${esc(v.address)}</div>` : ''}
+            </div>
+          `;
+        })
+        .join('');
+      return `
+        <section class="space-y-1.5">
+          <div class="flex items-center justify-between text-[11px] font-bold tracking-wider uppercase pb-1 border-b" style="color: var(--j-primary); border-color: var(--j-divider);">
+            <span>🏨 住宿速查清單</span>
+            <span class="font-mono text-[10px]" style="color: var(--j-muted);">${hotelVouchers.length} 間</span>
+          </div>
+          <div class="space-y-1.5">${rows}</div>
+        </section>
+      `;
+    };
+
+    const buildOtherSection = () => {
+      if (otherVouchers.length === 0) return '';
+      const rows = otherVouchers
+        .map((v) => {
+          const isPass = v.type === 'pass';
+          const isCar = v.type === 'car_rental';
+          const icon = isPass ? '🎫' : isCar ? '🚗' : '🎟️';
+          const title = isPass
+            ? v.passTitle || v.ticketTitle || '旅遊周遊券'
+            : isCar
+              ? v.rentalCompany || v.hotelName || v.ticketTitle || '租車憑證'
+              : v.ticketTitle || '門票／體驗憑證';
+          const metaParts = [];
+          if (v.date) metaParts.push(v.date + (v.startTime ? ` ${v.startTime}` : ''));
+          if (isPass && v.passHours) metaParts.push(`${Number(v.passHours)} 小時制`);
+          if (isCar && v.endDate) metaParts.push(`至 ${v.endDate}${v.endTime ? ` ${v.endTime}` : ''}`);
+          if (v.venue || v.address) metaParts.push(`📍 ${v.venue || v.address}`);
+          return `
+            <div class="${cardRadius} ${sectionBorder} px-2.5 py-2 flex flex-wrap items-center justify-between gap-1.5" style="background-color: var(--j-surface); border-color: var(--j-surface-border);">
+              <div class="min-w-0 space-y-0.5">
+                <div class="text-xs font-bold" style="color: var(--j-ink);">${icon} ${esc(title)}</div>
+                ${metaParts.length > 0 ? `<div class="text-[10px]" style="color: var(--j-muted);">${esc(metaParts.join(' · '))}</div>` : ''}
+              </div>
+              ${v.bookingRef ? `<span class="font-mono text-[10px] font-semibold shrink-0" style="color: var(--j-primary);">#${esc(v.bookingRef)}</span>` : ''}
+            </div>
+          `;
+        })
+        .join('');
+      return `
+        <section class="space-y-1.5">
+          <div class="flex items-center justify-between text-[11px] font-bold tracking-wider uppercase pb-1 border-b" style="color: var(--j-primary); border-color: var(--j-divider);">
+            <span>🎫 周遊券、門票與租車</span>
+            <span class="font-mono text-[10px]" style="color: var(--j-muted);">${otherVouchers.length} 筆</span>
+          </div>
+          <div class="space-y-1.5">${rows}</div>
+        </section>
+      `;
+    };
+
+    const hasAnyVouchers = transitVouchers.length + hotelVouchers.length + otherVouchers.length > 0;
+    const bodyHtml = hasAnyVouchers
+      ? `<div class="space-y-3.5">${buildTransitSection()}${buildHotelSection()}${buildOtherSection()}</div>`
+      : `
+        <div class="my-auto py-12 px-6 text-center ${cardRadius} border border-dashed space-y-2" style="border-color: var(--j-divider); background-color: var(--j-surface);">
+          <div class="text-2xl">🗂️</div>
+          <div class="text-sm font-semibold" style="color: var(--j-ink);">尚未登記交通或住宿憑證</div>
+          <p class="text-xs leading-relaxed" style="color: var(--j-muted);">於「旅行管家 → 憑證夾」新增航班、高鐵、酒店或周遊券後，此頁將自動彙整為行前速查總覽。</p>
+        </div>
+      `;
+
+    return `
+      <div class="journal-page-inner flex flex-col justify-between py-6 px-6 gap-4">
+        <header class="pb-3 border-b" style="border-color: var(--j-divider);">
+          <div class="flex items-center justify-between gap-2 text-[10px] font-mono tracking-[0.2em] uppercase" style="color: var(--j-secondary);">
+            <span>PRE-TRIP QUICK REFERENCE</span>
+            <span>${totalDays} DAYS${dest ? ` · ${esc(dest)}` : ''}</span>
+          </div>
+          <div class="flex flex-wrap items-baseline justify-between gap-2 mt-1">
+            <h2 class="font-serif text-xl sm:text-2xl font-bold" style="color: var(--j-ink);">行前總覽：交通與住宿速查</h2>
+            ${dateRange ? `<span class="font-mono text-[11px]" style="color: var(--j-muted);">${esc(dateRange)}</span>` : ''}
+          </div>
+        </header>
+        <div class="flex-1 flex flex-col">${bodyHtml}</div>
+        <footer class="pt-2.5 border-t flex items-center justify-between text-[10px] font-mono" style="border-color: var(--j-divider); color: var(--j-muted);">
+          <span class="truncate">${esc(tripTitle)}</span>
+          <span class="shrink-0">P.${pageNumPadded} / ${totalPagesPadded}</span>
+        </footer>
+      </div>
+    `;
+  }
+
+  function renderJournalExpenseSummaryPage(pageEntry, theme) {
+    const state = app().getState();
+    const esc = app().escapeHtml;
+    const tripTitle = state.title || state.trip?.title || '我的旅行手帳';
+    const dateRange = [state.startDate, state.endDate].filter(Boolean).join(' — ');
+    const pageNumPadded = String(pageEntry.globalPage).padStart(2, '0');
+    const totalPagesPadded = String(pageEntry.totalBookPages).padStart(2, '0');
+
+    const expenses = Array.isArray(state.expenses) ? state.expenses : [];
+    const homeCurrency = typeof app().getHomeCurrency === 'function' ? app().getHomeCurrency() : 'MOP';
+    const fmtMoney = (amt) =>
+      typeof app().formatCurrency === 'function'
+        ? app().formatCurrency(amt, homeCurrency)
+        : `${homeCurrency} ${Math.round(Number(amt) || 0).toLocaleString('en-US')}`;
+    const toHome = (item) =>
+      typeof app().getExpenseInHomeCurrency === 'function'
+        ? Number(app().getExpenseInHomeCurrency(item)) || 0
+        : Number(item?.amount) || 0;
+    const getPhase = (item) => {
+      if (typeof window.TravelExpenses?.resolveExpensePhase === 'function') {
+        return window.TravelExpenses.resolveExpensePhase(item, state);
+      }
+      if (item?.phase === 'pre_trip' || item?.phase === 'on_trip') return item.phase;
+      if (item?.date && state.startDate && String(item.date).slice(0, 10) < String(state.startDate).slice(0, 10)) {
+        return 'pre_trip';
+      }
+      return 'on_trip';
+    };
+
+    let totalHome = 0;
+    let preTripHome = 0;
+    let onTripHome = 0;
+    const catMap = new Map();
+
+    for (const item of expenses) {
+      const val = toHome(item);
+      if (!(val > 0)) continue;
+      totalHome += val;
+      if (getPhase(item) === 'pre_trip') preTripHome += val;
+      else onTripHome += val;
+      const cat = String(item.category || '其他').trim() || '其他';
+      catMap.set(cat, (catMap.get(cat) || 0) + val);
+    }
+
+    const categories = Array.from(catMap.entries())
+      .map(([name, amount]) => ({
+        name,
+        amount,
+        pct: totalHome > 0 ? Math.round((amount / totalHome) * 100) : 0,
+      }))
+      .sort((a, b) => b.amount - a.amount)
+      .slice(0, 7);
+
+    const budgetTotal = Number(state.budgetTotal || state.budget || 0);
+    const budgetPct = budgetTotal > 0 ? Math.round((totalHome / budgetTotal) * 100) : 0;
+
+    const settlement =
+      typeof window.TravelExpenses?.computeTripSettlement === 'function'
+        ? window.TravelExpenses.computeTripSettlement(state)
+        : null;
+    const isMulti = settlement && Array.isArray(settlement.members) && settlement.members.length > 1;
+
+    const cardRadius = theme === 'vintage' ? 'rounded-sm' : theme === 'magazine' ? 'rounded-none' : 'rounded-2xl';
+    const sectionBorder = theme === 'vintage' ? 'border border-dashed' : 'border';
+
+    const bodyHtml =
+      expenses.length === 0 || totalHome <= 0
+        ? `
+          <div class="my-auto py-12 px-6 text-center ${cardRadius} border border-dashed space-y-2" style="border-color: var(--j-divider); background-color: var(--j-surface);">
+            <div class="text-2xl">📒</div>
+            <div class="text-sm font-semibold" style="color: var(--j-ink);">尚未記錄本趟旅費支出</div>
+            <p class="text-xs leading-relaxed" style="color: var(--j-muted);">於「旅行管家 → 旅費記帳本」新增花費後，此封底頁將自動生成總花費、分類佔比與同行結算摘要。</p>
+          </div>
+        `
+        : `
+          <div class="space-y-4">
+            <!-- Hero KPI Row -->
+            <div class="${cardRadius} ${sectionBorder} p-4 space-y-3" style="background-color: var(--j-surface); border-color: var(--j-surface-border);">
+              <div class="flex flex-wrap items-end justify-between gap-2">
+                <div>
+                  <div class="text-[10px] tracking-wider uppercase" style="color: var(--j-muted);">旅程總支出（${esc(homeCurrency)} · 共 ${expenses.length} 筆）</div>
+                  <div class="font-mono text-2xl sm:text-3xl font-bold mt-0.5" style="color: var(--j-primary);">${esc(fmtMoney(totalHome))}</div>
+                </div>
+                ${
+                  budgetTotal > 0
+                    ? `<div class="text-right text-[11px]" style="color: var(--j-muted);">
+                        <div>總預算 ${esc(fmtMoney(budgetTotal))}</div>
+                        <div class="font-mono font-semibold" style="color: ${budgetPct > 100 ? '#B85D5D' : 'var(--j-secondary)'};">已用 ${budgetPct}%</div>
+                      </div>`
+                    : ''
+                }
+              </div>
+              <div class="grid grid-cols-2 gap-2 pt-2.5 border-t border-dashed text-xs" style="border-color: var(--j-divider);">
+                <div>
+                  <div class="text-[10px]" style="color: var(--j-muted);">🗓️ 行前預付</div>
+                  <div class="font-mono font-semibold mt-0.5" style="color: var(--j-ink);">${esc(fmtMoney(preTripHome))}</div>
+                </div>
+                <div class="border-l pl-3" style="border-color: var(--j-divider);">
+                  <div class="text-[10px]" style="color: var(--j-muted);">📍 當地消費</div>
+                  <div class="font-mono font-semibold mt-0.5" style="color: var(--j-ink);">${esc(fmtMoney(onTripHome))}</div>
+                </div>
+              </div>
+            </div>
+
+            <!-- Category Breakdown -->
+            <section class="space-y-2">
+              <div class="flex items-center justify-between text-[11px] font-bold tracking-wider uppercase pb-1 border-b" style="color: var(--j-primary); border-color: var(--j-divider);">
+                <span>📊 分類支出佔比</span>
+                <span class="font-mono text-[10px]" style="color: var(--j-muted);">折合 ${esc(homeCurrency)}</span>
+              </div>
+              <div class="space-y-2">
+                ${categories
+                  .map(
+                    (c) => `
+                    <div class="space-y-0.5">
+                      <div class="flex items-center justify-between text-xs">
+                        <span class="font-medium" style="color: var(--j-ink);">${esc(c.name)}</span>
+                        <span class="font-mono text-[11px]" style="color: var(--j-muted);">${esc(fmtMoney(c.amount))}（${c.pct}%）</span>
+                      </div>
+                      <div class="w-full h-1.5 rounded-full overflow-hidden" style="background-color: var(--j-soft);">
+                        <div class="h-full rounded-full" style="width: ${Math.max(4, Math.min(100, c.pct))}%; background-color: var(--j-primary);"></div>
+                      </div>
+                    </div>
+                  `
+                  )
+                  .join('')}
+              </div>
+            </section>
+
+            <!-- Multi-Traveler Settlement Summary -->
+            ${
+              isMulti
+                ? `
+                  <section class="space-y-2">
+                    <div class="flex items-center justify-between text-[11px] font-bold tracking-wider uppercase pb-1 border-b" style="color: var(--j-primary); border-color: var(--j-divider);">
+                      <span>🤝 同行結算摘要</span>
+                      <span class="font-mono text-[10px]" style="color: var(--j-muted);">共用 ${esc(fmtMoney(settlement.sharedTotalHome))}</span>
+                    </div>
+                    <div class="${cardRadius} ${sectionBorder} p-3 space-y-2" style="background-color: var(--j-surface); border-color: var(--j-surface-border);">
+                      <div class="grid grid-cols-2 gap-1.5 text-[11px]">
+                        ${settlement.balances
+                          .map((b) => {
+                            const netLabel =
+                              b.netHome > 0
+                                ? `應收 ${fmtMoney(b.netHome)}`
+                                : b.netHome < 0
+                                  ? `應付 ${fmtMoney(Math.abs(b.netHome))}`
+                                  : '已平衡';
+                            return `
+                              <div class="flex items-center justify-between gap-1 px-2 py-1 rounded-lg" style="background-color: var(--j-soft);">
+                                <span class="font-medium truncate" style="color: var(--j-ink);">${esc(b.name)}</span>
+                                <span class="font-mono text-[10px] shrink-0" style="color: var(--j-soft-text);">${esc(netLabel)}</span>
+                              </div>
+                            `;
+                          })
+                          .join('')}
+                      </div>
+                      <div class="pt-1.5 border-t border-dashed space-y-1 text-[11px]" style="border-color: var(--j-divider);">
+                        ${
+                          settlement.transfers.length > 0
+                            ? settlement.transfers
+                                .map(
+                                  (tr) => `
+                                  <div class="flex items-center justify-between">
+                                    <span style="color: var(--j-ink);">${esc(tr.from)} ➔ ${esc(tr.to)}</span>
+                                    <span class="font-mono font-semibold" style="color: var(--j-primary);">${esc(fmtMoney(tr.amount))}</span>
+                                  </div>
+                                `
+                                )
+                                .join('')
+                            : `<div class="text-center" style="color: var(--j-muted);">✨ 全員已結清，無需轉帳</div>`
+                        }
+                      </div>
+                    </div>
+                  </section>
+                `
+                : ''
+            }
+          </div>
+        `;
+
+    return `
+      <div class="journal-page-inner flex flex-col justify-between py-6 px-6 gap-4">
+        <header class="pb-3 border-b" style="border-color: var(--j-divider);">
+          <div class="flex items-center justify-between gap-2 text-[10px] font-mono tracking-[0.2em] uppercase" style="color: var(--j-secondary);">
+            <span>TRIP EXPENSE SUMMARY</span>
+            <span>BACK COVER</span>
+          </div>
+          <div class="flex flex-wrap items-baseline justify-between gap-2 mt-1">
+            <h2 class="font-serif text-xl sm:text-2xl font-bold" style="color: var(--j-ink);">旅費總覽與結算封底</h2>
+            ${dateRange ? `<span class="font-mono text-[11px]" style="color: var(--j-muted);">${esc(dateRange)}</span>` : ''}
+          </div>
+        </header>
+        <div class="flex-1 flex flex-col">${bodyHtml}</div>
+        <footer class="pt-2.5 border-t flex items-center justify-between text-[10px] font-mono" style="border-color: var(--j-divider); color: var(--j-muted);">
+          <span class="truncate">${esc(tripTitle)}</span>
+          <span class="shrink-0">P.${pageNumPadded} / ${totalPagesPadded}</span>
+        </footer>
+      </div>
+    `;
+  }
+
   function buildJournalPageInnerHtml(pageEntry, theme) {
     if (pageEntry?.isCover) return renderJournalCoverPage(theme);
+    if (pageEntry?.isOverview) return renderJournalOverviewPage(pageEntry, theme);
+    if (pageEntry?.isExpenses) return renderJournalExpenseSummaryPage(pageEntry, theme);
     const state = app().getState();
     const dayNum = pageEntry.dayNum;
     const dayData = ensureDayJournalData(dayNum);
@@ -2184,9 +2787,17 @@
       const state = app().getState();
       const safeTitle = (state.title || state.trip?.title || '旅行手帳').replace(/[\\/:*?"<>|]/g, '').slice(0, 24);
       const isCoverExport = activeJournalDay === 0 && isJournalCoverEnabled();
+      const isOverviewExport = activeJournalDay === JOURNAL_OVERVIEW_DAY && isJournalOverviewEnabled();
+      const isExpensesExport = activeJournalDay === JOURNAL_EXPENSES_DAY && isJournalExpensesEnabled();
       const dayPadded = String(activeJournalDay).padStart(2, '0');
       const subSuffix = activeSubPageIndex > 0 ? `_p${activeSubPageIndex + 1}` : '';
-      const filename = isCoverExport ? `${safeTitle}_Cover.png` : `${safeTitle}_Day${dayPadded}${subSuffix}.png`;
+      const filename = isCoverExport
+        ? `${safeTitle}_Cover.png`
+        : isOverviewExport
+          ? `${safeTitle}_Overview.png`
+          : isExpensesExport
+            ? `${safeTitle}_Expenses.png`
+            : `${safeTitle}_Day${dayPadded}${subSuffix}.png`;
 
       const blob = await new Promise((resolve) => {
         if (typeof renderedCanvas.toBlob === 'function') {
@@ -2212,7 +2823,14 @@
         setTimeout(() => URL.revokeObjectURL(objectUrl), 10000);
       }
 
-      app().showToast(isCoverExport ? '已下載手帳封面圖片！' : `已下載 Day ${activeJournalDay} 手帳圖片！`, 'success');
+      const toastLabel = isCoverExport
+        ? '已下載手帳封面圖片！'
+        : isOverviewExport
+          ? '已下載行前總覽頁圖片！'
+          : isExpensesExport
+            ? '已下載旅費總覽封底圖片！'
+            : `已下載 Day ${activeJournalDay} 手帳圖片！`;
+      app().showToast(toastLabel, 'success');
     } catch (err) {
       console.error('匯出 PNG 失敗：', err);
       app().showToast('匯出圖片失敗，請稍後再試', 'error');
@@ -2295,7 +2913,11 @@
           const pageTag = String(page.globalPage).padStart(2, '0');
           const labelTag = page.isCover
             ? 'Cover'
-            : `Day${String(page.dayNum).padStart(2, '0')}${page.subPageIndex > 0 ? `_p${page.subPageIndex + 1}` : ''}`;
+            : page.isOverview
+              ? 'Overview'
+              : page.isExpenses
+                ? 'Expenses'
+                : `Day${String(page.dayNum).padStart(2, '0')}${page.subPageIndex > 0 ? `_p${page.subPageIndex + 1}` : ''}`;
           const filename = `${safeTitle}_P${pageTag}_${labelTag}.png`;
 
           const blob = await new Promise((resolve) => {
@@ -2514,6 +3136,149 @@
       if (isJournalCoverEnabled() && activeJournalDay === 0) {
         scheduleDebouncedJournalPageRender(180);
       }
+    });
+
+    // Pre-Trip Overview Page Toggle
+    document.getElementById('journal-show-overview-toggle')?.addEventListener('change', (e) => {
+      const state = app().getState();
+      if (!state.journal) state.journal = { days: {} };
+      state.journal.showOverview = Boolean(e.target.checked);
+      if (!state.journal.showOverview && activeJournalDay === JOURNAL_OVERVIEW_DAY) {
+        activeJournalDay = 1;
+        activeSubPageIndex = 0;
+      } else if (state.journal.showOverview) {
+        activeJournalDay = JOURNAL_OVERVIEW_DAY;
+        activeSubPageIndex = 0;
+      }
+      app().saveState();
+      render();
+    });
+
+    // Expense Summary Back-Cover Page Toggle
+    document.getElementById('journal-show-expenses-toggle')?.addEventListener('change', (e) => {
+      const state = app().getState();
+      if (!state.journal) state.journal = { days: {} };
+      state.journal.showExpenseSummary = Boolean(e.target.checked);
+      if (!state.journal.showExpenseSummary && activeJournalDay === JOURNAL_EXPENSES_DAY) {
+        activeJournalDay = 1;
+        activeSubPageIndex = 0;
+      } else if (state.journal.showExpenseSummary) {
+        activeJournalDay = JOURNAL_EXPENSES_DAY;
+        activeSubPageIndex = 0;
+      }
+      app().saveState();
+      render();
+    });
+
+    // Cover Hero Photo Upload (auto-compress <=1600px / <=300KB into IndexedDB + Cloud Sync)
+    document.getElementById('journal-cover-photo-input')?.addEventListener('change', async (e) => {
+      const file = (e.target.files || [])[0];
+      e.target.value = '';
+      if (!file || !file.type.startsWith('image/')) return;
+      const trip = app().getState();
+      if (!trip.journal) trip.journal = { days: {} };
+      try {
+        // Delete previous owned cover photo if any
+        if (trip.journal.coverPhotoRef && !trip.journal.coverPhotoFromDay && window.TravelStorage) {
+          await window.TravelStorage.deleteImage(trip.journal.coverPhotoRef);
+        }
+        const photoId = app().uid('cov');
+        const blob = await window.TravelStorage.compressImageToBlob(file, {
+          maxEdge: 1600,
+          targetBytes: 300 * 1024,
+        });
+        const saved = await window.TravelStorage.saveImage(trip.id, photoId, blob, 'journal_cover');
+        trip.journal.coverPhotoRef = saved.key;
+        trip.journal.coverPhotoFallback = !saved.storedInIdb && saved.fallbackDataUrl ? saved.fallbackDataUrl : '';
+        trip.journal.coverPhotoFromDay = false;
+        trip.journal.showCover = true;
+        activeJournalDay = 0;
+        activeSubPageIndex = 0;
+        app().saveState();
+        render();
+        app().refreshStorageWarning?.();
+        app().showToast('已更新手帳封面主圖！', 'success');
+      } catch (err) {
+        console.error('上傳封面主圖失敗：', err);
+        app().showToast('封面主圖處理失敗，請嘗試其他圖片', 'error');
+      }
+    });
+
+    // Pick Cover Hero Photo from Existing Day Polaroids
+    document.getElementById('btn-journal-pick-cover-from-photos')?.addEventListener('click', () => {
+      const strip = document.getElementById('journal-cover-photo-picker-strip');
+      if (!strip) return;
+      const willOpen = strip.classList.contains('hidden');
+      if (!willOpen) {
+        strip.classList.add('hidden');
+        return;
+      }
+      const photos = collectAllTripJournalPhotos();
+      if (photos.length === 0) {
+        app().showToast('尚未上傳任何每日拍立得照片', 'info');
+        return;
+      }
+      strip.innerHTML = photos
+        .slice(0, 12)
+        .map((p, idx) => {
+          const refAttr = p.imageRef ? `data-idb-ref="${app().escapeHtml(p.imageRef)}"` : '';
+          const fbAttr = p.dataUrl ? `data-fallback-src="${app().escapeHtml(p.dataUrl)}"` : '';
+          const srcAttr = !p.imageRef && p.dataUrl ? `src="${app().escapeHtml(p.dataUrl)}"` : '';
+          return `
+            <button
+              type="button"
+              data-pick-cover-idx="${idx}"
+              title="Day ${p.dayNum}${p.caption ? ` · ${app().escapeHtml(p.caption)}` : ''}"
+              class="relative aspect-square rounded-lg overflow-hidden border border-cream-300 hover:border-forest-sage bg-cream-200 transition-colors"
+            >
+              <img ${refAttr} ${fbAttr} ${srcAttr} alt="Day ${p.dayNum}" class="w-full h-full object-cover ${p.imageRef ? 'opacity-0' : ''} transition-opacity" />
+              <span class="absolute bottom-0.5 right-0.5 px-1 rounded bg-black/55 text-white text-[9px] font-mono">D${p.dayNum}</span>
+            </button>
+          `;
+        })
+        .join('');
+      strip.classList.remove('hidden');
+      hydrateImagesInContainer(strip);
+    });
+
+    document.getElementById('journal-cover-photo-picker-strip')?.addEventListener('click', async (e) => {
+      const btn = e.target.closest('[data-pick-cover-idx]');
+      if (!btn) return;
+      const idx = Number(btn.dataset.pickCoverIdx);
+      const photos = collectAllTripJournalPhotos();
+      const chosen = photos[idx];
+      if (!chosen) return;
+      const trip = app().getState();
+      if (!trip.journal) trip.journal = { days: {} };
+      if (trip.journal.coverPhotoRef && !trip.journal.coverPhotoFromDay && window.TravelStorage) {
+        await window.TravelStorage.deleteImage(trip.journal.coverPhotoRef);
+      }
+      trip.journal.coverPhotoRef = chosen.imageRef || '';
+      trip.journal.coverPhotoFallback = chosen.dataUrl || '';
+      trip.journal.coverPhotoFromDay = true;
+      trip.journal.showCover = true;
+      activeJournalDay = 0;
+      activeSubPageIndex = 0;
+      document.getElementById('journal-cover-photo-picker-strip')?.classList.add('hidden');
+      app().saveState();
+      render();
+      app().showToast(`已套用 Day ${chosen.dayNum} 照片為封面主圖！`, 'success');
+    });
+
+    // Remove Cover Hero Photo
+    document.getElementById('btn-journal-remove-cover-photo')?.addEventListener('click', async () => {
+      const trip = app().getState();
+      if (!trip.journal) return;
+      if (trip.journal.coverPhotoRef && !trip.journal.coverPhotoFromDay && window.TravelStorage) {
+        await window.TravelStorage.deleteImage(trip.journal.coverPhotoRef);
+      }
+      trip.journal.coverPhotoRef = '';
+      trip.journal.coverPhotoFallback = '';
+      trip.journal.coverPhotoFromDay = false;
+      app().saveState();
+      render();
+      app().refreshStorageWarning?.();
+      app().showToast('已移除封面主圖', 'info');
     });
 
     const showTransitToggle = document.getElementById('journal-show-transit-toggle');
@@ -2849,10 +3614,24 @@
       const state = app().getState();
       if (!state.journal) state.journal = { theme: 'japanese', palette: 'sage', customColor: '#6B8E78', font: 'default', days: {} };
       state.journal.mode = mode;
+      if (mode === 'guide') {
+        state.journal.showOverview = true;
+        state.journal.showExpenseSummary = false;
+        if (activeJournalDay === JOURNAL_EXPENSES_DAY) activeJournalDay = JOURNAL_OVERVIEW_DAY;
+      } else {
+        state.journal.showOverview = false;
+        state.journal.showExpenseSummary = true;
+        if (activeJournalDay === JOURNAL_OVERVIEW_DAY) activeJournalDay = 1;
+      }
       activeSubPageIndex = 0;
       app().saveState();
       render();
-      app().showToast(mode === 'guide' ? '已切換為「行前攻略版」' : '已切換為「旅後紀念版」', 'info');
+      app().showToast(
+        mode === 'guide'
+          ? '已切換為「行前攻略版」（自動開啟行前總覽頁）'
+          : '已切換為「旅後紀念版」（自動開啟旅費封底頁）',
+        'info'
+      );
     });
 
     // Density Toggle: Standard vs Compact
