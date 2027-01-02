@@ -941,6 +941,37 @@ body.is-spot-dragging {
   font-weight: 600;
 }
 
+/* Compact Density Mode for Journal Pages & Print Sheets */
+.journal-density-compact .journal-page-inner {
+  padding: 20px 24px 16px;
+}
+
+.journal-density-compact header {
+  padding-bottom: 10px !important;
+  margin-bottom: 8px !important;
+}
+
+.journal-density-compact .journal-page-body .space-y-4 > :not([hidden]) ~ :not([hidden]),
+.journal-density-compact .journal-page-body .space-y-3\.5 > :not([hidden]) ~ :not([hidden]) {
+  margin-top: 0.55rem !important;
+}
+
+.journal-density-compact .journal-page-body p {
+  font-size: 0.78rem !important;
+  line-height: 1.42 !important;
+  padding-top: 0.3rem !important;
+  padding-bottom: 0.3rem !important;
+}
+
+.journal-density-compact .vintage-scrap-card {
+  padding: 0.55rem 0.75rem !important;
+}
+
+.journal-density-compact .journal-page-footer {
+  padding-top: 8px !important;
+  margin-top: 10px !important;
+}
+
 /* Sticky Left Journal Editor: keeps controls comfortably accessible on Desktop & iPad Landscape */
 @media (min-width: 1024px) {
   #journal-toolbox-panel {

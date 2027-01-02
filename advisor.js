@@ -5,6 +5,17 @@
     return window.TravelApp;
   }
 
+  function findExistingSpotDay(placeName) {
+    const trip = app()?.getState?.();
+    if (!trip || !Array.isArray(trip.itinerary) || !placeName) return null;
+    const norm = String(placeName).trim().toLowerCase();
+    const hit = trip.itinerary.find((s) => {
+      const sn = String(s.name || '').trim().toLowerCase();
+      return sn === norm || (norm.length >= 3 && sn.includes(norm));
+    });
+    return hit ? Number(hit.day) || 1 : null;
+  }
+
   // ==================== KEYLESS EXTERNAL AI IMPORT HELPER ====================
   const AI_WEEKDAY_LABELS = ['週日', '週一', '週二', '週三', '週四', '週五', '週六'];
   let aiPromptMode = 'plan'; // 'plan' | 'convert'
