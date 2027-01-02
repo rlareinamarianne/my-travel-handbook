@@ -18,10 +18,13 @@
   };
 
   const LAST_EXPENSE_PREFS_KEY = 'travel_handbook_last_expense_prefs_v1';
+  const POOL_PAYER_ID = '__POOL__';
 
   let expenseFareCalcMode = 'same';
   let expenseFareCalcRule = 'general';
   let hasUserPickedExpenseCategory = false;
+  let expenseScopeFilter = 'all'; // 'all' | 'shared' | 'personal'
+  let expenseCustomParticipants = new Set();
 
   function loadLastExpensePrefs(tripId) {
     if (!tripId) return null;
@@ -35,20 +38,219 @@
     }
   }
 
-  function saveLastExpensePrefs(tripId, { method = '', currency = '' } = {}) {
+  function saveLastExpensePrefs(tripId, { method = '', currency = '', payer = '' } = {}) {
     if (!tripId) return;
     try {
       const raw = localStorage.getItem(LAST_EXPENSE_PREFS_KEY);
       const parsed = raw ? JSON.parse(raw) : {};
       const storeObj = parsed && typeof parsed === 'object' ? parsed : {};
+      const prev = storeObj[tripId] || {};
       storeObj[tripId] = {
-        method: String(method || '').trim(),
-        currency: String(currency || '').trim(),
+        method: String(method || prev.method || '').trim(),
+        currency: String(currency || prev.currency || '').trim(),
+        payer: String(payer || prev.payer || '').trim(),
       };
       localStorage.setItem(LAST_EXPENSE_PREFS_KEY, JSON.stringify(storeObj));
     } catch {
       // Ignore storage quota/private mode errors
     }
+  }
+
+  function getTripMemberNames(trip) {
+    const a = app();
+    const travelers = a ? a.normalizeTripTravelers(trip) : { total: 1 };
+    const total = Math.max(1, Math.min(20, Number(travelers.total) || 1));
+    const saved = Array.isArray(trip?.travelerNames) ? trip.travelerNames : [];
+    const result = [];
+    const used = new Set();
+    for (let i = 0; i < total; i++) {
+      let name = String(saved[i] || '').trim();
+      if (!name) name = i === 0 ? '我' : `旅伴 ${i + 1}`;
+      let unique = name;
+      let suffix = 2;
+      while (used.has(unique)) {
+        unique = `${name}${suffix++}`;
+      }
+      used.add(unique);
+      result.push(unique);
+    }
+    return result;
+  }
+
+  function normalizeExpenseSplit(item, members) {
+    const list = Array.isArray(members) && members.length > 0 ? members : ['我'];
+    const rawPayer = String(item?.payer || '').trim();
+    const payer =
+      rawPayer === POOL_PAYER_ID
+        ? POOL_PAYER_ID
+        : list.includes(rawPayer)
+          ? rawPayer
+          : list[0];
+
+    const rawMode = String(item?.splitMode || '').trim();
+    const splitMode = rawMode === 'personal' || rawMode === 'custom' ? rawMode : 'equal';
+
+    let splitAmong = list.slice();
+    if (splitMode === 'personal') {
+      splitAmong = [payer === POOL_PAYER_ID ? list[0] : payer];
+    } else if (splitMode === 'custom') {
+      const valid = Array.isArray(item?.splitAmong)
+        ? item.splitAmong.filter((m) => list.includes(m))
+        : [];
+      splitAmong = valid.length > 0 ? Array.from(new Set(valid)) : list.slice();
+    }
+    return { payer, splitMode, splitAmong };
+  }
+
+  function computeTripSettlement(trip) {
+    const a = app();
+    const members = getTripMemberNames(trip);
+    const home = a ? a.getHomeCurrency() : 'MOP';
+    const isZeroDecimal = ['JPY', 'KRW', 'VND', 'TWD'].includes(home);
+    const roundVal = (n) => (isZeroDecimal ? Math.round(n) : Math.round(n * 100) / 100);
+    const eps = isZeroDecimal ? 1 : 0.05;
+
+    const paidMap = new Map(members.map((m) => [m, 0]));
+    const owedMap = new Map(members.map((m) => [m, 0]));
+    const personalMap = new Map(members.map((m) => [m, 0]));
+    let sharedTotalHome = 0;
+    let personalTotalHome = 0;
+    let poolPaidHome = 0;
+
+    for (const item of Array.isArray(trip?.expenses) ? trip.expenses : []) {
+      const homeVal = a ? a.getExpenseInHomeCurrency(item) : Number(item?.amount) || 0;
+      if (!(homeVal > 0)) continue;
+      const { payer, splitMode, splitAmong } = normalizeExpenseSplit(item, members);
+
+      if (splitMode === 'personal') {
+        personalTotalHome += homeVal;
+        const owner = payer === POOL_PAYER_ID ? members[0] : payer;
+        personalMap.set(owner, (personalMap.get(owner) || 0) + homeVal);
+        continue;
+      }
+
+      sharedTotalHome += homeVal;
+      if (payer === POOL_PAYER_ID) {
+        poolPaidHome += homeVal;
+        continue;
+      }
+
+      paidMap.set(payer, (paidMap.get(payer) || 0) + homeVal);
+      const participants = splitAmong.length > 0 ? splitAmong : members;
+      const perShare = homeVal / participants.length;
+      for (const m of participants) {
+        owedMap.set(m, (owedMap.get(m) || 0) + perShare);
+      }
+    }
+
+    const balances = members.map((name) => {
+      const paid = paidMap.get(name) || 0;
+      const owed = owedMap.get(name) || 0;
+      const personal = personalMap.get(name) || 0;
+      return {
+        name,
+        paidHome: roundVal(paid),
+        owedHome: roundVal(owed),
+        personalHome: roundVal(personal),
+        netHome: roundVal(paid - owed),
+      };
+    });
+
+    // Minimum-transfer greedy settlement (debtors pay creditors)
+    const creditors = balances
+      .filter((b) => b.netHome > eps)
+      .map((b) => ({ name: b.name, remain: b.netHome }))
+      .sort((x, y) => y.remain - x.remain);
+    const debtors = balances
+      .filter((b) => b.netHome < -eps)
+      .map((b) => ({ name: b.name, remain: -b.netHome }))
+      .sort((x, y) => y.remain - x.remain);
+
+    const transfers = [];
+    let ci = 0;
+    let di = 0;
+    while (ci < creditors.length && di < debtors.length) {
+      const cred = creditors[ci];
+      const debt = debtors[di];
+      const amt = roundVal(Math.min(cred.remain, debt.remain));
+      if (amt >= eps) {
+        transfers.push({ from: debt.name, to: cred.name, amount: amt });
+      }
+      cred.remain = roundVal(cred.remain - amt);
+      debt.remain = roundVal(debt.remain - amt);
+      if (cred.remain < eps) ci++;
+      if (debt.remain < eps) di++;
+    }
+
+    return {
+      members,
+      balances,
+      transfers,
+      sharedTotalHome: roundVal(sharedTotalHome),
+      personalTotalHome: roundVal(personalTotalHome),
+      poolPaidHome: roundVal(poolPaidHome),
+    };
+  }
+
+  function renameTripMembers(trip, rawNames) {
+    if (!trip || !Array.isArray(rawNames)) return false;
+    const oldNames = getTripMemberNames(trip);
+    const nextNames = [];
+    const used = new Set();
+    for (let i = 0; i < oldNames.length; i++) {
+      let clean = String(rawNames[i] || '').trim().slice(0, 16);
+      if (!clean) clean = i === 0 ? '我' : `旅伴 ${i + 1}`;
+      let unique = clean;
+      let suffix = 2;
+      while (used.has(unique)) {
+        unique = `${clean}${suffix++}`;
+      }
+      used.add(unique);
+      nextNames.push(unique);
+    }
+
+    const renameMap = new Map();
+    oldNames.forEach((oldN, idx) => {
+      if (oldN !== nextNames[idx]) renameMap.set(oldN, nextNames[idx]);
+    });
+
+    trip.travelerNames = nextNames;
+    if (renameMap.size > 0 && Array.isArray(trip.expenses)) {
+      for (const exp of trip.expenses) {
+        if (exp.payer && renameMap.has(exp.payer)) {
+          exp.payer = renameMap.get(exp.payer);
+        }
+        if (Array.isArray(exp.splitAmong)) {
+          exp.splitAmong = exp.splitAmong.map((m) => renameMap.get(m) || m);
+        }
+      }
+    }
+    return true;
+  }
+
+  function getDefaultExpenseDate(trip) {
+    const a = app();
+    const todayIso = a ? a.formatDateInput(new Date()) : '';
+    const startIso = String(trip?.startDate || '').trim();
+    const endIso = String(trip?.endDate || startIso).trim();
+    if (todayIso && startIso && endIso && todayIso >= startIso && todayIso <= endIso) {
+      return todayIso;
+    }
+    const activeDay = a?.getActiveDay?.() || 1;
+    const activeDayIso = a?.getIsoDateForDay?.(activeDay, trip);
+    if (activeDayIso) return activeDayIso;
+    return startIso || todayIso;
+  }
+
+  function getDayNumberForIsoDate(trip, isoDate) {
+    const startIso = String(trip?.startDate || '').trim();
+    if (!startIso || !/^\d{4}-\d{2}-\d{2}$/.test(String(isoDate || ''))) return null;
+    const s = new Date(`${startIso}T12:00:00`);
+    const t = new Date(`${isoDate}T12:00:00`);
+    if (Number.isNaN(s.getTime()) || Number.isNaN(t.getTime())) return null;
+    const diff = Math.round((t.getTime() - s.getTime()) / 86400000) + 1;
+    const totalDays = app()?.getTripDays?.() || 1;
+    return diff >= 1 && diff <= totalDays ? diff : null;
   }
 
   function normalizeArithmeticInput(rawExpr) {
@@ -219,6 +421,207 @@
     previewEl.classList.add('hidden');
   }
 
+  function renderQuickCurrencyPills() {
+    const a = app();
+    if (!a) return;
+    const container = document.getElementById('expense-quick-currency-pills');
+    const expCurSel = document.getElementById('expense-currency');
+    if (!container || !expCurSel) return;
+    const CURRENCIES = a.CURRENCIES || {};
+    const home = a.getHomeCurrency();
+    const local = a.getLocalCurrency();
+    const activeCur = expCurSel.value || local;
+
+    const candidates = [local, home];
+    if (home === 'MOP' && local !== 'HKD') candidates.push('HKD');
+    else if (home === 'HKD' && local !== 'MOP') candidates.push('MOP');
+    const unique = Array.from(new Set(candidates.filter((c) => CURRENCIES[c])));
+    if (unique.length < 2) {
+      container.innerHTML = '';
+      container.classList.add('hidden');
+      return;
+    }
+    container.classList.remove('hidden');
+    container.innerHTML = unique
+      .map((code) => {
+        const isActive = code === activeCur;
+        return `
+          <button
+            type="button"
+            data-quick-currency="${a.escapeHtml(code)}"
+            class="px-2 py-1 rounded-lg text-[11px] font-semibold transition-colors ${
+              isActive
+                ? 'bg-forest-sage text-white shadow-xs'
+                : 'bg-cream-100 text-ink-muted border border-cream-300/85 hover:bg-cream-200 hover:text-ink'
+            }"
+          >
+            ${a.escapeHtml(code)}
+          </button>
+        `;
+      })
+      .join('');
+  }
+
+  function renderSplitFormControls(trip, { forceReset = false, presetPayer = '', presetMode = '', presetParticipants = null } = {}) {
+    const a = app();
+    if (!a) return;
+    const travelers = a.normalizeTripTravelers(trip);
+    const splitRow = document.getElementById('expense-split-row');
+    if (!splitRow) return;
+    if (travelers.total <= 1) {
+      splitRow.classList.add('hidden');
+      return;
+    }
+    splitRow.classList.remove('hidden');
+
+    const members = getTripMemberNames(trip);
+    const payerSel = document.getElementById('expense-payer');
+    const modeSel = document.getElementById('expense-split-mode');
+    const partWrap = document.getElementById('expense-split-participants-wrap');
+    const partList = document.getElementById('expense-split-participants');
+
+    if (payerSel) {
+      const prevPayer = payerSel.value;
+      const savedPrefs = loadLastExpensePrefs(trip.id);
+      const opts = members.map((m) => `<option value="${a.escapeHtml(m)}">${a.escapeHtml(m)}</option>`);
+      opts.push(`<option value="${POOL_PAYER_ID}">公費池</option>`);
+      payerSel.innerHTML = opts.join('');
+
+      const targetPayer =
+        presetPayer ||
+        (!forceReset && prevPayer && (prevPayer === POOL_PAYER_ID || members.includes(prevPayer))
+          ? prevPayer
+          : savedPrefs?.payer && (savedPrefs.payer === POOL_PAYER_ID || members.includes(savedPrefs.payer))
+            ? savedPrefs.payer
+            : members[0]);
+      payerSel.value = targetPayer;
+    }
+
+    if (modeSel && (forceReset || presetMode)) {
+      modeSel.value = presetMode === 'personal' || presetMode === 'custom' ? presetMode : 'equal';
+    }
+
+    if (Array.isArray(presetParticipants) && presetParticipants.length > 0) {
+      expenseCustomParticipants = new Set(presetParticipants.filter((m) => members.includes(m)));
+    } else if (forceReset || expenseCustomParticipants.size === 0) {
+      expenseCustomParticipants = new Set(members);
+    } else {
+      const valid = Array.from(expenseCustomParticipants).filter((m) => members.includes(m));
+      expenseCustomParticipants = new Set(valid.length > 0 ? valid : members);
+    }
+
+    const activeMode = modeSel?.value || 'equal';
+    if (partWrap) {
+      partWrap.classList.toggle('hidden', activeMode !== 'custom');
+    }
+    if (partList) {
+      partList.innerHTML = members
+        .map((m) => {
+          const checked = expenseCustomParticipants.has(m);
+          return `
+            <button
+              type="button"
+              data-split-member="${a.escapeHtml(m)}"
+              aria-pressed="${checked ? 'true' : 'false'}"
+              class="px-2.5 py-1 rounded-full text-[11px] font-medium border transition-colors ${
+                checked
+                  ? 'bg-forest-sage text-white border-forest-sage shadow-xs'
+                  : 'bg-cream-50 text-ink-muted border-cream-300 hover:border-forest-sage/50 hover:text-ink'
+              }"
+            >
+              ${checked ? '✓ ' : ''}${a.escapeHtml(m)}
+            </button>
+          `;
+        })
+        .join('');
+    }
+  }
+
+  function renderSettlementCard(trip) {
+    const a = app();
+    if (!a) return;
+    const card = document.getElementById('expense-settlement-card');
+    if (!card) return;
+    const travelers = a.normalizeTripTravelers(trip);
+    if (travelers.total <= 1) {
+      card.classList.add('hidden');
+      return;
+    }
+    card.classList.remove('hidden');
+
+    const home = a.getHomeCurrency();
+    const settlement = computeTripSettlement(trip);
+    const overviewEl = document.getElementById('expense-settlement-overview');
+    const balancesEl = document.getElementById('expense-member-balances');
+    const transfersEl = document.getElementById('expense-settlement-transfers');
+
+    if (overviewEl) {
+      const bits = [];
+      bits.push(`合攤 ${a.formatShortAmount(settlement.sharedTotalHome, home)}`);
+      if (settlement.personalTotalHome > 0) {
+        bits.push(`個人不計攤 ${a.formatShortAmount(settlement.personalTotalHome, home)}`);
+      }
+      if (settlement.poolPaidHome > 0) {
+        bits.push(`公費池直付 ${a.formatShortAmount(settlement.poolPaidHome, home)}`);
+      }
+      overviewEl.textContent = bits.join(' · ');
+    }
+
+    if (balancesEl) {
+      balancesEl.innerHTML = settlement.balances
+        .map((b) => {
+          const isPositive = b.netHome > 0.04;
+          const isNegative = b.netHome < -0.04;
+          const netLabel = isPositive
+            ? `應收 +${a.formatShortAmount(b.netHome, home)}`
+            : isNegative
+              ? `應付 ${a.formatShortAmount(Math.abs(b.netHome), home)}`
+              : '已結平';
+          const netClass = isPositive
+            ? 'text-forest-sage-dark'
+            : isNegative
+              ? 'text-forest-rose-dark'
+              : 'text-ink-muted';
+          return `
+            <div class="rounded-2xl bg-cream-100/85 border border-cream-200 px-3 py-2.5 space-y-1 min-w-0">
+              <div class="flex items-center justify-between gap-1">
+                <span class="text-xs font-semibold text-ink truncate">${a.escapeHtml(b.name)}</span>
+                <span class="num-display text-[11px] font-semibold ${netClass} whitespace-nowrap">${a.escapeHtml(netLabel)}</span>
+              </div>
+              <div class="num-display text-[10px] text-ink-muted leading-snug">
+                墊付 ${a.escapeHtml(a.formatShortAmount(b.paidHome, home))} · 應攤 ${a.escapeHtml(a.formatShortAmount(b.owedHome, home))}${
+                  b.personalHome > 0 ? ` · 個人 ${a.escapeHtml(a.formatShortAmount(b.personalHome, home))}` : ''
+                }
+              </div>
+            </div>
+          `;
+        })
+        .join('');
+    }
+
+    if (transfersEl) {
+      if (settlement.transfers.length === 0) {
+        transfersEl.innerHTML =
+          '<div class="font-medium text-forest-sage-dark">✓ 目前合攤帳目已結清，無需額外轉帳。</div>';
+      } else {
+        const rows = settlement.transfers
+          .map(
+            (t) => `
+              <div class="flex flex-wrap items-center justify-between gap-1">
+                <span class="font-medium text-ink">${a.escapeHtml(t.from)} <span class="text-forest-sage-dark font-bold">→</span> ${a.escapeHtml(t.to)}</span>
+                <span class="num-display font-bold text-forest-sage-dark whitespace-nowrap">${a.escapeHtml(a.formatShortAmount(t.amount, home))}</span>
+              </div>
+            `
+          )
+          .join('');
+        transfersEl.innerHTML = `
+          <div class="text-[11px] font-semibold text-forest-sage-dark mb-1">💡 最少轉帳結算建議（共 ${settlement.transfers.length} 筆）</div>
+          <div class="space-y-1">${rows}</div>
+        `;
+      }
+    }
+  }
+
   function renderCurrencyControls() {
     const a = app();
     if (!a) return;
@@ -252,7 +655,7 @@
         ? `幣別：${home} ${CURRENCIES[home]?.name || ''}`
         : `1 ${local} ≈ ${rate} ${home}`;
     }
-    if (budgetLabel) budgetLabel.textContent = '旅費預算';
+    if (budgetLabel) budgetLabel.textContent = `旅費預算 (${home})`;
     if (resetRateBtn) {
       resetRateBtn.classList.toggle('hidden', isSameCurrency);
     }
@@ -282,8 +685,6 @@
       }
     }
 
-    // Sync expense form currency selector: auto-default to active trip's defaultCurrency on trip/currency change,
-    // while keeping all currencies available for single-expense manual override without touching historical records
     const expCurSel = document.getElementById('expense-currency');
     if (expCurSel) {
       const prevVal = expCurSel.value;
@@ -330,6 +731,8 @@
       }
     }
 
+    renderQuickCurrencyPills();
+    renderSplitFormControls(trip);
     updateQuickConvertDisplay();
     updateExpenseFormPreview();
   }
@@ -347,8 +750,12 @@
     const local = a.getLocalCurrency();
     const totalHome = trip.expenses.reduce((sum, e) => sum + a.getExpenseInHomeCurrency(e), 0);
     const budget = Number(trip.budget) || 0;
+    const travelers = a.normalizeTripTravelers(trip);
+    const members = getTripMemberNames(trip);
+    const isMultiTraveler = travelers.total > 1;
+    const settlement = isMultiTraveler ? computeTripSettlement(trip) : null;
 
-    // Group expenses strictly by their recorded currency (never mix MOP/HKD raw numbers into local currency!)
+    // Group expenses strictly by their recorded currency
     const byCurrency = new Map();
     for (const item of trip.expenses) {
       const code = CURRENCIES[item.currency] ? item.currency : local;
@@ -368,7 +775,6 @@
     const finalTotalBoxEl = document.getElementById('expense-final-total-box');
     const finalTotalLabelEl = document.getElementById('expense-final-total-label');
 
-    // Section 2: Other currencies / pre-trip bookings (home currency, MOP, HKD, etc., kept separate from local currency sum)
     const otherCodes = Array.from(byCurrency.keys())
       .filter((c) => c !== local)
       .sort((aCode, bCode) => {
@@ -381,7 +787,6 @@
         return aCode.localeCompare(bCode);
       });
 
-    // 同幣別且無混用其他外幣時，隱藏重複的綠色折合方塊，只保留單一清晰的總支出顯示
     const isSameCurrencySingle = local === home && otherCodes.length === 0;
 
     if (primaryLabelEl) {
@@ -441,14 +846,15 @@
       }
     }
 
-    // Section 3: Final Trip Total in Home Currency
     document.getElementById('expense-total-display').textContent = a.formatShortAmount(totalHome, home);
     document.getElementById('expense-count-badge').textContent = `共 ${trip.expenses.length} 筆紀錄`;
 
-    const travelers = a.normalizeTripTravelers(trip);
     const perPersonEl = document.getElementById('expense-per-person-badge');
     if (perPersonEl) {
-      if (travelers.total > 1 && totalHome > 0) {
+      if (isMultiTraveler && settlement && settlement.sharedTotalHome > 0) {
+        perPersonEl.textContent = `· 合攤人均 ${a.formatShortAmount(settlement.sharedTotalHome / travelers.total, home)} / 人`;
+        perPersonEl.classList.remove('hidden');
+      } else if (isMultiTraveler && totalHome > 0) {
         perPersonEl.textContent = `· 人均約 ${a.formatShortAmount(totalHome / travelers.total, home)} / 人`;
         perPersonEl.classList.remove('hidden');
       } else {
@@ -489,6 +895,7 @@
     const bar = document.getElementById('budget-progress-bar');
     const remainingText = document.getElementById('budget-remaining-text');
     const statusLabel = document.getElementById('budget-status-label');
+    const paceHintEl = document.getElementById('budget-pace-hint');
 
     if (budget > 0) {
       const ratio = Math.min(Math.round((totalHome / budget) * 100), 100);
@@ -505,15 +912,48 @@
         remainingText.textContent = `超支 ${a.formatShortAmount(Math.abs(diff), home)}`;
         remainingText.className = 'num-display font-medium text-forest-rose-dark whitespace-nowrap';
       }
+
+      if (paceHintEl) {
+        const totalDays = Math.max(1, a.getTripDays());
+        const todayIso = a.formatDateInput(new Date());
+        const startIso = String(trip.startDate || '');
+        const endIso = String(trip.endDate || startIso);
+        let remainingDays = totalDays;
+        let elapsedDays = Math.max(1, new Set(trip.expenses.map((e) => e.date).filter(Boolean)).size);
+        if (startIso && endIso && todayIso >= startIso && todayIso <= endIso) {
+          const dayToday = getDayNumberForIsoDate(trip, todayIso) || 1;
+          elapsedDays = dayToday;
+          remainingDays = Math.max(1, totalDays - dayToday + 1);
+        }
+        const paceBits = [];
+        if (totalHome > 0) {
+          paceBits.push(`日均已花 ${a.formatShortAmount(totalHome / elapsedDays, home)}`);
+        }
+        if (diff > 0) {
+          paceBits.push(`餘下 ${remainingDays} 天建議日花 ${a.formatShortAmount(diff / remainingDays, home)}`);
+        }
+        if (isMultiTraveler) {
+          paceBits.push(`人均預算 ${a.formatShortAmount(budget / travelers.total, home)}`);
+        }
+        if (paceBits.length > 0) {
+          paceHintEl.textContent = paceBits.join(' · ');
+          paceHintEl.classList.remove('hidden');
+        } else {
+          paceHintEl.classList.add('hidden');
+        }
+      }
     } else {
       bar.style.width = '0%';
       statusLabel.textContent = '尚未設定預算';
       remainingText.textContent = '可於右上方設定預算上限';
       remainingText.className = 'text-ink-light';
+      if (paceHintEl) paceHintEl.classList.add('hidden');
     }
 
-    // Category Breakdown: Default to Local Currency (never mixing other currencies' raw numbers),
-    // with 1-click toggle to All-in-Home view
+    // Multi-Traveler Settlement Card
+    renderSettlementCard(trip);
+
+    // Category Breakdown
     const modeToggle = document.getElementById('expense-breakdown-mode-toggle');
     const btnLocal = document.getElementById('btn-breakdown-local');
     const btnMop = document.getElementById('btn-breakdown-mop');
@@ -592,7 +1032,20 @@
       })
       .join('');
 
-    // Filter Pills
+    // Scope Filter Pills (Multi-Traveler Only)
+    const scopeBar = document.getElementById('expense-scope-filter-pills');
+    if (scopeBar) {
+      scopeBar.classList.toggle('hidden', !isMultiTraveler);
+      if (!isMultiTraveler) expenseScopeFilter = 'all';
+      scopeBar.querySelectorAll('[data-expense-scope]').forEach((btn) => {
+        const active = btn.dataset.expenseScope === expenseScopeFilter;
+        btn.className = active
+          ? 'px-2.5 py-1 rounded-lg font-medium bg-cream-50 text-ink shadow-xs transition-colors'
+          : 'px-2.5 py-1 rounded-lg font-medium text-ink-muted hover:text-ink transition-colors';
+      });
+    }
+
+    // Category Filter Pills
     const filterOptions = ['全部', ...categories];
     document.getElementById('expense-filter-pills').innerHTML = filterOptions
       .map((cat) => {
@@ -613,92 +1066,134 @@
       })
       .join('');
 
-    // Expense List
+    // Expense List (Date-Grouped with Daily Subtotals)
     const listEl = document.getElementById('expense-list-container');
-    const filtered = (
-      uiState.expenseFilter === '全部'
-        ? trip.expenses
-        : trip.expenses.filter((e) => e.category === uiState.expenseFilter)
-    )
+    const filtered = trip.expenses
+      .filter((e) => {
+        if (uiState.expenseFilter !== '全部' && e.category !== uiState.expenseFilter) return false;
+        if (isMultiTraveler && expenseScopeFilter !== 'all') {
+          const { splitMode } = normalizeExpenseSplit(e, members);
+          if (expenseScopeFilter === 'personal' && splitMode !== 'personal') return false;
+          if (expenseScopeFilter === 'shared' && splitMode === 'personal') return false;
+        }
+        return true;
+      })
       .slice()
       .sort((aItem, bItem) => (bItem.date || '').localeCompare(aItem.date || ''));
 
     if (filtered.length === 0) {
       listEl.innerHTML = `
         <div class="py-10 text-center text-sm text-ink-muted">
-          尚無旅費紀錄，開始記下旅途中的每一筆小確幸吧！
+          ${trip.expenses.length === 0 ? '尚無旅費紀錄，開始記下旅途中的每一筆小確幸吧！' : '目前篩選條件下沒有符合的旅費紀錄'}
         </div>
       `;
       return;
     }
 
-    listEl.innerHTML = filtered
-      .map((item) => {
-        const meta = EXPENSE_CATEGORIES[item.category] || EXPENSE_CATEGORIES['其他'];
-        const itemCur = CURRENCIES[item.currency] ? item.currency : local;
-        const convertedHome = a.getExpenseInHomeCurrency(item);
-        const isNotHome = itemCur !== home;
+    const groups = new Map();
+    for (const item of filtered) {
+      const dateKey = item.date || '未指定日期';
+      if (!groups.has(dateKey)) groups.set(dateKey, []);
+      groups.get(dateKey).push(item);
+    }
+
+    listEl.innerHTML = Array.from(groups.entries())
+      .map(([dateKey, items]) => {
+        const dayNum = getDayNumberForIsoDate(trip, dateKey);
+        const daySumHome = items.reduce((acc, it) => acc + a.getExpenseInHomeCurrency(it), 0);
+        const dayTitle = dayNum !== null ? `${dateKey} · Day ${dayNum}` : dateKey;
+
+        const rowsHtml = items
+          .map((item) => {
+            const meta = EXPENSE_CATEGORIES[item.category] || EXPENSE_CATEGORIES['其他'];
+            const itemCur = CURRENCIES[item.currency] ? item.currency : local;
+            const convertedHome = a.getExpenseInHomeCurrency(item);
+            const isNotHome = itemCur !== home;
+
+            let splitBadgeHtml = '';
+            if (isMultiTraveler) {
+              const { payer, splitMode, splitAmong } = normalizeExpenseSplit(item, members);
+              const payerText = payer === POOL_PAYER_ID ? '公費池' : `${payer}付`;
+              if (splitMode === 'personal') {
+                splitBadgeHtml = `<span class="text-[10px] px-1.5 py-0.5 rounded-full bg-cream-200 text-ink-muted">${a.escapeHtml(payer === POOL_PAYER_ID ? '個人' : `${payer} · 個人`)}</span>`;
+              } else if (splitMode === 'custom') {
+                splitBadgeHtml = `<span class="text-[10px] px-1.5 py-0.5 rounded-full bg-forest-sage-soft text-forest-sage-dark">${a.escapeHtml(`${payerText} · ${splitAmong.length}人分`)}</span>`;
+              } else {
+                splitBadgeHtml = `<span class="text-[10px] px-1.5 py-0.5 rounded-full bg-forest-sage-soft/75 text-forest-sage-dark">${a.escapeHtml(`${payerText} · 均分`)}</span>`;
+              }
+            }
+
+            return `
+              <div class="py-3 flex items-center justify-between gap-3 group">
+                <div class="flex items-center gap-3 min-w-0">
+                  <span class="w-2.5 h-2.5 rounded-full ${meta.color} shrink-0"></span>
+                  <div class="min-w-0">
+                    <div class="flex flex-wrap items-center gap-1.5">
+                      <span class="text-sm font-medium text-ink truncate">${a.escapeHtml(item.title)}</span>
+                      <span class="text-[11px] px-2 py-0.5 rounded-full ${meta.soft} ${meta.text}">
+                        ${a.escapeHtml(item.category)}
+                      </span>
+                      ${splitBadgeHtml}
+                    </div>
+                    <div class="text-xs text-ink-light mt-0.5 flex items-center gap-2">
+                      <span>${a.escapeHtml(item.method || '現金')}</span>
+                    </div>
+                  </div>
+                </div>
+
+                <div class="flex items-center gap-2 shrink-0 max-w-full min-w-0">
+                  <div class="text-right min-w-0">
+                    <div class="num-display text-base sm:text-lg font-bold text-ink leading-tight whitespace-nowrap">
+                      ${a.escapeHtml(itemCur === 'MOP' ? a.formatMopShort(item.amount) : a.formatMoney(item.amount, itemCur))}
+                      ${
+                        isNotHome
+                          ? `<span class="text-[10px] font-medium text-ink-light ml-0.5">${a.escapeHtml(itemCur)}</span>`
+                          : ''
+                      }
+                    </div>
+                    ${
+                      isNotHome
+                        ? `<div class="num-display text-[11px] text-ink-muted mt-0.5 break-words">折合約 ${a.escapeHtml(a.formatShortAmount(convertedHome, home))}</div>`
+                        : `<div class="text-[10px] text-ink-light mt-0.5">${a.escapeHtml(homeName)}結算</div>`
+                    }
+                  </div>
+                  <div class="flex items-center gap-0.5 sm:opacity-60 sm:group-hover:opacity-100 transition-opacity">
+                    <button
+                      type="button"
+                      data-edit-expense="${a.escapeHtml(item.id)}"
+                      title="編輯紀錄"
+                      class="p-1.5 rounded-lg text-ink-muted hover:text-ink hover:bg-cream-200 transition-colors"
+                    >
+                      <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                        <path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7" />
+                        <path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z" />
+                      </svg>
+                    </button>
+                    <button
+                      type="button"
+                      data-delete-expense="${a.escapeHtml(item.id)}"
+                      title="刪除紀錄"
+                      class="p-1.5 rounded-lg text-ink-muted hover:text-forest-rose-dark hover:bg-forest-rose-soft transition-colors"
+                    >
+                      <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                        <polyline points="3 6 5 6 21 6" />
+                        <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2" />
+                      </svg>
+                    </button>
+                  </div>
+                </div>
+              </div>
+            `;
+          })
+          .join('');
 
         return `
-          <div class="py-3.5 flex items-center justify-between gap-3 group">
-            <div class="flex items-center gap-3 min-w-0">
-              <span class="w-2.5 h-2.5 rounded-full ${meta.color} shrink-0"></span>
-              <div class="min-w-0">
-                <div class="flex flex-wrap items-center gap-2">
-                  <span class="text-sm font-medium text-ink truncate">${a.escapeHtml(item.title)}</span>
-                  <span class="text-[11px] px-2 py-0.5 rounded-full ${meta.soft} ${meta.text}">
-                    ${a.escapeHtml(item.category)}
-                  </span>
-                </div>
-                <div class="text-xs text-ink-light mt-0.5 flex items-center gap-2">
-                  <span>${a.escapeHtml(item.date || '')}</span>
-                  <span>·</span>
-                  <span>${a.escapeHtml(item.method || '現金')}</span>
-                </div>
-              </div>
+          <div class="rounded-2xl border border-cream-200/90 bg-cream-100/35 overflow-hidden">
+            <div class="px-3.5 py-2 bg-cream-100/90 border-b border-cream-200 flex flex-wrap items-center justify-between gap-2 text-xs">
+              <span class="font-semibold text-ink">${a.escapeHtml(dayTitle)} <span class="text-[11px] font-normal text-ink-muted">(${items.length} 筆)</span></span>
+              <span class="num-display font-semibold text-forest-sage-dark whitespace-nowrap">當日小計 ${a.escapeHtml(a.formatShortAmount(daySumHome, home))}</span>
             </div>
-
-            <div class="flex items-center gap-2 shrink-0 max-w-full min-w-0">
-              <div class="text-right min-w-0">
-                <div class="num-display text-base sm:text-lg font-bold text-ink leading-tight whitespace-nowrap">
-                  ${a.escapeHtml(itemCur === 'MOP' ? a.formatMopShort(item.amount) : a.formatMoney(item.amount, itemCur))}
-                  ${
-                    isNotHome
-                      ? `<span class="text-[10px] font-medium text-ink-light ml-0.5">${a.escapeHtml(itemCur)}</span>`
-                      : ''
-                  }
-                </div>
-                ${
-                  isNotHome
-                    ? `<div class="num-display text-[11px] text-ink-muted mt-0.5 break-words">折合約 ${a.escapeHtml(a.formatShortAmount(convertedHome, home))}</div>`
-                    : `<div class="text-[10px] text-ink-light mt-0.5">${a.escapeHtml(homeName)}結算</div>`
-                }
-              </div>
-              <div class="flex items-center gap-0.5 sm:opacity-60 sm:group-hover:opacity-100 transition-opacity">
-                <button
-                  type="button"
-                  data-edit-expense="${a.escapeHtml(item.id)}"
-                  title="編輯紀錄"
-                  class="p-1.5 rounded-lg text-ink-muted hover:text-ink hover:bg-cream-200 transition-colors"
-                >
-                  <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
-                    <path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7" />
-                    <path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z" />
-                  </svg>
-                </button>
-                <button
-                  type="button"
-                  data-delete-expense="${a.escapeHtml(item.id)}"
-                  title="刪除紀錄"
-                  class="p-1.5 rounded-lg text-ink-muted hover:text-forest-rose-dark hover:bg-forest-rose-soft transition-colors"
-                >
-                  <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
-                    <polyline points="3 6 5 6 21 6" />
-                    <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2" />
-                  </svg>
-                </button>
-              </div>
-            </div>
+            <div class="px-3.5 divide-y divide-cream-200/80">${rowsHtml}</div>
           </div>
         `;
       })
@@ -713,7 +1208,7 @@
     const editIdEl = document.getElementById('expense-edit-id');
     if (editIdEl) editIdEl.value = '';
     const dateEl = document.getElementById('expense-date');
-    if (dateEl) dateEl.value = trip.startDate || a.formatDateInput(new Date());
+    if (dateEl) dateEl.value = getDefaultExpenseDate(trip);
     const titleEl = document.getElementById('expense-title');
     if (titleEl) titleEl.value = '';
     const amtEl = document.getElementById('expense-amount');
@@ -731,6 +1226,8 @@
         methodSel.value = savedPrefs.method;
       }
     }
+    renderSplitFormControls(trip, { forceReset: true });
+    renderQuickCurrencyPills();
     const formTitleEl = document.getElementById('expense-form-title');
     if (formTitleEl) formTitleEl.textContent = '新增一筆旅費';
     const submitBtn = document.getElementById('btn-submit-expense');
@@ -771,11 +1268,12 @@
     }
 
     const lines = [];
+    const tripName = activeTrip.title || activeTrip.name || '旅程';
     const dateSpan =
       activeTrip.startDate && activeTrip.endDate
         ? `（${activeTrip.startDate} ～ ${activeTrip.endDate}）`
         : '';
-    lines.push(`💰 ${activeTrip.name || '旅程'}｜旅費結算摘要${dateSpan}`);
+    lines.push(`💰 ${tripName}｜旅費結算摘要${dateSpan}`);
     lines.push(`共 ${list.length} 筆支出`);
 
     const orderedCodes = Array.from(byCurrency.keys()).sort((c1, c2) => {
@@ -803,8 +1301,38 @@
     lines.push('');
     lines.push(`【總計（折合${homeName}）】${a.formatMoney(totalHome, home)}`);
     if (travelers.total > 1) {
-      const perPerson = totalHome / travelers.total;
-      lines.push(`👥 全團 ${travelers.total} 人 · 平均每人約 ${a.formatMoney(perPerson, home)}`);
+      const settlement = computeTripSettlement(activeTrip);
+      if (settlement.personalTotalHome > 0) {
+        lines.push(
+          `· 合攤公費：${a.formatMoney(settlement.sharedTotalHome, home)} ｜ 個人消費（不計攤）：${a.formatMoney(settlement.personalTotalHome, home)}`
+        );
+      }
+      if (settlement.sharedTotalHome > 0) {
+        const perPerson = settlement.sharedTotalHome / travelers.total;
+        lines.push(`👥 全團 ${travelers.total} 人 · 合攤人均約 ${a.formatMoney(perPerson, home)}`);
+      }
+      lines.push('');
+      lines.push('【成員墊付與應分攤】');
+      for (const b of settlement.balances) {
+        const netText =
+          b.netHome > 0.04
+            ? `應收 +${a.formatMoney(b.netHome, home)}`
+            : b.netHome < -0.04
+              ? `應付 ${a.formatMoney(Math.abs(b.netHome), home)}`
+              : '已結平';
+        lines.push(
+          `· ${b.name}：墊付 ${a.formatMoney(b.paidHome, home)} / 應攤 ${a.formatMoney(b.owedHome, home)}（${netText}）`
+        );
+      }
+      lines.push('');
+      lines.push('【建議轉帳結算】');
+      if (settlement.transfers.length === 0) {
+        lines.push('· 目前帳目已結清，無需轉帳');
+      } else {
+        for (const t of settlement.transfers) {
+          lines.push(`· ${t.from} → ${t.to}：${a.formatMoney(t.amount, home)}`);
+        }
+      }
     }
 
     const catEntries = Array.from(byCategoryHome.entries())
@@ -820,6 +1348,86 @@
     }
 
     return lines.join('\n');
+  }
+
+  function escapeCsvCell(val) {
+    let s = String(val ?? '');
+    if (/^[=+\-@]/.test(s)) s = `'${s}`;
+    if (/[",\r\n]/.test(s)) {
+      return `"${s.replace(/"/g, '""')}"`;
+    }
+    return s;
+  }
+
+  function buildExpensesCsv(trip = null) {
+    const a = app();
+    if (!a) return '';
+    const activeTrip = trip || a.getState();
+    const list = Array.isArray(activeTrip?.expenses) ? activeTrip.expenses : [];
+    if (list.length === 0) return '';
+    const home = a.getHomeCurrency();
+    const local = a.getLocalCurrency();
+    const CURRENCIES = a.CURRENCIES || {};
+    const members = getTripMemberNames(activeTrip);
+    const isMulti = members.length > 1;
+
+    const header = isMulti
+      ? ['日期', '項目說明', '分類', '金額', '幣別', `折合${home}`, '付款方式', '付款人', '分攤方式', '分攤成員']
+      : ['日期', '項目說明', '分類', '金額', '幣別', `折合${home}`, '付款方式'];
+
+    const sorted = list.slice().sort((x, y) => (x.date || '').localeCompare(y.date || ''));
+    const rows = [header.map(escapeCsvCell).join(',')];
+    for (const item of sorted) {
+      const code = CURRENCIES[item.currency] ? item.currency : local;
+      const homeVal = Math.round(a.getExpenseInHomeCurrency(item) * 100) / 100;
+      const catLabel = item.category === '住宿飯店' ? '酒店住宿' : item.category || '其他';
+      const base = [
+        item.date || '',
+        item.title || '',
+        catLabel,
+        Number(item.amount) || 0,
+        code,
+        homeVal,
+        item.method || '現金',
+      ];
+      if (isMulti) {
+        const { payer, splitMode, splitAmong } = normalizeExpenseSplit(item, members);
+        const payerLabel = payer === POOL_PAYER_ID ? '公費池' : payer;
+        const modeLabel = splitMode === 'personal' ? '個人消費' : splitMode === 'custom' ? '自選參與人' : '全員均分';
+        base.push(payerLabel, modeLabel, splitAmong.join('、'));
+      }
+      rows.push(base.map(escapeCsvCell).join(','));
+    }
+    return `\uFEFF${rows.join('\r\n')}`;
+  }
+
+  function exportExpensesCsv() {
+    const a = app();
+    if (!a) return;
+    const trip = a.getState();
+    const csv = buildExpensesCsv(trip);
+    if (!csv) {
+      a.showToast('目前尚未記錄任何旅費，無法匯出 CSV', 'info');
+      return;
+    }
+    try {
+      const safeTitle = String(trip.title || trip.name || '旅程')
+        .replace(/[\\/:*?"<>|]/g, '_')
+        .trim()
+        .slice(0, 40);
+      const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = `${safeTitle || '旅程'}_旅費明細.csv`;
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+      a.showToast(`已匯出 ${trip.expenses.length} 筆旅費明細 CSV 📊`, 'success');
+    } catch {
+      a.showToast('匯出 CSV 失敗，請稍後再試', 'error');
+    }
   }
 
   async function copyExpenseSettlementSummary() {
@@ -849,13 +1457,21 @@
     }
   }
 
-  function prefillExpenseForm({ title = '', date = '', category = '', amount = '' } = {}) {
+  function prefillExpenseForm({
+    title = '',
+    date = '',
+    category = '',
+    amount = '',
+    spotSplitMode = '',
+    splitPeopleCount = 0,
+  } = {}) {
     const a = app();
     if (!a) return;
     a.switchMainTab('manager');
     a.switchSubTab('expenses');
     resetExpenseForm();
 
+    const trip = a.getState();
     const titleEl = document.getElementById('expense-title');
     const dateEl = document.getElementById('expense-date');
     const catEl = document.getElementById('expense-category');
@@ -868,6 +1484,7 @@
     }
     if (catEl && category && Array.from(catEl.options).some((o) => o.value === category)) {
       catEl.value = category;
+      hasUserPickedExpenseCategory = true;
     }
     if (curEl) {
       const localCur = a.getLocalCurrency();
@@ -877,11 +1494,32 @@
     }
     const parsedAmt = Number(amount);
     if (amtEl) amtEl.value = Number.isFinite(parsedAmt) && parsedAmt > 0 ? String(parsedAmt) : '';
+
+    // Carry over spot cost-split setting into expense split controls
+    const members = getTripMemberNames(trip);
+    if (members.length > 1 && spotSplitMode) {
+      if (spotSplitMode === 'self') {
+        renderSplitFormControls(trip, { presetMode: 'personal' });
+      } else if (spotSplitMode === 'pool') {
+        renderSplitFormControls(trip, { presetPayer: POOL_PAYER_ID, presetMode: 'equal' });
+      } else if (splitPeopleCount > 0 && splitPeopleCount < members.length) {
+        renderSplitFormControls(trip, {
+          presetMode: 'custom',
+          presetParticipants: members.slice(0, splitPeopleCount),
+        });
+      } else {
+        renderSplitFormControls(trip, { presetMode: 'equal' });
+      }
+    }
+
+    renderQuickCurrencyPills();
     updateExpenseFormPreview();
 
     requestAnimationFrame(() => {
       document.getElementById('expense-form')?.scrollIntoView({ behavior: 'smooth', block: 'center' });
-      amtEl?.focus();
+      if (window.matchMedia?.('(pointer: fine)')?.matches && window.innerWidth >= 768) {
+        amtEl?.focus();
+      }
     });
   }
 
@@ -1193,7 +1831,28 @@
         }
       }
     });
-    document.getElementById('expense-currency')?.addEventListener('change', updateExpenseFormPreview);
+    document.getElementById('expense-currency')?.addEventListener('change', () => {
+      updateExpenseFormPreview();
+      renderQuickCurrencyPills();
+    });
+    document.getElementById('expense-quick-currency-pills')?.addEventListener('click', (e) => {
+      const btn = e.target.closest('[data-quick-currency]');
+      if (!btn) return;
+      const code = btn.dataset.quickCurrency;
+      const sel = document.getElementById('expense-currency');
+      if (!sel || !code) return;
+      const a = app();
+      const CURRENCIES = a?.CURRENCIES || {};
+      if (!Array.from(sel.options).some((o) => o.value === code) && CURRENCIES[code]) {
+        const opt = document.createElement('option');
+        opt.value = code;
+        opt.textContent = `${code} ${CURRENCIES[code].name}`;
+        sel.appendChild(opt);
+      }
+      sel.value = code;
+      renderQuickCurrencyPills();
+      updateExpenseFormPreview();
+    });
     document.getElementById('expense-category')?.addEventListener('change', () => {
       hasUserPickedExpenseCategory = true;
     });
@@ -1207,6 +1866,105 @@
       }
     });
     document.getElementById('btn-copy-expense-summary')?.addEventListener('click', copyExpenseSettlementSummary);
+    document.getElementById('btn-export-expenses-csv')?.addEventListener('click', exportExpensesCsv);
+
+    // Multi-Traveler Split Controls & Inline Member Name Editor
+    document.getElementById('expense-split-mode')?.addEventListener('change', () => {
+      const a = app();
+      if (!a) return;
+      renderSplitFormControls(a.getState());
+    });
+
+    document.getElementById('expense-split-participants')?.addEventListener('click', (e) => {
+      const btn = e.target.closest('[data-split-member]');
+      if (!btn) return;
+      const a = app();
+      if (!a) return;
+      const member = btn.dataset.splitMember;
+      if (!member) return;
+      if (expenseCustomParticipants.has(member)) {
+        if (expenseCustomParticipants.size <= 1) {
+          a.showToast('至少需要選擇 1 位分攤成員', 'info');
+          return;
+        }
+        expenseCustomParticipants.delete(member);
+      } else {
+        expenseCustomParticipants.add(member);
+      }
+      renderSplitFormControls(a.getState());
+    });
+
+    document.getElementById('btn-toggle-member-editor')?.addEventListener('click', () => {
+      const a = app();
+      if (!a) return;
+      const editor = document.getElementById('expense-member-editor');
+      const inputsWrap = document.getElementById('expense-member-inputs');
+      const toggleBtn = document.getElementById('btn-toggle-member-editor');
+      if (!editor || !inputsWrap || !toggleBtn) return;
+      const willOpen = editor.classList.contains('hidden');
+      editor.classList.toggle('hidden', !willOpen);
+      toggleBtn.setAttribute('aria-expanded', willOpen ? 'true' : 'false');
+      if (willOpen) {
+        const members = getTripMemberNames(a.getState());
+        inputsWrap.innerHTML = members
+          .map(
+            (name, idx) => `
+              <label class="block space-y-1">
+                <span class="text-[10px] text-ink-muted">成員 ${idx + 1}</span>
+                <input
+                  type="text"
+                  maxlength="16"
+                  data-member-idx="${idx}"
+                  value="${a.escapeHtml(name)}"
+                  placeholder="${idx === 0 ? '我' : `旅伴 ${idx + 1}`}"
+                  class="w-full px-2.5 py-1.5 rounded-xl bg-white border border-cream-300 text-xs text-ink focus:outline-none focus:border-forest-sage"
+                />
+              </label>
+            `
+          )
+          .join('');
+      }
+    });
+
+    document.getElementById('btn-cancel-member-names')?.addEventListener('click', () => {
+      const editor = document.getElementById('expense-member-editor');
+      const toggleBtn = document.getElementById('btn-toggle-member-editor');
+      if (editor) editor.classList.add('hidden');
+      if (toggleBtn) toggleBtn.setAttribute('aria-expanded', 'false');
+    });
+
+    document.getElementById('expense-member-inputs')?.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') {
+        e.preventDefault();
+        document.getElementById('btn-save-member-names')?.click();
+      }
+    });
+
+    document.getElementById('btn-save-member-names')?.addEventListener('click', () => {
+      const a = app();
+      if (!a) return;
+      const trip = a.getState();
+      const inputs = Array.from(document.querySelectorAll('#expense-member-inputs [data-member-idx]'));
+      if (inputs.length === 0) return;
+      const rawNames = inputs.map((inp) => inp.value);
+      renameTripMembers(trip, rawNames);
+      const editor = document.getElementById('expense-member-editor');
+      const toggleBtn = document.getElementById('btn-toggle-member-editor');
+      if (editor) editor.classList.add('hidden');
+      if (toggleBtn) toggleBtn.setAttribute('aria-expanded', 'false');
+      renderSplitFormControls(trip, { forceReset: true });
+      a.saveState();
+      renderExpenses();
+      a.showToast('已更新成員名稱並同步至既有紀錄', 'success');
+    });
+
+    document.getElementById('expense-scope-filter-pills')?.addEventListener('click', (e) => {
+      const btn = e.target.closest('[data-expense-scope]');
+      if (!btn) return;
+      const scope = btn.dataset.expenseScope;
+      expenseScopeFilter = scope === 'shared' || scope === 'personal' ? scope : 'all';
+      renderExpenses();
+    });
 
     // Expenses: Budget, Add/Edit, Delete, Filter
     let budgetInputTimer = null;
@@ -1226,8 +1984,17 @@
       const a = app();
       const trip = a.getState();
       const editId = document.getElementById('expense-edit-id').value;
-      const currency = document.getElementById('expense-currency')?.value || a.getHomeCurrency();
-      const rateToHome = a.getRateToHome(currency);
+      const home = a.getHomeCurrency();
+      const currency = document.getElementById('expense-currency')?.value || home;
+
+      // Preserve historical FX rate when editing an existing expense with the same currency & home currency
+      const existing = editId ? (trip.expenses || []).find((item) => item.id === editId) : null;
+      const canPreserveRate =
+        existing &&
+        existing.currency === currency &&
+        Number(existing.rateToHome) > 0 &&
+        (existing.rateHomeCurrency ? existing.rateHomeCurrency === home : home === 'MOP');
+      const rateToHome = canPreserveRate ? Number(existing.rateToHome) : a.getRateToHome(currency);
 
       const rawAmountInput = document.getElementById('expense-amount').value;
       const evaluatedAmt = evaluateSafeArithmetic(rawAmountInput);
@@ -1238,6 +2005,7 @@
         amount: evaluatedAmt !== null ? evaluatedAmt : 0,
         currency,
         rateToHome,
+        rateHomeCurrency: home,
         method: document.getElementById('expense-method').value,
       };
 
@@ -1247,7 +2015,32 @@
         return;
       }
 
-      saveLastExpensePrefs(trip.id, { method: expenseData.method, currency: expenseData.currency });
+      const travelers = a.normalizeTripTravelers(trip);
+      let chosenPayer = '';
+      if (travelers.total > 1) {
+        const members = getTripMemberNames(trip);
+        const rawPayer = document.getElementById('expense-payer')?.value || members[0];
+        const payer = rawPayer === POOL_PAYER_ID || members.includes(rawPayer) ? rawPayer : members[0];
+        const rawMode = document.getElementById('expense-split-mode')?.value || 'equal';
+        const splitMode = rawMode === 'personal' || rawMode === 'custom' ? rawMode : 'equal';
+        let splitAmong = members.slice();
+        if (splitMode === 'personal') {
+          splitAmong = [payer === POOL_PAYER_ID ? members[0] : payer];
+        } else if (splitMode === 'custom') {
+          const valid = Array.from(expenseCustomParticipants).filter((m) => members.includes(m));
+          splitAmong = valid.length > 0 ? valid : members.slice();
+        }
+        expenseData.payer = payer;
+        expenseData.splitMode = splitMode;
+        expenseData.splitAmong = splitAmong;
+        chosenPayer = payer;
+      }
+
+      saveLastExpensePrefs(trip.id, {
+        method: expenseData.method,
+        currency: expenseData.currency,
+        payer: chosenPayer,
+      });
 
       if (editId) {
         const idx = trip.expenses.findIndex((item) => item.id === editId);
@@ -1311,9 +2104,21 @@
           curSel.value = item.currency;
         }
         document.getElementById('expense-method').value = item.method || '現金';
+
+        const travelers = a.normalizeTripTravelers(trip);
+        if (travelers.total > 1) {
+          const split = normalizeExpenseSplit(item, getTripMemberNames(trip));
+          renderSplitFormControls(trip, {
+            presetPayer: split.payer,
+            presetMode: split.splitMode,
+            presetParticipants: split.splitAmong,
+          });
+        }
+
         document.getElementById('expense-form-title').textContent = '編輯旅費紀錄';
         document.getElementById('btn-submit-expense').textContent = '更新';
         document.getElementById('btn-cancel-expense-edit').classList.remove('hidden');
+        renderQuickCurrencyPills();
         updateExpenseFormPreview();
         if (window.matchMedia?.('(pointer: fine)')?.matches && window.innerWidth >= 768) {
           document.getElementById('expense-title').focus();
@@ -1422,8 +2227,13 @@
     EXPENSE_CATEGORIES,
     evaluateSafeArithmetic,
     inferExpenseCategoryFromTitle,
+    getTripMemberNames,
+    renameTripMembers,
+    computeTripSettlement,
     buildExpenseSettlementText,
     copyExpenseSettlementSummary,
+    buildExpensesCsv,
+    exportExpensesCsv,
     render: renderExpenses,
     renderCurrencyControls,
     updateQuickConvertDisplay,
