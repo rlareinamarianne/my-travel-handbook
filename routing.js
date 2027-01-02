@@ -331,13 +331,6 @@
     const hasExplicitTime = (deps ? deps.parseTimeToMinutes(spot.time) : null) !== null;
     if (spot.voucherId && hasExplicitTime) return true;
     if (isFlightOrIntercitySpot(spot) && hasExplicitTime) return true;
-    const text = `${spot.name || ''} ${spot.notes || ''}`;
-    if (
-      hasExplicitTime &&
-      /(?:預約|预约|訂位|订位|起飛|起飞|發車|发车|開演|开演|場次|场次|Check-in|Check-out)/i.test(text)
-    ) {
-      return true;
-    }
     return false;
   }
 
