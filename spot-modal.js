@@ -421,6 +421,133 @@
     });
   }
 
+  let isSyncingSpotTimeFields = false;
+
+  function parseSpotHHMM(raw) {
+    const m = String(raw || '').trim().match(/^(\d{1,2}):(\d{2})$/);
+    if (!m) return null;
+    const hh = Number(m[1]);
+    const mm = Number(m[2]);
+    if (!Number.isInteger(hh) || !Number.isInteger(mm) || hh < 0 || hh > 23 || mm < 0 || mm > 59) return null;
+    return hh * 60 + mm;
+  }
+
+  function formatSpotHHMM(totalMins) {
+    const normalized = ((Math.round(totalMins) % 1440) + 1440) % 1440;
+    const hh = Math.floor(normalized / 60);
+    const mm = normalized % 60;
+    return `${String(hh).padStart(2, '0')}:${String(mm).padStart(2, '0')}`;
+  }
+
+  function setSpotEndTimeHint(text = '', tone = 'info') {
+    const hintEl = document.getElementById('spot-end-time-hint');
+    if (!hintEl) return;
+    if (!text) {
+      hintEl.textContent = '';
+      hintEl.className = 'hidden text-[10px] leading-tight';
+      return;
+    }
+    hintEl.textContent = text;
+    if (tone === 'overnight') {
+      hintEl.className =
+        'text-[10px] font-semibold px-1.5 py-0.5 rounded-full bg-forest-ochre-soft text-forest-ochre-dark leading-tight';
+    } else if (tone === 'error') {
+      hintEl.className = 'text-[10px] font-semibold text-forest-rose-dark leading-tight text-right';
+    } else {
+      hintEl.className = 'text-[10px] text-ink-muted leading-tight';
+    }
+  }
+
+  function syncEndTimeFromDuration() {
+    if (isSyncingSpotTimeFields) return;
+    const timeEl = document.getElementById('spot-time');
+    const endEl = document.getElementById('spot-end-time');
+    const durEl = document.getElementById('spot-duration-mins');
+    if (!timeEl || !endEl || !durEl) return;
+
+    isSyncingSpotTimeFields = true;
+    try {
+      const rawDurStr = String(durEl.value || '').trim();
+      if (!rawDurStr) {
+        endEl.value = '';
+        setSpotEndTimeHint('');
+        return;
+      }
+      const durNum = Math.round(Number(rawDurStr));
+      if (!Number.isFinite(durNum) || durNum <= 0) {
+        endEl.value = '';
+        setSpotEndTimeHint('');
+        return;
+      }
+      if (durNum > 720) {
+        endEl.value = '';
+        setSpotEndTimeHint('單站停留上限為 12 小時，請確認是否誤填', 'error');
+        return;
+      }
+      const startMins = parseSpotHHMM(timeEl.value);
+      if (startMins === null) {
+        endEl.value = '';
+        setSpotEndTimeHint('');
+        return;
+      }
+      const totalEnd = startMins + durNum;
+      endEl.value = formatSpotHHMM(totalEnd);
+      if (totalEnd >= 1440) {
+        setSpotEndTimeHint('隔日 +1', 'overnight');
+      } else {
+        setSpotEndTimeHint('');
+      }
+    } finally {
+      isSyncingSpotTimeFields = false;
+    }
+  }
+
+  function syncDurationFromEndTime() {
+    if (isSyncingSpotTimeFields) return;
+    const timeEl = document.getElementById('spot-time');
+    const endEl = document.getElementById('spot-end-time');
+    const durEl = document.getElementById('spot-duration-mins');
+    if (!timeEl || !endEl || !durEl) return;
+
+    isSyncingSpotTimeFields = true;
+    try {
+      const rawEnd = String(endEl.value || '').trim();
+      if (!rawEnd) {
+        durEl.value = '';
+        syncDurationPresetPills(null);
+        setSpotEndTimeHint('');
+        return;
+      }
+      const startMins = parseSpotHHMM(timeEl.value);
+      const endMins = parseSpotHHMM(rawEnd);
+      if (startMins === null || endMins === null) return;
+
+      const diff = endMins - startMins;
+      if (diff === 0) {
+        setSpotEndTimeHint('結束時間需晚於開始時間', 'error');
+        return;
+      }
+      if (diff > 0 && diff <= 720) {
+        durEl.value = String(diff);
+        syncDurationPresetPills(diff);
+        setSpotEndTimeHint('');
+        return;
+      }
+      if (diff < 0) {
+        const crossDayDiff = diff + 1440;
+        if (crossDayDiff <= 720) {
+          durEl.value = String(crossDayDiff);
+          syncDurationPresetPills(crossDayDiff);
+          setSpotEndTimeHint('隔日 +1', 'overnight');
+          return;
+        }
+      }
+      setSpotEndTimeHint('單站停留上限為 12 小時，請確認是否誤選時間', 'error');
+    } finally {
+      isSyncingSpotTimeFields = false;
+    }
+  }
+
   // ==================== SMART DEFAULTS, PASTE PARSER & LIVE HINTS ====================
   function computeNextDefaultTimeForDay(dayNumber) {
     const deps = getDeps();
@@ -829,6 +956,9 @@
     document.getElementById('spot-edit-id').value = '';
     if (daySelect) daySelect.value = String(targetDay);
     document.getElementById('spot-time').value = computeNextDefaultTimeForDay(targetDay);
+    const endTimeEl = document.getElementById('spot-end-time');
+    if (endTimeEl) endTimeEl.value = '';
+    setSpotEndTimeHint('');
     if (durationEl) durationEl.value = '';
     if (isFixedEl) isFixedEl.checked = false;
     if (openTimeEl) openTimeEl.value = '';
@@ -1021,6 +1151,7 @@
         constraintsDetailsEl.open = Boolean(spot.isFixed || spot.openTime || spot.closeTime);
       }
       syncDurationPresetPills(durVal);
+      syncEndTimeFromDuration();
       document.getElementById('spot-name').value = spot.name || '';
       populateSpotCategorySelect(deps.normalizeSpotCategory(spot.category || '景點體驗'));
       document.getElementById('spot-location').value = spot.location || '';
@@ -1610,9 +1741,34 @@
 
     document.getElementById('spot-time')?.addEventListener('input', () => {
       hasUserEditedSpotTime = true;
+      syncEndTimeFromDuration();
     });
     document.getElementById('spot-time')?.addEventListener('change', () => {
       hasUserEditedSpotTime = true;
+      syncEndTimeFromDuration();
+    });
+
+    document.getElementById('spot-end-time')?.addEventListener('input', syncDurationFromEndTime);
+    document.getElementById('spot-end-time')?.addEventListener('change', syncDurationFromEndTime);
+
+    document.getElementById('spot-duration-mins')?.addEventListener('input', (e) => {
+      syncDurationPresetPills(e.target.value);
+      syncEndTimeFromDuration();
+    });
+    document.getElementById('spot-duration-mins')?.addEventListener('change', (e) => {
+      syncDurationPresetPills(e.target.value);
+      syncEndTimeFromDuration();
+    });
+
+    document.getElementById('spot-duration-presets')?.addEventListener('click', (e) => {
+      const btn = e.target.closest('[data-duration-preset]');
+      if (!btn) return;
+      const input = document.getElementById('spot-duration-mins');
+      if (!input) return;
+      const preset = btn.dataset.durationPreset;
+      input.value = preset === 'clear' ? '' : preset;
+      syncDurationPresetPills(input.value);
+      syncEndTimeFromDuration();
     });
 
     document.getElementById('spot-day')?.addEventListener('change', (e) => {
@@ -1622,6 +1778,7 @@
         const timeEl = document.getElementById('spot-time');
         if (timeEl) timeEl.value = computeNextDefaultTimeForDay(nextDay);
       }
+      syncEndTimeFromDuration();
       updateSpotClosedDayConflictUi();
     });
 
