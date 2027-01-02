@@ -863,7 +863,12 @@
     if (itemCur === home) return amt;
     if (itemCur === local) return amt * getExchangeRate();
     const storedRate = Number(item?.rateToHome);
-    if (Number.isFinite(storedRate) && storedRate > 0) return amt * storedRate;
+    const storedHome = String(item?.rateHomeCurrency || '').trim();
+    const canUseStored =
+      Number.isFinite(storedRate) &&
+      storedRate > 0 &&
+      (storedHome ? storedHome === home : home === 'MOP');
+    if (canUseStored) return amt * storedRate;
     return amt * getRateToHome(itemCur);
   }
 
@@ -3287,7 +3292,14 @@
           const preferredName = String(spot.actualMeal || spot.name || '').trim();
           const cleanTitle = preferredName.replace(/^[✈️🚂🏨🎟️🛬🛫🍳]+\s*/, '').trim();
           const estAmt = Number(spot.estimatedCost) > 0 ? Number(spot.estimatedCost) : undefined;
-          prefillExpenseForm({ title: cleanTitle, date: dayIso, category: expCat, amount: estAmt });
+          prefillExpenseForm({
+            title: cleanTitle,
+            date: dayIso,
+            category: expCat,
+            amount: estAmt,
+            spotSplitMode: spot.splitMode || '',
+            splitPeopleCount: Number(spot.splitPeopleCount) || 0,
+          });
           showToast(
             estAmt ? `已帶入「${cleanTitle}」與預估金額，確認即可記帳` : `已帶入「${cleanTitle}」，輸入金額即可記帳`,
             'info'
@@ -3415,7 +3427,7 @@
         return;
       }
       const dateStr = getDateForDay(dayNum);
-      const lines = [`🗓️ ${trip.name || '旅程'}｜Day ${dayNum}${dateStr ? `（${dateStr}）` : ''}`];
+      const lines = [`🗓️ ${trip.title || trip.name || '旅程'}｜Day ${dayNum}${dateStr ? `（${dateStr}）` : ''}`];
       spots.forEach((s, i) => {
         const timePart = s.time ? `${s.time} ` : '';
         const planBTag = s.isPlanB ? ' [Plan B]' : '';

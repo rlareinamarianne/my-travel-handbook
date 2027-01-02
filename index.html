@@ -950,7 +950,7 @@
               </div>
             </div>
 
-            <!-- Budget Progress & One-Click Settlement Copy -->
+            <!-- Budget Progress, Daily Pace & Actions -->
             <div class="space-y-2">
               <div class="flex items-center justify-between text-xs gap-2">
                 <span id="budget-status-label" class="text-ink-muted">預算使用進度</span>
@@ -963,11 +963,21 @@
                   style="width: 0%"
                 ></div>
               </div>
-              <div class="flex justify-end pt-1">
+              <div id="budget-pace-hint" class="hidden num-display text-[11px] text-ink-muted leading-relaxed"></div>
+              <div class="flex flex-wrap items-center justify-end gap-1.5 pt-1">
+                <button
+                  id="btn-export-expenses-csv"
+                  type="button"
+                  title="匯出所有旅費明細為 CSV 表格（支援 Excel／Numbers）"
+                  class="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl text-[11px] font-medium bg-cream-100 hover:bg-cream-200 text-ink-muted hover:text-ink border border-cream-300 transition-colors whitespace-nowrap"
+                >
+                  <span>📊</span>
+                  <span>匯出 CSV</span>
+                </button>
                 <button
                   id="btn-copy-expense-summary"
                   type="button"
-                  title="複製各幣別小計、總額與每人分攤摘要，方便貼上群組分享"
+                  title="複製各幣別小計、總額與每人分帳結算摘要，方便貼上群組分享"
                   class="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl text-[11px] font-medium bg-cream-100 hover:bg-forest-sage text-forest-sage-dark hover:text-white border border-forest-sage/30 transition-colors whitespace-nowrap"
                 >
                   <span>📋</span>
@@ -1018,6 +1028,55 @@
               <!-- Rendered by JS -->
             </div>
           </div>
+        </div>
+
+        <!-- Multi-Traveler Cost-Splitting & Minimum-Transfer Settlement Card (Hidden for solo trips) -->
+        <div id="expense-settlement-card" class="hidden bg-cream-50 rounded-3xl border border-cream-300/90 shadow-card p-4 sm:p-5 space-y-3">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <div class="flex flex-wrap items-center gap-2 min-w-0">
+              <h3 class="font-serif text-base font-semibold text-ink inline-flex items-center gap-1.5">
+                <span>🤝</span>
+                <span>旅伴分帳與結算</span>
+              </h3>
+              <span id="expense-settlement-overview" class="num-display text-[11px] text-ink-muted"></span>
+            </div>
+            <button
+              id="btn-toggle-member-editor"
+              type="button"
+              aria-expanded="false"
+              class="inline-flex items-center gap-1 px-2.5 py-1 rounded-xl text-[11px] font-medium bg-cream-100 hover:bg-cream-200 border border-cream-300 text-ink-muted hover:text-ink transition-colors whitespace-nowrap"
+            >
+              <span>✎ 編輯成員暱稱</span>
+            </button>
+          </div>
+
+          <!-- Inline Collapsible Member Name Editor -->
+          <div id="expense-member-editor" class="hidden rounded-2xl bg-cream-100/90 border border-cream-300 p-3 space-y-2.5">
+            <div class="text-[11px] text-ink-muted">為旅伴取好辨識的名稱（更新後既有紀錄會自動同步名稱）</div>
+            <div id="expense-member-inputs" class="grid grid-cols-2 sm:grid-cols-4 gap-2"></div>
+            <div class="flex justify-end gap-2">
+              <button
+                id="btn-cancel-member-names"
+                type="button"
+                class="px-3 py-1 rounded-xl text-xs text-ink-muted hover:bg-cream-200 transition-colors"
+              >
+                取消
+              </button>
+              <button
+                id="btn-save-member-names"
+                type="button"
+                class="px-3.5 py-1 rounded-xl text-xs font-semibold bg-forest-sage hover:bg-forest-sage-dark text-white transition-colors"
+              >
+                儲存名稱
+              </button>
+            </div>
+          </div>
+
+          <!-- Per-Member Balance Strip -->
+          <div id="expense-member-balances" class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-2"></div>
+
+          <!-- Minimum-Transfer Settlement Suggestions -->
+          <div id="expense-settlement-transfers" class="rounded-2xl bg-forest-sage-soft/65 border border-forest-sage/25 px-3.5 py-2.5 text-xs space-y-1"></div>
         </div>
 
         <!-- Add Expense Form (Streamlined 2-Row Layout: Core Amount/Title first, Prefilled Metadata below) -->
@@ -1140,6 +1199,36 @@
               </div>
             </div>
 
+            <!-- Multi-Traveler Payer & Split Row (Hidden for solo trips) -->
+            <div id="expense-split-row" class="hidden space-y-2 pt-2 border-t border-cream-200/80 text-xs">
+              <div class="flex flex-wrap items-center gap-2 sm:gap-3">
+                <label class="inline-flex items-center gap-1.5">
+                  <span class="text-[11px] text-ink-light">付款人</span>
+                  <select
+                    id="expense-payer"
+                    class="px-2.5 py-1 rounded-lg bg-cream-100 border border-cream-300/85 text-xs text-ink focus:outline-none focus:border-forest-sage focus:bg-white"
+                  ></select>
+                </label>
+
+                <label class="inline-flex items-center gap-1.5">
+                  <span class="text-[11px] text-ink-light">分攤</span>
+                  <select
+                    id="expense-split-mode"
+                    class="px-2.5 py-1 rounded-lg bg-cream-100 border border-cream-300/85 text-xs text-ink focus:outline-none focus:border-forest-sage focus:bg-white"
+                  >
+                    <option value="equal">全員均分</option>
+                    <option value="personal">僅個人消費（不分攤）</option>
+                    <option value="custom">自選參與人</option>
+                  </select>
+                </label>
+              </div>
+
+              <div id="expense-split-participants-wrap" class="hidden flex flex-wrap items-center gap-1.5">
+                <span class="text-[11px] text-ink-muted">分攤成員：</span>
+                <div id="expense-split-participants" class="flex flex-wrap items-center gap-1.5"></div>
+              </div>
+            </div>
+
             <!-- Secondary Row: Quick Currency Switch + Prefilled Date, Category & Payment Method -->
             <div class="flex flex-wrap items-center gap-2 sm:gap-3 pt-2 border-t border-cream-200/80 text-xs text-ink-muted">
               <div id="expense-quick-currency-pills" class="inline-flex items-center gap-1 flex-wrap">
@@ -1189,15 +1278,22 @@
 
         <!-- Expense Records Table/List -->
         <div class="bg-cream-50 rounded-3xl border border-cream-300/90 shadow-card p-4 sm:p-6">
-          <div class="flex flex-wrap items-center justify-between gap-3 mb-4">
-            <h3 class="font-serif text-base font-semibold text-ink">支出明細</h3>
+          <div class="space-y-2.5 mb-4">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <h3 class="font-serif text-base font-semibold text-ink">支出明細</h3>
+              <div id="expense-scope-filter-pills" class="hidden inline-flex items-center bg-cream-200/80 p-0.5 rounded-xl border border-cream-300/80 text-[11px]">
+                <button type="button" data-expense-scope="all" class="px-2.5 py-1 rounded-lg font-medium bg-cream-50 text-ink shadow-xs transition-colors">全部</button>
+                <button type="button" data-expense-scope="shared" class="px-2.5 py-1 rounded-lg font-medium text-ink-muted hover:text-ink transition-colors">公費分攤</button>
+                <button type="button" data-expense-scope="personal" class="px-2.5 py-1 rounded-lg font-medium text-ink-muted hover:text-ink transition-colors">個人消費</button>
+              </div>
+            </div>
             <div id="expense-filter-pills" class="flex items-center gap-1.5 overflow-x-auto no-scrollbar">
               <!-- Rendered by JS -->
             </div>
           </div>
 
-          <div id="expense-list-container" class="divide-y divide-cream-200">
-            <!-- Rendered by JS -->
+          <div id="expense-list-container" class="space-y-4">
+            <!-- Rendered by JS (grouped by date with daily subtotals) -->
           </div>
         </div>
       </div>
@@ -4442,14 +4538,14 @@
   <script src="map-core.js?v=20261228b" defer></script>
   <script src="map-osm.js?v=20261212f" defer></script>
   <script src="map-amap.js?v=20261212f" defer></script>
-  <script src="app.js?v=20261231d" defer></script>
+  <script src="app.js?v=20270102a" defer></script>
   <script src="routing.js?v=20261231d" defer></script>
   <script src="itinerary.js?v=20261231d" defer></script>
   <script src="spot-modal.js?v=20261230a" defer></script>
   <script src="trip-modal.js?v=20261230e" defer></script>
   <script src="packing.js?v=20261230d" defer></script>
   <script src="transit-ui.js?v=20261230b" defer></script>
-  <script src="expenses.js?v=20261230c" defer></script>
+  <script src="expenses.js?v=20270102a" defer></script>
   <script src="map-ui.js?v=20261231c" defer></script>
   <script src="journal.js?v=20261230e" defer></script>
   <script src="advisor.js?v=20261231c" defer></script>
